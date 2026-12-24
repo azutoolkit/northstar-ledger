@@ -1,0 +1,78 @@
+require "./books"
+require "./access"
+
+module Northstar
+  # The made-up company the interface shows. Every visitor gets a copy of their own, so nobody's changes reach anybody
+  # else, and starting over means a new copy: posted entries are never deleted, not even here.
+  module SampleCompany
+    extend self
+
+    # Written by `scripts/export-sample.ts` from the interface's own sample.
+    BOOKS = {{ read_file("#{__DIR__}/sample_books.json") }}
+    NOW   = Time.utc(2026, 12, 24, 14, 20)
+
+    def create(snapshot : Snapshot = Snapshot.from_json(BOOKS)) : Int64
+      DATABASE.transaction do
+        org_id = add_organization(snapshot)
+        Books.new(OrganizationRow.new(id: org_id, name: snapshot.company, bank_opening: snapshot.bank_opening, fixed_now: NOW)).try do |books|
+          add_parties(org_id, snapshot)
+          # The history was posted while its months were open.
+          snapshot.periods.each { |period| add_period(org_id, period) }
+          snapshot.journal.each { |entry| books.add_entry(entry) }
+          add_documents(books, snapshot)
+          lock_periods(org_id, snapshot.periods)
+        end
+        org_id
+      end || raise "The sample company could not be created"
+    end
+
+    private def add_organization(snapshot : Snapshot) : Int64
+      policy = snapshot.policy
+      DATABASE.insert.into(:organizations).values(
+        name: snapshot.company, auto_limit_cents: policy.auto_limit, min_confidence: policy.min_confidence,
+        dual_approval_above_cents: policy.dual_approval_above, sales_tax_bps: policy.sales_tax_bps,
+        bank_opening_cents: snapshot.bank_opening, fixed_now: NOW,
+      ).last_insert_id
+    end
+
+    private def add_parties(org_id : Int64, snapshot : Snapshot) : Nil
+      Chart::ACCOUNTS.each do |account|
+        DATABASE.insert.into(:accounts)
+          .values(org_id: org_id, code: account.code, name: account.name, category: account.category, normal_side: account.normal_side).commit
+      end
+      snapshot.people.each do |person|
+        DATABASE.insert.into(:people).values(org_id: org_id, id: person.id, name: person.name, role: person.role, kind: person.kind).commit
+      end
+      snapshot.vendors.each do |vendor|
+        DATABASE.insert.into(:vendors).values(org_id: org_id, id: vendor.id, name: vendor.name, bank_last4: vendor.bank_last4).commit
+      end
+      snapshot.customers.each do |customer|
+        DATABASE.insert.into(:customers).values(org_id: org_id, id: customer.id, name: customer.name, terms_days: customer.terms_days).commit
+      end
+    end
+
+    private def add_period(org_id : Int64, period : Period) : Nil
+      DATABASE.insert.into(:accounting_periods)
+        .values(org_id: org_id, start_date: period.start, end_date: period.end, status: PeriodStatus::OPEN.to_s).commit
+    end
+
+    private def lock_periods(org_id : Int64, periods : Array(Period)) : Nil
+      periods.select(&.status.locked?).each do |period|
+        DATABASE.update.table(:accounting_periods).set(status: PeriodStatus::LOCKED.to_s).where(org_id: org_id, start_date: period.start).commit
+      end
+    end
+
+    private def add_documents(books : Books, snapshot : Snapshot) : Nil
+      snapshot.bank_lines.each { |line| books.add_bank_line(line) }
+      snapshot.bills.each { |bill| books.add_bill(bill) }
+      snapshot.proposals.each { |proposal| books.add_proposal(proposal) }
+      snapshot.card_batches.each { |batch| books.add_card_batch(batch) }
+      snapshot.bill_payments.each { |payment| books.add_bill_payment(payment) }
+      snapshot.invoices.each do |invoice|
+        books.add_invoice(invoice)
+        invoice.payments.each { |payment| books.add_payment(invoice.id, payment) }
+        invoice.credits.each { |note| books.add_credit_note(invoice.id, note) }
+      end
+    end
+  end
+end

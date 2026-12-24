@@ -1,4 +1,21 @@
 import { type Locator, type Page, expect } from "@playwright/test";
+import type { Books } from "../src/ledger/books";
+
+/** What has been saved, in the browser or on the server. The screen is ahead of it. Null until the browser saves something. */
+export const savedBooks = (page: Page): Promise<Books | null> =>
+  page.evaluate(async () => {
+    const tokens = localStorage.getItem("northstar:tokens");
+    if (tokens) {
+      const { elena } = JSON.parse(tokens) as { elena: string };
+      const response = await fetch("/v1/books", { headers: { Authorization: `Bearer ${elena}` } });
+      return (await response.json()) as Books;
+    }
+    const saved = localStorage.getItem("northstar:books:3");
+    return saved ? (JSON.parse(saved) as { books: Books }).books : null;
+  });
+
+export const billFor = async (page: Page, proposalId: string): Promise<boolean> =>
+  Boolean((await savedBooks(page))?.bills.some((bill) => bill.proposalId === proposalId));
 
 export const row = (page: Page, vendor: string, text = ""): Locator =>
   page.getByRole("main").getByRole("button").filter({ hasText: vendor }).filter({ hasText: text });

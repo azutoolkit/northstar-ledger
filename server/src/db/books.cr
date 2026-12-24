@@ -1,0 +1,322 @@
+require "./schema"
+require "../ledger/values"
+require "../ledger/refusal"
+
+module Northstar
+  value OrganizationRow, id : Int64, name : String, bank_opening : Cents, fixed_now : Time?
+  value EntryRow, id : String, number : Int64, posting_date : Day, source_type : SourceType, source_id : String,
+    description : String, actor_id : String, idempotency_key : String, reverses_id : String?, posted_at : Time do
+    def with(lines : Array(JournalLine)) : JournalEntry
+      JournalEntry.new(
+        id: id, number: number, posting_date: posting_date, source: Source.new(type: source_type, id: source_id),
+        description: description, lines: lines, actor_id: actor_id, idempotency_key: idempotency_key,
+        reverses_id: reverses_id, posted_at: posted_at,
+      )
+    end
+  end
+  value ApprovalRow, proposal_id : String, person_id : String, approved_at : Time do
+    def decision : Decision
+      Decision.new(by: person_id, at: approved_at)
+    end
+  end
+
+  # A command that was done, and what it answered.
+  value Receipt, actor_id : String, command : JSON::Any, outcome : JSON::Any
+
+  # One organization's rows, read and written inside a transaction. Nothing here decides anything: the rules are in
+  # `src/ledger`.
+  class Books
+    getter organization : OrganizationRow
+
+    # Opens the books for a change. The organization's row is locked first, so its commands run one after another:
+    # entry numbers have no gaps, and no command decides on something another one is changing.
+    def self.change(org_id : Int64, & : Books -> T) : T forall T
+      DATABASE.transaction do
+        organization = DATABASE.query.from(:organizations).where(id: org_id).lock.first!(as: OrganizationRow)
+        yield new(organization)
+      end || raise "The transaction ended without an answer"
+    end
+
+    def initialize(@organization : OrganizationRow)
+    end
+
+    def org_id : Int64
+      organization.id
+    end
+
+    # In whole seconds: the interface shows no less, and PostgreSQL would round what is finer.
+    def now : Time
+      organization.fixed_now || Azu::Clock.now.to_utc.at_beginning_of_second
+    end
+
+    def policy : Policy
+      DATABASE.query.from(:organizations).where(id: org_id).first!(as: Policy)
+    end
+
+    def period_open?(day : Day) : Bool
+      rows(:accounting_periods).all(as: Period).any? { |period| period.status.open? && period.start <= day <= period.end }
+    end
+
+    def vendor(id : String) : Vendor?
+      rows(:vendors).where(id: id).first(as: Vendor)
+    end
+
+    def change_bank(vendor : Vendor, last4 : String) : Nil
+      update(:vendors, vendor.id).set(bank_last4: last4).commit
+    end
+
+    def customer(id : String) : Customer?
+      rows(:customers).where(id: id).first(as: Customer)
+    end
+
+    # --- The journal
+
+    def entry(id : String) : JournalEntry?
+      entry_where(id: id)
+    end
+
+    def entry_by_key(key : String) : JournalEntry?
+      entry_where(idempotency_key: key)
+    end
+
+    def reversal_of(entry_id : String) : JournalEntry?
+      entry_where(reverses_id: entry_id)
+    end
+
+    def last_entry_number : Int64
+      rows(:journal_entries).select(:number).order(number: :desc).limit(1).first(as: Int64) || 0_i64
+    end
+
+    def add_entry(entry : JournalEntry) : Nil
+      DATABASE.insert.into(:journal_entries).values(
+        org_id: org_id, id: entry.id, number: entry.number, posting_date: entry.posting_date,
+        source_type: entry.source.type.to_s, source_id: entry.source.id, description: entry.description,
+        actor_id: entry.actor_id, idempotency_key: entry.idempotency_key, reverses_id: entry.reverses_id,
+        posted_at: entry.posted_at, line_count: entry.lines.size, total_cents: entry.lines.sum(&.debit),
+      ).commit
+      lines = entry.lines.map_with_index(1) do |line, index|
+        {
+          :org_id => org_id, :entry_id => entry.id, :line => index, :account => line.account,
+          :debit_cents => line.debit, :credit_cents => line.credit,
+        } of Symbol => DB::Any
+      end
+      DATABASE.insert.into(:journal_lines).values(lines).commit
+    end
+
+    private def entry_where(**condition) : JournalEntry?
+      return unless row = rows(:journal_entries).where(**condition).first(as: EntryRow)
+      row.with(rows(:journal_lines).where(entry_id: row.id).order(line: :asc).all(as: JournalLine))
+    end
+
+    # --- Bills and proposals
+
+    def bill(id : String) : Bill?
+      rows(:bills).where(id: id).first(as: Bill)
+    end
+
+    # The bills of a vendor that count, without the one this proposal may have become itself.
+    def other_bills(proposal : Proposal) : Array(Bill)
+      ordered(:bills).where(vendor_id: proposal.vendor_id, voided: false).all(as: Bill).reject { |bill| bill.proposal_id == proposal.id }
+    end
+
+    def add_bill(bill : Bill) : Nil
+      DATABASE.insert.into(:bills).values(
+        org_id: org_id, id: bill.id, vendor_id: bill.vendor_id, number: bill.number, bill_date: bill.bill_date,
+        due_date: bill.due_date, amount_cents: bill.amount, paid_cents: bill.paid, account: bill.account,
+        voided: bill.voided, entry_id: bill.entry_id, proposal_id: bill.proposal_id,
+      ).commit
+    end
+
+    def void_bill(id : String) : Nil
+      update(:bills, id).set(voided: true).commit
+    end
+
+    def proposal(id : String) : Proposal?
+      proposal_where(id: id)
+    end
+
+    def proposal_of_bill(bill_id : String) : Proposal?
+      proposal_where(bill_id: bill_id)
+    end
+
+    def add_proposal(proposal : Proposal) : Nil
+      DATABASE.insert.into(:proposals).values(
+        org_id: org_id, id: proposal.id, vendor_id: proposal.vendor_id, bill_number: proposal.bill_number,
+        bill_date: proposal.bill_date, amount_cents: proposal.amount, account: proposal.account,
+        posting_date: proposal.posting_date, due_date: proposal.due_date, summary: proposal.summary,
+        rationale: proposal.rationale, received_at: proposal.received_at, document: json(proposal.document),
+        bank_last4: proposal.bank_last4, purchase_order: json(proposal.purchase_order), status: proposal.status.to_s,
+        bank_verified_by: proposal.bank_verified_by, rejection: json(proposal.rejection),
+        decided_at: proposal.decided_at, bill_id: proposal.bill_id, revision: proposal.revision,
+      ).commit
+      add_approvals(proposal)
+    end
+
+    def save_proposal(proposal : Proposal) : Nil
+      update(:proposals, proposal.id).set(
+        amount_cents: proposal.amount, account: proposal.account, posting_date: proposal.posting_date,
+        due_date: proposal.due_date, status: proposal.status.to_s, bank_verified_by: proposal.bank_verified_by,
+        rejection: json(proposal.rejection), decided_at: proposal.decided_at, bill_id: proposal.bill_id,
+        revision: proposal.revision,
+      ).commit
+      DATABASE.delete.from(:proposal_approvals).where(org_id: org_id, proposal_id: proposal.id).commit
+      add_approvals(proposal)
+    end
+
+    private def add_approvals(proposal : Proposal) : Nil
+      proposal.approvals.each do |approval|
+        DATABASE.insert.into(:proposal_approvals)
+          .values(org_id: org_id, proposal_id: proposal.id, person_id: approval.by, approved_at: approval.at).commit
+      end
+    end
+
+    private def proposal_where(**condition) : Proposal?
+      return unless proposal = rows(:proposals).where(**condition).first(as: Proposal)
+      approvals = ordered(:proposal_approvals).where(proposal_id: proposal.id).all(as: ApprovalRow)
+      proposal.copy_with(approvals: approvals.map(&.decision))
+    end
+
+    # --- Invoices
+
+    def invoice(id : String) : Invoice?
+      return unless invoice = rows(:invoices).where(id: id).first(as: Invoice)
+      invoice.copy_with(
+        payments: ordered(:invoice_payments).where(invoice_id: id, reversal_id: nil).all(as: InvoicePayment),
+        credits: ordered(:credit_notes).where(invoice_id: id).all(as: CreditNote),
+      )
+    end
+
+    def last_invoice_number : Int32?
+      rows(:invoices).select(:number).where_not_null(:number).order(number: :desc).limit(1).first(as: Int32)
+    end
+
+    def add_invoice(invoice : Invoice) : Nil
+      DATABASE.insert.into(:invoices).values(
+        org_id: org_id, id: invoice.id, number: invoice.number, state: invoice.state.to_s,
+        customer_id: invoice.customer_id, issue_date: invoice.issue_date, due_date: invoice.due_date,
+        items: json(invoice.items), tax_bps: invoice.tax_bps, prepared_by: invoice.prepared_by, note: invoice.note,
+        entry_id: invoice.entry_id, total_cents: invoice.total, paid_cents: invoice.paid,
+        credited_cents: invoice.credited, revision: invoice.revision,
+      ).commit
+    end
+
+    def save_invoice(invoice : Invoice) : Nil
+      update(:invoices, invoice.id).set(
+        number: invoice.number, state: invoice.state.to_s, customer_id: invoice.customer_id,
+        issue_date: invoice.issue_date, due_date: invoice.due_date, items: json(invoice.items),
+        tax_bps: invoice.tax_bps, entry_id: invoice.entry_id, total_cents: invoice.total, paid_cents: invoice.paid,
+        credited_cents: invoice.credited, revision: invoice.revision,
+      ).commit
+    end
+
+    def add_payment(invoice_id : String, payment : InvoicePayment) : Nil
+      DATABASE.insert.into(:invoice_payments).values(
+        org_id: org_id, id: payment.id, invoice_id: invoice_id, on_date: payment.on, amount_cents: payment.amount,
+        entry_id: payment.entry_id, bank_line_id: payment.bank_line_id,
+      ).commit
+    end
+
+    def take_back_payment(id : String, reversal : JournalEntry) : Nil
+      update(:invoice_payments, id).set(reversal_id: reversal.id).commit
+    end
+
+    def add_credit_note(invoice_id : String, note : CreditNote) : Nil
+      DATABASE.insert.into(:credit_notes).values(
+        org_id: org_id, id: note.id, invoice_id: invoice_id, on_date: note.on, amount_cents: note.amount,
+        reason: note.reason, entry_id: note.entry_id,
+      ).commit
+    end
+
+    # --- The bank
+
+    def bank_line(id : String) : BankLine?
+      rows(:bank_lines).where(id: id).first(as: BankLine)
+    end
+
+    def add_bank_line(line : BankLine) : Nil
+      DATABASE.insert.into(:bank_lines).values(
+        org_id: org_id, id: line.id, on_date: line.on, amount_cents: line.amount, description: line.description,
+        match: json(line.match), revision: line.revision,
+      ).commit
+    end
+
+    def save_bank_line(line : BankLine) : Nil
+      update(:bank_lines, line.id).set(match: json(line.match), revision: line.revision).commit
+    end
+
+    def add_card_batch(batch : CardBatch) : Nil
+      DATABASE.insert.into(:card_batches).values(
+        org_id: org_id, id: batch.id, on_date: batch.on, amount_cents: batch.amount, fee_cents: batch.fee,
+        entry_id: batch.entry_id, bank_line_id: batch.bank_line_id,
+      ).commit
+    end
+
+    def add_bill_payment(payment : BillPayment) : Nil
+      DATABASE.insert.into(:bill_payments).values(
+        org_id: org_id, id: payment.id, bill_id: payment.bill_id, on_date: payment.on, amount_cents: payment.amount,
+        entry_id: payment.entry_id, bank_line_id: payment.bank_line_id,
+      ).commit
+    end
+
+    # Payments and card sales on their way to or from the bank, by their ids.
+    def clearing_items(ids : Array(String)) : Array(ClearingItem)
+      clearing_items_where(id: ids)
+    end
+
+    def settled_by(line : BankLine) : Array(ClearingItem)
+      clearing_items_where(bank_line_id: line.id)
+    end
+
+    private def clearing_items_where(**condition) : Array(ClearingItem)
+      payments = rows(:invoice_payments).where(**condition).where(reversal_id: nil).all(as: InvoicePayment)
+      batches = rows(:card_batches).where(**condition).all(as: CardBatch)
+      bills = rows(:bill_payments).where(**condition).all(as: BillPayment)
+      payments.map { |item| ClearingItem.new(item.id, true, item.amount, 0_i64, item.bank_line_id) } +
+        batches.map { |item| ClearingItem.new(item.id, true, item.amount, item.fee, item.bank_line_id) } +
+        bills.map { |item| ClearingItem.new(item.id, false, item.amount, 0_i64, item.bank_line_id) }
+    end
+
+    # Points clearing items at the bank line that settled them, or frees them again. An invoice whose payment moved
+    # has changed, so its revision goes up.
+    def settle(items : Array(ClearingItem), line : BankLine?) : Nil
+      ids = items.map(&.id)
+      return if ids.empty?
+      {% for table in [:invoice_payments, :card_batches, :bill_payments] %}
+        DATABASE.update.table({{ table }}).set(bank_line_id: line.try(&.id)).where(org_id: org_id, id: ids).commit
+      {% end %}
+      invoices = rows(:invoice_payments).select(:invoice_id).where(id: ids).all(as: String).uniq!
+      invoices.each do |id|
+        current = invoice(id) || raise "Invoice #{id} is missing"
+        save_invoice(current.copy_with(revision: current.revision + 1))
+      end
+    end
+
+    # --- Commands already done
+
+    def receipt(key : String) : Receipt?
+      rows(:commands).where(key: key).first(as: Receipt)
+    end
+
+    def add_receipt(key : String, receipt : Receipt) : Nil
+      DATABASE.insert.into(:commands).values(
+        org_id: org_id, key: key, actor_id: receipt.actor_id, command: receipt.command, outcome: receipt.outcome, done_at: now,
+      ).commit
+    end
+
+    private def rows(table : Symbol) : CQL::Query
+      DATABASE.query.from(table).where(org_id: org_id)
+    end
+
+    private def ordered(table : Symbol) : CQL::Query
+      rows(table).order(position: :asc)
+    end
+
+    private def update(table : Symbol, id : String) : CQL::Update
+      DATABASE.update.table(table).where(org_id: org_id, id: id)
+    end
+
+    private def json(value) : JSON::Any?
+      JSON.parse(value.to_json) unless value.nil?
+    end
+  end
+end

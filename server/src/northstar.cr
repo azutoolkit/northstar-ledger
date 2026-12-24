@@ -1,0 +1,36 @@
+require "azu/env"
+Azu::Env.load_all
+
+require "azu"
+require "azu/cql"
+require "./db/schema"
+require "./db/migrations/*"
+require "./db/books"
+require "./db/snapshot"
+require "./db/ledger_check"
+require "./db/access"
+require "./http/endpoints"
+require "./http/sample_endpoint"
+
+module Northstar
+  VERSION = {{ `shards version #{__DIR__}`.chomp.stringify }}
+  INFO    = Azu::OpenAPI::Info.new("Northstar Ledger", VERSION, "Books that agents prepare, people decide and PostgreSQL guards.")
+
+  def self.app(sample : Bool) : Azu::App
+    raise "NORTHSTAR_SAMPLE hands out access to anyone, so it cannot be on in production." if sample && Azu.strict_environment?
+    app = Azu::App.default
+    app.config.api_defaults!
+    app.config.auth.bearer { |token, _context| Access.member(token).as(Azu::Auth::Principal?) }
+    app.routes { post "/v1/sample", Http::StartSampleEndpoint } if sample
+    app
+  end
+
+  # Health and the API description answer before anybody has to say who they are.
+  def self.handlers(app : Azu::App) : Array(HTTP::Handler)
+    app.default_handlers([
+      Azu::Handler::HealthCheck.new(checks: {"database" => -> { DATABASE.with_connection(&.scalar("SELECT 1")) == 1 }}),
+      Azu::OpenAPI::Handler.new(app, info: INFO, path: "/v1/openapi.json"),
+      Azu::Handler::Authentication.new(app.config),
+    ] of HTTP::Handler)
+  end
+end

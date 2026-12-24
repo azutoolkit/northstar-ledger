@@ -49,7 +49,7 @@ interface LedgerProviderProps {
  */
 function LedgerState({ client, actorId, onProblem, children }: LedgerProviderProps) {
   const queries = useQueryClient();
-  const query = useQuery({ queryKey: BOOKS_KEY, queryFn: () => client.load() });
+  const query = useQuery({ queryKey: BOOKS_KEY, queryFn: () => client.load(actorId) });
   const pending = useMutationState({
     filters: { mutationKey: COMMAND_KEY, status: "pending" },
     // Only the mutation below uses this key, and its variables are a Request.

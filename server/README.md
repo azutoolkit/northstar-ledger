@@ -1,0 +1,74 @@
+# Northstar server
+
+Keeps the books in PostgreSQL. Crystal, [Azu](https://github.com/azutoolkit/azu) and
+[CQL](https://github.com/azutoolkit/cql).
+
+It needs Crystal 1.22.1 or newer and PostgreSQL with `btree_gist`, which comes with its standard extras (tested with
+PostgreSQL 16).
+
+```bash
+shards install
+cp .env.example .env        # then set DATABASE_URL to an empty database
+shards build
+bin/northstar migrate
+bin/northstar serve         # http://127.0.0.1:4000
+```
+
+`bin/northstar check` compares every organization's journal with its invoices, bills and payments, and exits with 1 if
+anything disagrees.
+
+## Who guards what
+
+| Promise | Kept by |
+|---|---|
+| Debits equal credits, no entry is empty, and nothing is added to one later | a trigger, checked when the transaction commits |
+| Entries only go into an open period, and locking one waits for entries on their way | a trigger that locks the period's row |
+| Posted entries and finished commands never change | a trigger that refuses UPDATE, DELETE and TRUNCATE |
+| An entry is reversed once, a key posts once, a vendor's bill number counts once | unique indexes |
+| Two approvals are two people | the primary key of `proposal_approvals` |
+| Nobody pays more than is owed, and a finalized invoice stays as it is | a check and a trigger |
+| One organization never reaches another's rows | every key and foreign key starts with `org_id` |
+| Who may decide what, and when | `src/ledger`, with contracts on posting and on what an invoice is owed |
+
+A superuser can switch triggers off, so run the server as a role that does not own the tables.
+
+## Commands
+
+Every change is one request: `POST /v1/proposals/:id/approve`, `PUT /v1/invoices/:id`, `POST /v1/bank-lines/:id/match`
+and so on. `GET /v1/openapi.json` describes them all.
+
+- The bearer token says who is asking and whose books these are. The request cannot.
+- `Idempotency-Key` is required. A repeat gets the first answer. The same key on a different request is refused.
+- `revision` is the version you saw. If it has changed since, the answer is `409 stale`.
+- A command is one transaction that first locks its organization, so commands of one organization run one at a time.
+  That keeps entry numbers without gaps and limits one organization to as many commands as the database can run in a row.
+- A refusal is `{"error": {"code", "message"}}` and leaves nothing behind.
+
+## Sample companies
+
+With `NORTHSTAR_SAMPLE=true`, `POST /v1/sample` creates a company and returns a token for each person in it, to anyone who
+asks. Production refuses to start with it on. There is no other way in yet: real accounts and sign-in are not built.
+Agents are refused on every route.
+
+## Structure
+
+| Folder | What it holds |
+|---|---|
+| `src/ledger` | The rules and the values they work on |
+| `src/db` | Tables, migrations, reading and writing, the ledger check |
+| `src/http` | Requests and endpoints |
+
+## Checks
+
+The specs need a database of their own and leave their sample companies in it.
+
+```bash
+crystal tool format --check src spec
+crystal run lib/ameba/bin/ameba.cr -- src spec
+TEST_DATABASE_URL=postgres://northstar@127.0.0.1:5432/northstar_test crystal spec
+```
+
+`azu.contracts.lock` lists what the server promises: contracts, request rules and the API. A spec fails when one changes;
+`UPDATE_LOCK=1 crystal spec spec/contracts_spec.cr` accepts the change, and the diff shows what it was.
+
+If a program dies at start with `undefined symbol: environ`, install `lld` and set `CC="cc -fuse-ld=lld"`.

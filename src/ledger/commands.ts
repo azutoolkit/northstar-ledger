@@ -1,3 +1,4 @@
+import { accountOf, isBillable } from "./accounts";
 import { type Bill, type Books, type Proposal, type ProposalTerms, findById, vendorName } from "./books";
 import { dateOf } from "./calendar";
 import { type InvoiceCommand, type InvoiceOutcome, applyInvoiceCommand } from "./invoicing";
@@ -99,6 +100,7 @@ function approve(books: Books, command: Extract<Command, { type: "approve" }>, c
 
   const terms = command.terms ?? found.value;
   if (terms.amount <= 0) return fail("invalid_input", "The amount must be above zero.");
+  if (!isBillable(terms.account)) return fail("invalid_input", `A bill cannot be charged to ${accountOf(terms.account).name}.`);
   const edited = !sameTerms(found.value, terms);
   const proposal: Proposal = {
     ...found.value,

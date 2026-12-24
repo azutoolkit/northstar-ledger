@@ -1,6 +1,6 @@
 "use client";
 
-import { useSampleSession } from "@/data/sample-session";
+import { ON_SERVER, useSampleSession } from "@/data/sample-session";
 import { useLedger } from "@/data/use-ledger";
 import { Button } from "@/ui/button";
 import { Segmented, Switch } from "@/ui/field";
@@ -30,7 +30,9 @@ export function SampleMenu({ onDone }: { readonly onDone: () => void }) {
 
   return (
     <div className="space-y-3 p-1.5">
-      <p className="px-1 text-pretty text-muted">This company is made up. Your changes stay in this browser.</p>
+      <p className="px-1 text-pretty text-muted">
+        This company is made up. {ON_SERVER ? "Your copy is on the server, and only this browser can open it." : "Your changes stay in this browser."}
+      </p>
       <div>
         <p className="mb-1.5 px-1 text-muted">Acting as</p>
         <Segmented label="Acting as" value={actor.id} options={humans.map(({ id, name }) => ({ value: id, label: firstName(name) }))} onChange={actAs} />

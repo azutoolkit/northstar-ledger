@@ -26,6 +26,13 @@ export interface Request {
 
 /** Everything the interface needs from whoever keeps the books. */
 export interface LedgerClient {
-  load(): Promise<Books>;
+  /** The books as this person may see them. */
+  load(readerId: string): Promise<Books>;
   execute(request: Request): Promise<Outcome>;
+}
+
+/** A client whose books are made up, so they can be thrown away. */
+export interface SampleClient extends LedgerClient {
+  /** The next `load` finds the company as it started. */
+  reset(): void;
 }

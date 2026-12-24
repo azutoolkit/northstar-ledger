@@ -1,6 +1,6 @@
 import type { Books } from "@/ledger/books";
 import { type Outcome, applyCommand } from "@/ledger/commands";
-import { type LedgerClient, Refused, type Request, Unreachable } from "./client";
+import { Refused, type Request, type SampleClient, Unreachable } from "./client";
 import { NOW } from "./clock";
 import { sampleBooks } from "./seed";
 
@@ -33,7 +33,7 @@ export interface MockOptions {
 }
 
 /** Keeps the sample books in the browser, with the delays and failures of a real service. */
-export class MockLedgerClient implements LedgerClient {
+export class MockLedgerClient implements SampleClient {
   constructor(private readonly options: MockOptions) {}
 
   async load(): Promise<Books> {

@@ -54,6 +54,8 @@ test("an outage while saving does not lose the invoice", async ({ page }) => {
   await sheet.getByRole("button", { name: "Finalize" }).click();
   await expect(page.getByText("That was not saved. The ledger could not be reached.")).toBeVisible();
   await expect(row(page, "Juniper Hotels", "Invoice 1011")).toHaveCount(0);
+  // The message before it may still be fading out.
+  await expect(page.getByRole("button", { name: "Dismiss" })).toHaveCount(1);
   await page.getByRole("button", { name: "Dismiss" }).click();
   await setOutage(page, false);
   await page.keyboard.press("n");

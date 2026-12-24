@@ -1,0 +1,64 @@
+require "./schema"
+
+module Northstar
+  # Compares the journal with the documents behind it. Each query names what it found wrong; no rows means all is well.
+  module LedgerCheck
+    extend self
+
+    # What an account's balance must equal: the documents still open.
+    CONTROLS = {
+      "1020" => "SELECT SUM(total_cents - paid_cents - credited_cents) FROM invoices WHERE org_id = $1 AND state = 'ISSUED'",
+      "2010" => "SELECT -SUM(amount_cents - paid_cents) FROM bills WHERE org_id = $1 AND NOT voided",
+      "1030" => <<-SQL,
+        SELECT SUM(amount) FROM (
+          SELECT amount_cents AS amount FROM invoice_payments WHERE org_id = $1 AND bank_line_id IS NULL AND reversal_id IS NULL
+          UNION ALL SELECT amount_cents FROM card_batches WHERE org_id = $1 AND bank_line_id IS NULL
+        ) AS on_the_way
+        SQL
+      "2020" => "SELECT -SUM(amount_cents) FROM bill_payments WHERE org_id = $1 AND bank_line_id IS NULL",
+    }
+
+    UNBALANCED = <<-SQL
+      SELECT entry.id FROM journal_entries entry
+      LEFT JOIN journal_lines line ON line.org_id = entry.org_id AND line.entry_id = entry.id
+      WHERE entry.org_id = $1 GROUP BY entry.org_id, entry.id
+      HAVING COALESCE(SUM(line.debit_cents), 0) <> COALESCE(SUM(line.credit_cents), -1) ORDER BY entry.id
+      SQL
+
+    MISCOUNTED = <<-SQL
+      SELECT invoice.id FROM invoices invoice WHERE invoice.org_id = $1 AND (
+        invoice.paid_cents <> (SELECT COALESCE(SUM(amount_cents), 0) FROM invoice_payments
+          WHERE org_id = invoice.org_id AND invoice_id = invoice.id AND reversal_id IS NULL) OR
+        invoice.credited_cents <> (SELECT COALESCE(SUM(amount_cents), 0) FROM credit_notes
+          WHERE org_id = invoice.org_id AND invoice_id = invoice.id)
+      ) ORDER BY invoice.id
+      SQL
+
+    def organizations : Array(Int64)
+      DATABASE.query.from(:organizations).select(:id).order(id: :asc).all(as: Int64)
+    end
+
+    def problems(org_id : Int64) : Array(String)
+      found = ids(UNBALANCED, org_id).map { |id| "Entry #{id} does not balance" }
+      found.concat ids(MISCOUNTED, org_id).map { |id| "Invoice #{id} does not agree with its payments and credit notes" }
+      missing = amount("SELECT MAX(number) - COUNT(*) FROM journal_entries WHERE org_id = $1", org_id)
+      found << "#{missing} entry numbers are missing" unless missing == 0
+      CONTROLS.each do |account, documents|
+        balance = amount("SELECT SUM(debit_cents - credit_cents) FROM journal_lines WHERE org_id = $1 AND account = '#{account}'", org_id)
+        expected = amount(documents, org_id)
+        next if balance == expected
+        found << "#{Chart.find(account).name} is #{Money.format(balance)}, and its documents come to #{Money.format(expected)}"
+      end
+      found
+    end
+
+    private def ids(sql : String, org_id : Int64) : Array(String)
+      DATABASE.with_connection(&.query_all(sql, org_id, as: String))
+    end
+
+    # PostgreSQL adds BIGINTs up as NUMERIC.
+    private def amount(sql : String, org_id : Int64) : Int64
+      DATABASE.with_connection(&.query_one("SELECT COALESCE((#{sql}), 0)::BIGINT", org_id, as: Int64))
+    end
+  end
+end

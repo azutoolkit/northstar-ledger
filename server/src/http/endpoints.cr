@@ -1,0 +1,186 @@
+require "./command_endpoint"
+require "./requests"
+require "../db/snapshot"
+
+module Northstar::Http
+  struct ShowBooksEndpoint
+    include Azu::Endpoint(NoInput, Azu::Response::Json(Snapshot))
+    humans_only!
+    summary "Everything in the caller's books"
+    get "/v1/books"
+
+    def call : Azu::Response::Json(Snapshot)
+      header "Cache-Control", "no-store"
+      Azu::Response::Json(Snapshot).new(SnapshotReader.read(principal!.as(Member).org_id))
+    end
+  end
+
+  # --- Bills
+
+  struct ApproveProposalEndpoint
+    include Azu::Endpoint(ApproveRequest, Azu::Response::Json(Approved))
+    include CommandEndpoint
+    summary "Approve a proposed bill, as it is or with corrected terms"
+    post "/v1/proposals/:id/approve"
+
+    def call : Azu::Response::Json(Approved)
+      input = approve_request
+      perform(input, Approved) do |books, actor, now|
+        Approvals.new(books, actor, now).approve(params["id"], input.revision, input.terms, input.bank_verified?)
+      end
+    end
+  end
+
+  struct RejectProposalEndpoint
+    include Azu::Endpoint(RejectRequest, Azu::Response::Json(Rejected))
+    include CommandEndpoint
+    summary "Reject a proposed bill"
+    post "/v1/proposals/:id/reject"
+
+    def call : Azu::Response::Json(Rejected)
+      input = reject_request
+      perform(input, Rejected) { |books, actor, now| Approvals.new(books, actor, now).reject(params["id"], input.revision, input.reason) }
+    end
+  end
+
+  struct UndoProposalEndpoint
+    include Azu::Endpoint(RevisionRequest, Azu::Response::Json(Reopened))
+    include CommandEndpoint
+    summary "Take a decision back, with a reversing entry if one was posted"
+    post "/v1/proposals/:id/undo"
+
+    def call : Azu::Response::Json(Reopened)
+      input = revision_request
+      perform(input, Reopened) { |books, actor, now| Approvals.new(books, actor, now).undo(params["id"], input.revision) }
+    end
+  end
+
+  struct ReverseEntryEndpoint
+    include Azu::Endpoint(NoInput, Azu::Response::Json(Reversed))
+    include CommandEndpoint
+    summary "Reverse the entry of a vendor bill"
+    post "/v1/entries/:id/reverse"
+
+    def call : Azu::Response::Json(Reversed)
+      perform(no_input, Reversed) { |books, actor, now| Approvals.new(books, actor, now).reverse(params["id"]) }
+    end
+  end
+
+  # --- Invoices
+
+  struct SaveInvoiceEndpoint
+    include Azu::Endpoint(InvoiceTermsRequest, Azu::Response::Json(InvoiceChanged))
+    include CommandEndpoint
+    summary "Save a draft invoice, or start one with revision 0"
+    put "/v1/invoices/:id"
+
+    def call : Azu::Response::Json(InvoiceChanged)
+      input = invoice_terms_request
+      perform(input, InvoiceChanged) { |books, actor, now| Invoicing.new(books, actor, now).save(params["id"], input.revision, input.terms) }
+    end
+  end
+
+  struct FinalizeInvoiceEndpoint
+    include Azu::Endpoint(InvoiceTermsRequest, Azu::Response::Json(InvoiceChanged))
+    include CommandEndpoint
+    summary "Number an invoice and post it"
+    post "/v1/invoices/:id/finalize"
+
+    def call : Azu::Response::Json(InvoiceChanged)
+      input = invoice_terms_request
+      perform(input, InvoiceChanged) { |books, actor, now| Invoicing.new(books, actor, now).issue(params["id"], input.revision, input.terms) }
+    end
+  end
+
+  struct RecordPaymentEndpoint
+    include Azu::Endpoint(PaymentRequest, Azu::Response::Json(InvoiceChanged))
+    include CommandEndpoint
+    summary "Record a customer's payment"
+    post "/v1/invoices/:id/payments"
+
+    def call : Azu::Response::Json(InvoiceChanged)
+      input = payment_request
+      perform(input, InvoiceChanged) do |books, actor, now|
+        Invoicing.new(books, actor, now).record_payment(params["id"], input.revision, input.amount, input.on)
+      end
+    end
+  end
+
+  struct ReversePaymentEndpoint
+    include Azu::Endpoint(RevisionRequest, Azu::Response::Json(InvoiceChanged))
+    include CommandEndpoint
+    summary "Take back a payment that is not matched to the bank"
+    post "/v1/invoices/:id/payments/:payment_id/reverse"
+
+    def call : Azu::Response::Json(InvoiceChanged)
+      input = revision_request
+      perform(input, InvoiceChanged) do |books, actor, now|
+        Invoicing.new(books, actor, now).reverse_payment(params["id"], input.revision, params["payment_id"])
+      end
+    end
+  end
+
+  struct CreditInvoiceEndpoint
+    include Azu::Endpoint(CreditRequest, Azu::Response::Json(InvoiceChanged))
+    include CommandEndpoint
+    summary "Credit all or part of an invoice"
+    post "/v1/invoices/:id/credits"
+
+    def call : Azu::Response::Json(InvoiceChanged)
+      input = credit_request
+      perform(input, InvoiceChanged) do |books, actor, now|
+        Invoicing.new(books, actor, now).credit(params["id"], input.revision, input.amount, input.reason)
+      end
+    end
+  end
+
+  struct VoidInvoiceEndpoint
+    include Azu::Endpoint(RevisionRequest, Azu::Response::Json(InvoiceChanged))
+    include CommandEndpoint
+    summary "Void an invoice nobody has paid"
+    post "/v1/invoices/:id/void"
+
+    def call : Azu::Response::Json(InvoiceChanged)
+      input = revision_request
+      perform(input, InvoiceChanged) { |books, actor, now| Invoicing.new(books, actor, now).void(params["id"], input.revision) }
+    end
+  end
+
+  struct WriteOffInvoiceEndpoint
+    include Azu::Endpoint(RevisionRequest, Azu::Response::Json(InvoiceChanged))
+    include CommandEndpoint
+    summary "Write off what is left of an overdue invoice"
+    post "/v1/invoices/:id/write-off"
+
+    def call : Azu::Response::Json(InvoiceChanged)
+      input = revision_request
+      perform(input, InvoiceChanged) { |books, actor, now| Invoicing.new(books, actor, now).write_off(params["id"], input.revision) }
+    end
+  end
+
+  # --- The bank
+
+  struct MatchBankLineEndpoint
+    include Azu::Endpoint(MatchRequest, Azu::Response::Json(BankChanged))
+    include CommandEndpoint
+    summary "Say what a line of the bank statement was"
+    post "/v1/bank-lines/:id/match"
+
+    def call : Azu::Response::Json(BankChanged)
+      input = match_request
+      perform(input, BankChanged) { |books, actor, now| Reconciling.new(books, actor, now).match(params["id"], input.revision, input.how) }
+    end
+  end
+
+  struct UnmatchBankLineEndpoint
+    include Azu::Endpoint(RevisionRequest, Azu::Response::Json(BankChanged))
+    include CommandEndpoint
+    summary "Take a match back"
+    post "/v1/bank-lines/:id/unmatch"
+
+    def call : Azu::Response::Json(BankChanged)
+      input = revision_request
+      perform(input, BankChanged) { |books, actor, now| Reconciling.new(books, actor, now).unmatch(params["id"], input.revision) }
+    end
+  end
+end

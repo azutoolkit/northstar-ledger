@@ -1,0 +1,167 @@
+require "./journal_poster"
+require "./outcomes"
+
+module Northstar
+  # Decisions on the bills agents propose.
+  class Approvals
+    def initialize(@books : Books, @actor_id : String, @now : Time)
+      @journal = JournalPoster.new(@books, @actor_id, @now)
+    end
+
+    def approve(id : String, revision : Int32, terms : ProposalTerms?, bank_verified : Bool) : Approved
+      found = pending(id, revision)
+      terms ||= found.terms
+      check_terms(terms)
+      # An earlier approval was given for other terms, so it does not carry over.
+      approvals = terms == found.terms ? found.approvals : [] of Decision
+      proposal = found.copy_with(
+        amount: terms.amount, account: terms.account, posting_date: terms.posting_date, due_date: terms.due_date,
+        approvals: approvals, revision: found.revision + 1,
+        bank_verified_by: bank_verified ? @actor_id : found.bank_verified_by,
+      )
+      check_stops(proposal)
+      if approvals.any? { |approval| approval.by == @actor_id }
+        Northstar.refuse("same_approver", "You already approved this. It needs a second person.")
+      end
+
+      proposal = proposal.copy_with(approvals: approvals + [Decision.new(by: @actor_id, at: @now)])
+      if proposal.approvals.size < approvals_required(proposal)
+        @books.save_proposal(proposal)
+        return Approved.new(kind: "awaiting_second", proposal: proposal)
+      end
+      apply(proposal)
+    end
+
+    def reject(id : String, revision : Int32, reason : String) : Rejected
+      found = pending(id, revision)
+      reason = reason.strip
+      Northstar.refuse("invalid_input", "Say why, so the next person understands.") if reason.empty?
+      proposal = found.copy_with(
+        status: ProposalStatus::REJECTED, rejection: Rejection.new(by: @actor_id, at: @now, reason: reason),
+        decided_at: @now, revision: found.revision + 1,
+      )
+      @books.save_proposal(proposal)
+      Rejected.new(proposal: proposal)
+    end
+
+    # Takes back this person's approval, or puts a decided proposal back in the queue.
+    def undo(id : String, revision : Int32) : Reopened
+      proposal = @books.proposal(id) || Northstar.refuse("not_found", "This proposal no longer exists.")
+      Northstar.refuse("stale", "This changed since, so it cannot be undone.") if proposal.revision != revision
+      return withdraw(proposal) if proposal.status.pending?
+
+      reversal = reverse_entry_of(proposal) unless proposal.status.rejected?
+      Reopened.new(proposal: reopen(proposal), reversal: reversal)
+    end
+
+    def reverse(entry_id : String) : Reversed
+      entry = @books.entry(entry_id) || Northstar.refuse("not_found", "This entry does not exist.")
+      reversal = reverse_bill(entry)
+      @books.proposal_of_bill(entry.source.id).try { |proposal| reopen(proposal) }
+      Reversed.new(reversal: reversal)
+    end
+
+    private def pending(id : String, revision : Int32) : Proposal
+      proposal = @books.proposal(id) || Northstar.refuse("not_found", "This proposal no longer exists.")
+      Northstar.refuse("already_decided", "Someone already decided this one.") unless proposal.status.pending?
+      Northstar.refuse("stale", "This changed while you were looking. Review it again.") if proposal.revision != revision
+      proposal
+    end
+
+    private def check_terms(terms : ProposalTerms) : Nil
+      Northstar.refuse("invalid_input", "The amount must be above zero.") if terms.amount <= 0
+      return if Chart.billable?(terms.account)
+      Northstar.refuse("invalid_input", "A bill cannot be charged to #{Chart.find(terms.account).name}.")
+    end
+
+    # What must be resolved before anybody can approve.
+    private def check_stops(proposal : Proposal) : Nil
+      number = proposal.bill_number.downcase
+      if duplicate = @books.other_bills(proposal).find { |bill| bill.number.downcase == number }
+        Northstar.refuse("duplicate_bill", "Bill #{duplicate.number} is already in the books.")
+      end
+      vendor = @books.vendor(proposal.vendor_id)
+      if vendor && vendor.bank_last4 != proposal.bank_last4 && proposal.bank_verified_by.nil?
+        Northstar.refuse("bank_unverified", "Confirm the new bank details with the vendor first.")
+      end
+      return if @books.period_open?(proposal.posting_date)
+      Northstar.refuse("period_closed", "The posting date is in a closed period.")
+    end
+
+    private def approvals_required(proposal : Proposal) : Int32
+      proposal.amount > @books.policy.dual_approval_above ? 2 : 1
+    end
+
+    # Posts the bill's entry and records the bill.
+    private def apply(proposal : Proposal) : Approved
+      bill_id = "bill-#{proposal.id}-r#{proposal.revision}"
+      vendor = @books.vendor(proposal.vendor_id) || raise "Vendor #{proposal.vendor_id} is missing"
+      entry = @journal.post EntryDraft.new(
+        posting_date: proposal.posting_date,
+        source: Source.new(type: SourceType::BILL, id: bill_id),
+        description: "#{vendor.name}, bill #{proposal.bill_number}",
+        lines: [JournalLine.debit(proposal.account, proposal.amount), JournalLine.credit("2010", proposal.amount)],
+        idempotency_key: bill_id,
+      )
+      @books.add_bill Bill.new(
+        id: bill_id, vendor_id: vendor.id, number: proposal.bill_number, bill_date: proposal.bill_date,
+        due_date: proposal.due_date, amount: proposal.amount, paid: 0_i64, account: proposal.account, voided: false,
+        entry_id: entry.id, proposal_id: proposal.id,
+      )
+      decided = proposal.copy_with(status: ProposalStatus::APPROVED, decided_at: @now, bill_id: bill_id)
+      @books.save_proposal(decided)
+      @books.change_bank(vendor, proposal.bank_last4) if proposal.bank_verified_by
+      Approved.new(kind: "posted", proposal: decided, entry: entry)
+    end
+
+    private def withdraw(proposal : Proposal) : Reopened
+      approvals = proposal.approvals.reject { |approval| approval.by == @actor_id }
+      if approvals.size == proposal.approvals.size
+        Northstar.refuse("already_decided", "There is nothing of yours to undo here.")
+      end
+      withdrawn = proposal.copy_with(approvals: approvals, revision: proposal.revision + 1)
+      @books.save_proposal(withdrawn)
+      Reopened.new(proposal: withdrawn, reversal: nil)
+    end
+
+    # Back to the queue as it arrived, minus who decided what. The journal and the commands keep the full story.
+    private def reopen(proposal : Proposal) : Proposal
+      reopened = proposal.copy_with(
+        status: ProposalStatus::PENDING, approvals: [] of Decision, rejection: nil, decided_at: nil, bill_id: nil,
+        revision: proposal.revision + 1,
+      )
+      @books.save_proposal(reopened)
+      reopened
+    end
+
+    private def reverse_entry_of(proposal : Proposal) : JournalEntry
+      bill = proposal.bill_id.try { |id| @books.bill(id) }
+      entry = bill.try { |found| @books.entry(found.entry_id) }
+      reverse_bill(entry || Northstar.refuse("not_found", "The entry behind this proposal is missing."))
+    end
+
+    private def reverse_bill(entry : JournalEntry) : JournalEntry
+      bill = reversible_bill(entry)
+      reversal = @journal.reverse(entry, bill.id)
+      @books.void_bill(bill.id)
+      reversal
+    end
+
+    private def reversible_bill(entry : JournalEntry) : Bill
+      case entry.source.type
+      when .invoice?, .customer_payment?, .credit_note?, .write_off?
+        Northstar.refuse("not_reversible", "Correct this from its invoice.")
+      when .settlement?, .bank?
+        Northstar.refuse("not_reversible", "Undo this match under Bank.")
+      when .bill?
+        # Goes on below.
+      else
+        Northstar.refuse("not_reversible", "Only vendor bills are reversed here.")
+      end
+      Northstar.refuse("not_reversible", "This entry was already reversed.") if @books.reversal_of(entry.id)
+      bill = @books.bill(entry.source.id) || Northstar.refuse("not_found", "The bill behind this entry is missing.")
+      Northstar.refuse("not_reversible", "This bill has been paid, so it needs a vendor credit instead.") if bill.paid > 0
+      bill
+    end
+  end
+end

@@ -1,12 +1,20 @@
 # Northstar Ledger
 
-Agents prepare the entries, a person decides, and only balanced entries are posted. This is the interface, running on
-sample books for a made-up coffee company. Nothing leaves the browser.
+Agents prepare the entries, a person decides, and only balanced entries are posted. The interface is here, and
+[`server/`](server/README.md) keeps the books in PostgreSQL. Both run on sample books for a made-up coffee company.
 
 ```bash
 npm install
 npm run dev     # http://localhost:3000
 ```
+
+This needs no server: the browser keeps the books. To keep them on the server, start it as its README says, then:
+
+```bash
+NORTHSTAR_API_URL=http://127.0.0.1:4000 npm run dev
+```
+
+`npm run build` and `npm start` take the same variable. It is fixed at build time.
 
 The name at the bottom left opens the sample settings: act as another person (large bills need two), change the theme,
 simulate an outage, or start over. The clock is fixed at December 24, 2026, so the sample always reads the same.
@@ -49,13 +57,15 @@ ESLint enforces the table and refuses `any`.
 A decision shows at once: the screen is the confirmed books with every unconfirmed command applied on top. When one
 fails it leaves the pile, so there is nothing to roll back, and trying again reuses the same key and cannot post twice.
 
-## Connecting a real API
+## The two clients
 
-Implement `LedgerClient` in `src/data/client.ts` (`load` and `execute`) and hand it to `LedgerProvider`. The server must
-apply the same rules itself; the ones here only make the answer instant. Two things to change for real volumes:
+`src/data/client.ts` is all the interface asks of whoever keeps the books. `mock-client.ts` answers from the browser,
+`http-client.ts` from the server. The rules in `src/ledger` make an answer instant; the server applies its own copy and
+decides. `src/data/server-fixtures.test.ts` writes 720 commands with the answers this side gives, and the server's specs
+fail unless it gives the same ones. After changing a rule, run `npx vitest run -u` and then change the server.
 
-- `load` returns the whole books. Split it into pages per screen.
-- `src/data/clock.ts` and `src/data/sample-session.tsx` stand in for the time and sign-in.
+Still standing in for the real thing: `src/data/sample-tokens.ts` for signing in, `src/data/clock.ts` for the time, and
+`load`, which returns the whole books and has to be split into pages for real volumes.
 
 ## Checks
 
@@ -65,3 +75,6 @@ npm run lint
 npm test          # rules, including random sequences of decisions and invoice and bank commands
 npm run build && npm run e2e
 ```
+
+The browser tests run against whichever client was built. For the server, build with `NORTHSTAR_API_URL` and leave the
+server running. The server's own checks are in its README.

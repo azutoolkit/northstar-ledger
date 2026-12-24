@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { IconButton } from "./button";
 import { Kbd } from "./kbd";
@@ -62,6 +62,7 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
 
 function ToastCard({ toast, onDismiss }: { readonly toast: Toast; readonly onDismiss: () => void }) {
   const [held, setHeld] = useState(false);
+  const present = useIsPresent();
   const { action, tone, text } = toast;
   // A problem you can act on waits for you.
   const stays = held || (tone === "problem" && action !== undefined);
@@ -75,6 +76,8 @@ function ToastCard({ toast, onDismiss }: { readonly toast: Toast; readonly onDis
   return (
     <motion.div
       layout
+      // On its way out it is only something to see: the next message is the one to act on.
+      inert={!present}
       initial={{ opacity: 0, y: 16, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.14 } }}

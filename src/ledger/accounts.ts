@@ -47,9 +47,8 @@ export const accountOf = (code: AccountCode): Account => ({ code, name: CHART[co
 export const ACCOUNTS: readonly Account[] = Object.keys(CHART).filter(isAccountCode).sort().map(accountOf);
 
 /** Accounts a vendor bill may be charged to. Control accounts are left out: only the ledger posts to those. */
-export const BILLABLE_ACCOUNTS: readonly Account[] = ACCOUNTS.filter(
-  ({ code, category }) => category === "Expense" || code === "1040" || code === "1510",
-);
+export const isBillable = (code: AccountCode): boolean => CHART[code].category === "Expense" || code === "1040" || code === "1510";
+export const BILLABLE_ACCOUNTS: readonly Account[] = ACCOUNTS.filter(({ code }) => isBillable(code));
 
 export const isDebitNormal = (code: AccountCode): boolean => {
   const { category, contra }: AccountDetails = CHART[code];

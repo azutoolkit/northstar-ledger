@@ -1,6 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { STORAGE_KEY } from "../src/data/mock-client";
-import { drawer, openRow, row, setOutage, visit } from "./support";
+import { drawer, openRow, row, savedBooks, setOutage, visit } from "./support";
 
 const show = (page: Page, filter: string) => page.getByRole("main").getByText(filter, { exact: true }).click();
 const match = (page: Page) => drawer(page).getByRole("button", { name: "Match" });
@@ -20,9 +19,7 @@ test("matching every line brings the bank and the ledger together", async ({ pag
   }
   await expect(page.getByText("In the bank, and the ledger agrees")).toBeVisible();
   await expect(page.getByText("Everything is matched")).toBeVisible();
-  // The screen is ahead of the save.
-  const saved = () => page.evaluate((key) => Object.keys((JSON.parse(localStorage.getItem(key) ?? "{}") as { receipts?: object }).receipts ?? {}).length, STORAGE_KEY);
-  await expect.poll(saved).toBe(5);
+  await expect.poll(async () => (await savedBooks(page))?.bankLines.filter((line) => !line.match).length).toBe(0);
   await page.reload();
   await expect(page.getByText("In the bank, and the ledger agrees")).toBeVisible();
 });

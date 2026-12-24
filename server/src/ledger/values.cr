@@ -1,0 +1,241 @@
+require "./value"
+require "./money"
+require "./accounts"
+
+# What the books hold. The JSON of each is what the interface reads (`src/ledger/*.ts` there has the same shapes).
+module Northstar
+  enum SourceType
+    OPENING
+    INVOICE
+    CUSTOMER_PAYMENT
+    SETTLEMENT
+    CREDIT_NOTE
+    WRITE_OFF
+    CARD_SALES
+    BANK
+    BILL
+    BILL_PAYMENT
+    REVERSAL
+  end
+
+  enum PeriodStatus
+    OPEN
+    LOCKED
+  end
+
+  enum ProposalStatus
+    PENDING
+    APPROVED
+    REJECTED
+    AUTO_APPLIED
+  end
+
+  enum InvoiceState
+    DRAFT
+    ISSUED
+    VOID
+    WRITTEN_OFF
+  end
+
+  # --- The journal
+
+  value JournalLine, account : String, debit : Cents, credit : Cents do
+    def self.debit(account : String, amount : Cents) : self
+      new(account: account, debit: amount, credit: 0_i64)
+    end
+
+    def self.credit(account : String, amount : Cents) : self
+      new(account: account, debit: 0_i64, credit: amount)
+    end
+
+    def one_sided? : Bool
+      debit >= 0 && credit >= 0 && (debit == 0) != (credit == 0)
+    end
+
+    def reversed : self
+      copy_with(debit: credit, credit: debit)
+    end
+  end
+
+  value Source, type : SourceType, id : String
+
+  # A posted entry. It never changes: a correction is another entry.
+  value JournalEntry, id : String, number : Int64, posting_date : Day, source : Source, description : String,
+    lines : Array(JournalLine), actor_id : String, idempotency_key : String, reverses_id : String?, posted_at : Time
+
+  # An entry on its way into the journal.
+  record EntryDraft, posting_date : Day, source : Source, description : String, lines : Array(JournalLine),
+    idempotency_key : String, reverses_id : String? = nil do
+    def total : Cents
+      lines.sum(&.debit)
+    end
+
+    def balanced? : Bool
+      lines.size >= 2 && lines.all?(&.one_sided?) && total == lines.sum(&.credit)
+    end
+  end
+
+  # --- The organization
+
+  value Person, id : String, name : String, role : String, kind : String
+  value Vendor, id : String, name : String, bank_last4 : String
+  value Customer, id : String, name : String, terms_days : Int32
+  value Policy, auto_limit : Cents, min_confidence : Int32, dual_approval_above : Cents, sales_tax_bps : Int32
+
+  struct Period
+    include JSON::Serializable
+    include DB::Serializable
+    include DB::Serializable::NonStrict
+
+    @[JSON::Field(converter: Northstar::Dates::WIRE)]
+    @[DB::Field(key: "start_date")]
+    getter start : Day
+    @[JSON::Field(converter: Northstar::Dates::WIRE)]
+    @[DB::Field(key: "end_date")]
+    getter end : Day
+    @[JSON::Field(converter: Northstar::EnumColumn(Northstar::PeriodStatus))]
+    @[DB::Field(converter: Northstar::EnumColumn(Northstar::PeriodStatus))]
+    getter status : PeriodStatus
+  end
+
+  # --- Bills
+
+  value Bill, id : String, vendor_id : String, number : String, bill_date : Day, due_date : Day, amount : Cents,
+    paid : Cents, account : String, voided : Bool, entry_id : String, proposal_id : String?
+
+  value Decision, by : String, at : Time
+  value Rejection, by : String, at : Time, reason : String
+  value DocumentLine, description : String, amount : Cents
+  value Document, name : String, lines : Array(DocumentLine)
+  value PurchaseOrder, number : String, amount : Cents
+
+  # The parts of a proposal a reviewer may correct.
+  value ProposalTerms, amount : Cents, account : String, posting_date : Day, due_date : Day
+
+  value Proposal, id : String, vendor_id : String, bill_number : String, bill_date : Day, amount : Cents,
+    account : String, posting_date : Day, due_date : Day, summary : String, rationale : String, received_at : Time,
+    document : Document, bank_last4 : String, purchase_order : PurchaseOrder?, status : ProposalStatus,
+    approvals : Array(Decision) = [] of Northstar::Decision, bank_verified_by : String?, rejection : Rejection?,
+    decided_at : Time?, bill_id : String?, revision : Int32 do
+    def terms : ProposalTerms
+      ProposalTerms.new(amount: amount, account: account, posting_date: posting_date, due_date: due_date)
+    end
+  end
+
+  # --- Invoices
+
+  value InvoiceItem, description : String, quantity : Int32, unit_price : Cents do
+    def total : Cents
+      unit_price * quantity
+    end
+  end
+
+  # What a draft may still change. After finalizing, nothing here moves again.
+  value InvoiceTerms, customer_id : String, issue_date : Day, due_date : Day, items : Array(InvoiceItem), tax_bps : Int32
+
+  # Until a payment has a bank line, the money waits in AR Clearing.
+  value InvoicePayment, id : String, on : Day, amount : Cents, entry_id : String, bank_line_id : String?
+  value CreditNote, id : String, on : Day, amount : Cents, reason : String, entry_id : String
+
+  value Invoice, id : String, number : Int32?, state : InvoiceState, customer_id : String, issue_date : Day,
+    due_date : Day, items : Array(InvoiceItem), tax_bps : Int32, prepared_by : String, note : String?,
+    payments : Array(InvoicePayment) = [] of Northstar::InvoicePayment, credits : Array(CreditNote) = [] of Northstar::CreditNote,
+    entry_id : String?, revision : Int32 do
+    def subtotal : Cents
+      items.sum(&.total)
+    end
+
+    def tax : Cents
+      Money.share(subtotal, tax_bps, 10_000)
+    end
+
+    def total : Cents
+      subtotal + tax
+    end
+
+    def paid : Cents
+      payments.sum(0_i64, &.amount)
+    end
+
+    def credited : Cents
+      credits.sum(0_i64, &.amount)
+    end
+
+    def due : Cents
+      state.issued? ? total - paid - credited : 0_i64
+    end
+
+    def overdue?(today : Day) : Bool
+      due > 0 && due_date < today
+    end
+  end
+
+  # --- The bank
+
+  # A week of card sales. The processor says up front what it will keep.
+  value CardBatch, id : String, on : Day, amount : Cents, fee : Cents, entry_id : String, bank_line_id : String?
+
+  # A vendor payment that has been sent.
+  value BillPayment, id : String, bill_id : String, on : Day, amount : Cents, entry_id : String, bank_line_id : String?
+
+  value Allocation, invoice_id : String, amount : Cents
+
+  # What a bank line turned out to be.
+  abstract struct BankMatch
+    include JSON::Serializable
+    extend JsonText
+
+    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, account: AccountMatch}
+  end
+
+  # Money already in the books that was on its way.
+  struct ClearingMatch < BankMatch
+    getter kind : String = "clearing"
+    @[JSON::Field(key: "itemIds")]
+    getter item_ids : Array(String)
+    @[JSON::Field(key: "acceptFee")]
+    getter? accept_fee : Bool
+  end
+
+  # Customers paid, and nobody has recorded it yet.
+  struct InvoicesMatch < BankMatch
+    getter kind : String = "invoices"
+    getter allocations : Array(Allocation)
+  end
+
+  # Something with no document, such as a bank fee.
+  struct AccountMatch < BankMatch
+    getter kind : String = "account"
+    getter account : String
+  end
+
+  value CreatedPayment, invoice_id : String, payment_id : String
+
+  # `created_payments` are the ones the match recorded itself, so undoing it takes them back too.
+  value MatchMade, how : BankMatch, by : String, at : Time, entry_ids : Array(String), created_payments : Array(CreatedPayment)
+
+  # Above zero came in, below zero went out.
+  value BankLine, id : String, on : Day, amount : Cents, description : String, match : MatchMade?, revision : Int32 do
+    def inward? : Bool
+      amount > 0
+    end
+
+    def size : Cents
+      amount.abs
+    end
+  end
+
+  # Money that has left one side and not yet shown up at the bank.
+  record ClearingItem, id : String, inward : Bool, amount : Cents, fee : Cents, bank_line_id : String? do
+    def net : Cents
+      amount - fee
+    end
+  end
+
+  # --- Everything, as the interface loads it
+
+  value Snapshot, company : String, people : Array(Person), vendors : Array(Vendor), periods : Array(Period),
+    policy : Policy, journal : Array(JournalEntry), bills : Array(Bill), proposals : Array(Proposal),
+    customers : Array(Customer), invoices : Array(Invoice), bank_opening : Cents, bank_lines : Array(BankLine),
+    card_batches : Array(CardBatch), bill_payments : Array(BillPayment)
+end

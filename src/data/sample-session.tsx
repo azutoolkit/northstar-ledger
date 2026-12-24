@@ -2,7 +2,10 @@
 
 import { type ReactNode, createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import type { Person } from "@/ledger/books";
+import type { SampleClient } from "./client";
+import { HttpLedgerClient } from "./http-client";
 import { MockLedgerClient } from "./mock-client";
+import { SampleTokens } from "./sample-tokens";
 import { PEOPLE } from "./seed";
 
 /** Settings that exist only because the data is a sample: who you are, and whether the service answers. */
@@ -22,22 +25,30 @@ const save = (storage: Storage, key: string, value: string) => {
 const humans: readonly Person[] = PEOPLE.filter((person) => person.kind === "human");
 const [owner] = PEOPLE;
 
-const client = new MockLedgerClient({
-  // Read when a request is made, because this module also loads on the server.
-  store: {
-    getItem: (key) => localStorage.getItem(key),
-    setItem: (key, value) => localStorage.setItem(key, value),
-    removeItem: (key) => localStorage.removeItem(key),
-  },
-  latency: () => 280 + Math.random() * 240,
-  reachable: () => sessionStorage.getItem(OUTAGE_KEY) !== "on",
-});
+// Read when a request is made, because this module also loads on the server.
+const store = {
+  getItem: (key: string) => localStorage.getItem(key),
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+  removeItem: (key: string) => localStorage.removeItem(key),
+};
+const reachable = () => sessionStorage.getItem(OUTAGE_KEY) !== "on";
+
+function serverClient(): SampleClient {
+  const send: typeof fetch = (...request) => fetch(...request);
+  const tokens = new SampleTokens(store, send);
+  const http = new HttpLedgerClient({ token: (id, fresh) => tokens.of(id, fresh), fetch: send, reachable });
+  return { load: (readerId) => http.load(readerId), execute: (request) => http.execute(request), reset: () => tokens.forget() };
+}
+
+/** `next.config.ts` sets this when it is told where the server is. Without one, the browser keeps the books. */
+export const ON_SERVER = process.env.NEXT_PUBLIC_BOOKS === "server";
+const client = ON_SERVER ? serverClient() : new MockLedgerClient({ store, latency: () => 280 + Math.random() * 240, reachable });
 
 interface SampleSession {
   readonly actor: Person;
   readonly humans: readonly Person[];
   readonly outage: boolean;
-  readonly client: MockLedgerClient;
+  readonly client: SampleClient;
   readonly actAs: (id: string) => void;
   readonly setOutage: (outage: boolean) => void;
 }

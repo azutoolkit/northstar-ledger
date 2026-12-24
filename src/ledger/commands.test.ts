@@ -87,6 +87,11 @@ describe("approving", () => {
   });
 });
 
+it("never charges a bill to an account that only the ledger posts to", () => {
+  const terms = { ...get(sample, "p-meridian"), account: "2010" as const };
+  expect(codeOf(sample, approve(sample, "p-meridian", { terms }))).toBe("invalid_input");
+});
+
 describe("hard stops", () => {
   it("never approves a duplicate", () => {
     expect(codeOf(sample, approve(sample, "p-tidewater-dup", { bankVerified: true }))).toBe("duplicate_bill");
