@@ -10,15 +10,18 @@ module Northstar
 
     alias News = BankNews::Line
 
-    # Lines before `from` count only if the books have them. `service` and `account_id` are whose news it is. Answers
+    # Lines before `from` are only there to be recognized. If the books have them, what becomes of them later counts too. `service` and `account_id` are whose news it is. Answers
     # how many are new.
     def call(service : String, account_id : String, news : BankNews, from : Day) : Int32
+      # Banks also list what moved nothing. Such a line is none, and one that becomes nothing is taken back.
+      nothing, lines = news.lines.partition(&.amount.zero?)
+      news = BankNews.new(lines, news.gone + nothing.map(&.outside_id))
       links = links_to(service, account_id, news)
       lines = links.transform_values { |link| @books.bank_line(link.line_id) || raise "Bank line #{link.line_id} is gone" }
       changed = news.lines.select { |one| lines[one.outside_id]?.try(&.amount.!= one.amount) }
       gone = (news.gone + changed.map(&.outside_id)).uniq!.select { |id| links.has_key?(id) }
       same, came = (news.lines - changed).partition { |one| links.has_key?(one.outside_id) }
-      came = came.select { |one| one.on >= from } + changed
+      came += changed
       known = known(service, account_id, came)
 
       save = ->(link : BankLink) { @books.save_bank_link(service, account_id, link) }
@@ -27,7 +30,7 @@ module Northstar
       # A bank may drop a line and send it again under another name.
       freed = gone.map { |id| Linkable.new(id: lines[id].id, on: links[id].on, amount: lines[id].amount) }
       came = link(came, freed, save) { |line| freed.delete(line) }
-      came = link(came, known, save) { }
+      came = link(came, known, save) { }.select { |one| one.on >= from || changed.includes?(one) }
       @books.add_bank_links(service, account_id, add_new(came))
       freed.each { |line| take_back(line.id) }
       came.size

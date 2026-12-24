@@ -10,9 +10,23 @@ module Northstar
 
     # Nil when the books cannot tell, so somebody has to.
     def day(books : Books) : Day?
-      first = books.opening.try(&.posting_date) || books.first_line_on
+      opening = books.opening.try(&.posting_date)
       last = books.last_line_on
-      first && last ? {first, last - LOOK_BACK}.max : first
+      return opening unless last
+      # Where the last line is, the ones before it are, unless a bank was let go before it had told everything.
+      days = books.connections.compact_map { |one| one.reads_from if one.bank? && one.synced_until.nil? }
+      day = days.push(last - LOOK_BACK).min
+      # Without opening balances nothing says that the first line there is was the first one ever.
+      first = opening || (books.first_line_on unless days.size > 1)
+      first ? {first, day}.max : day
+    end
+
+    # Opening balances hold everything before their day, so a bank is read from there, once more.
+    def move(books : Books, start : Day) : Nil
+      books.connections.each do |one|
+        next unless one.bank? && one.reads_from
+        books.save_connection(one.copy_with(reads_from: start, cursor: nil, synced_until: nil, revision: one.revision + 1))
+      end
     end
 
     # A day somebody chose, for books that have nothing from the bank yet.

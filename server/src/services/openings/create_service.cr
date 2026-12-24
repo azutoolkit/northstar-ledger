@@ -27,6 +27,7 @@ module Northstar
         lines: lines, idempotency_key: "opening-#{@books.last_entry_number + 1}",
       )
       @books.bring_forward(given.bank, before(given.next_invoice))
+      Connections::BankStart.move(@books, given.start)
       add_invoices(given.invoices, entry)
       add_bills(given.bills, entry)
       state

@@ -14,7 +14,7 @@ module Northstar
       fresh = lines.reject do |line|
         known[sameness(line.on, line.amount, line.description)]?.try(&.shift?).try { |same| seen << same.id }
       end
-      fresh = without_sent(fresh, seen)
+      fresh = without_returns(without_sent(fresh, seen), seen)
       check(fresh)
       add(fresh.map { |line| new_line(line.on, line.amount, line.description) })
       BankLines::ImportResponse.new(added: fresh.size, known: lines.size - fresh.size)
@@ -29,6 +29,15 @@ module Northstar
       early, late = lines.partition { |line| line.on <= Dates.of(asked) }
       pairs = Pairing.pairs(early.map { |line| {line.on, line.amount} }, sent.map { |line| {line.on, line.amount} })
       Pairing.left(early, pairs) + late
+    end
+
+    # When the bank took back a line of this file, the books have the opposite already, in other words and on another day.
+    private def without_returns(lines : Array(BankLines::Statement::Line), seen : Set(String)) : Array(BankLines::Statement::Line)
+      lines = lines.sort_by(&.on)
+      @books.taken_back(seen.to_a).each do |taken|
+        lines.index { |line| line.amount == -taken.amount && line.on >= taken.on }.try { |index| lines.delete_at(index) }
+      end
+      lines
     end
 
     private def sameness(on : Day, amount : Cents, description : String)

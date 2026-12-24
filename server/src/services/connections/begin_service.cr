@@ -42,21 +42,19 @@ module Northstar
 
     # Whoever is locked out signs in again. Only when that access is over for good, it takes a new one.
     private def visit(back : String) : {String, Plaid::Visit}
-      days, broken = Books.view(@member.org_id) do |books|
+      broken = Books.view(@member.org_id) do |books|
         check_one_bank(books, "plaid")
         found = books.connection("plaid")
         Northstar.refuse("wrong_state", "Your bank is connected already. Disconnect it first.") if found && !found.status.disconnected? && !found.status.broken?
-        # A few days more, because banks date lines differently.
-        days = BankStart.day(books).try { |day| (Dates.of(books.now) - day).days.to_i + 7 } || BankStart::LONGEST.days.to_i
-        {days, (found if found && found.status.broken?)}
+        found if found && found.status.broken?
       end
       who = "company-#{@member.org_id}"
       begin
-        return Plaid.visit(who, back, LASTING_AT_BANK, days, keys: Connections.plaid_keys(@member.org_id, broken)) if broken
+        return Plaid.visit(who, back, LASTING_AT_BANK, keys: Connections.plaid_keys(@member.org_id, broken)) if broken
       rescue Provider::Locked
         # Falls through to a new one.
       end
-      Plaid.visit(who, back, LASTING_AT_BANK, days)
+      Plaid.visit(who, back, LASTING_AT_BANK)
     end
   end
 end

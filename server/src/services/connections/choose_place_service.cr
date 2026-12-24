@@ -14,7 +14,7 @@ module Northstar
         chosen = connection.copy_with(place_id: place_id, status: ConnectionStatus::CONNECTED, revision: revision + 1)
         # Another location has a balance of its own, and its past is not in these books.
         chosen = chosen.copy_with(began_at: books.now, synced_until: nil) if connection.place_id != place_id
-        chosen = chosen.copy_with(reads_from: first_day(books, from), cursor: nil, balance: nil) if chosen.bank?
+        chosen = chosen.copy_with(reads_from: first_day(books, from), cursor: nil, balance: nil, synced_until: nil) if chosen.bank?
         books.save_connection(chosen)
         Connections.begin_reading(books, chosen)
         Connections::ShowResponse.of(books, service)

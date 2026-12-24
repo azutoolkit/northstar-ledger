@@ -28,8 +28,12 @@ module Northstar::Specs
     end
 
     def import(*lines : {Int32, Int32}) : BankLines::ImportResponse
+      import(lines.to_a)
+    end
+
+    def import(lines : Array({Int32, Int32})) : BankLines::ImportResponse
       books do |books|
-        BankLines::ImportService.new(books, @office.person_id, books.now).call(lines.to_a.map { |date, amount| BankLines::Statement::Line.new(day(date), amount.to_i64 * 100, "FROM A FILE #{amount}") })
+        BankLines::ImportService.new(books, @office.person_id, books.now).call(lines.map { |date, amount| BankLines::Statement::Line.new(day(date), amount.to_i64 * 100, "FROM A FILE #{amount}") })
       end
     end
 
@@ -80,7 +84,7 @@ module Northstar::Specs
       bank = Teller.new
       bank.import({2, 50}, {5, 50}, {6, -20})
       bank.say(bank.line("a", 4, 50), bank.line("b", 6, 50), bank.line("c", 4, -20), bank.line("d", 7, -20))
-      bank.amounts.should eq [50, 50, -20, -20]
+      bank.amounts.should eq [50, -20, 50, -20]
       bank.balance.should eq 60
     end
 
@@ -160,6 +164,79 @@ module Northstar::Specs
       bank.account = "A-2"
       bank.say(bank.line("z", -13, 9, "LATE"))
       bank.balance.should eq 9
+    end
+
+    it "are recognized before the day they count from, and what becomes of them counts" do
+      bank = Teller.new
+      bank.import({1, 500}, {20, 7})
+      bank.from = bank.day(6)
+      bank.say(bank.line("a", 1, 500), bank.line("b", 20, 7))
+      bank.say(bank.line("b", 20, 7), gone: ["a"])
+      bank.balance.should eq 7
+    end
+
+    it "move nothing when they are nothing" do
+      bank = Teller.new
+      bank.say(bank.line("a", 3, 0), bank.line("b", 4, 50))
+      bank.amounts.should eq [50]
+      bank.say(bank.line("b", 4, 0))
+      {bank.balance, bank.lines.count(&.match.nil?)}.should eq({0, 0})
+    end
+
+    it "are all there when the same amount comes day after day" do
+      bank = Teller.new
+      bank.import((-2..16).map { |date| {date, -150} })
+      bank.from = bank.books { |books| Connections::BankStart.day(books) }.as(Day)
+      {"A-1" => 17, "A-2" => 20}.each do |account, last|
+        bank.account = account
+        (last..last + 2).each { |till| bank.tell((-5..till).map { |date| bank.line("#{account}#{date}", date, -150) }) }
+      end
+      bank.lines.size.should eq (-2..22).size
+    end
+
+    it "find the nearest of the ones that are alike, though the past comes later" do
+      bank = Teller.new
+      bank.import({1, 50}, {5, 50}, {8, 50})
+      bank.say(bank.line("b", 5, 50), bank.line("c", 8, 50))
+      bank.say(bank.line("a", 1, 50))
+      bank.balance.should eq 150
+      # As many as possible come first.
+      bank = Teller.new
+      bank.import({1, 50}, {4, 50})
+      bank.say(bank.line("a", 4, 50), bank.line("b", 8, 50))
+      bank.balance.should eq 100
+    end
+
+    it "do not come back with a file that has both the payment and its return" do
+      bank = Teller.new
+      bank.import({3, 50}, {9, 1})
+      bank.say(bank.line("a", 3, 50), bank.line("b", 9, 1))
+      bank.tell([] of BankNews::Line, ["a"])
+      bank.import({3, 50}, {9, 1}).added.should eq 0
+      bank.import({3, 50}, {12, -50}, {9, 1}).added.should eq 0
+      bank.balance.should eq 1
+    end
+
+    it "come to the same whatever a file had, and however much of the past comes at first" do
+      60.times do |seed|
+        random = Random.new(seed)
+        bank = Teller.new
+        truth = Array.new(random.rand(5..25)) { {random.rand(-9..21), [-150, -150, 50].sample(random)} }.sort!
+        filed_until = random.rand(5..18)
+        filed = truth.select { |(date, _)| date <= filed_until }
+        bank.import(filed) unless filed.empty?
+        # The books go back to the first line of the file, or to what somebody chose.
+        start = filed.empty? ? -10 : filed.min_of(&.first)
+        bank.from = filed.empty? ? bank.day(start) : bank.books { |books| Connections::BankStart.day(books) }.as(Day)
+        %w[one two].each do |account|
+          bank.account = account
+          lines = truth.map_with_index { |(date, amount), index| bank.line("#{account}#{index}", date, amount) }
+          recent = bank.day(random.rand(0..9))
+          bank.tell(lines.select(&.on.>=(recent)).shuffle!(random))
+          2.times { bank.tell(lines.shuffle(random)) }
+        end
+        {seed, bank.balance}.should eq({seed, truth.sum(&.last).to_i64})
+      end
     end
 
     it "are noticed by the check when something else touches them" do

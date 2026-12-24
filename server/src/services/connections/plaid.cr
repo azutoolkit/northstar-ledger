@@ -12,8 +12,8 @@ module Northstar
     MOST_STARTS =   4
     MOST_PAGES  = 200
     KINDS       = %w[checking savings]
-    # How many days of the past Plaid is asked for, at least and at most.
-    HISTORY = 30..730
+    # How many days of the past Plaid is asked for. It cannot be asked for more later, when opening balances begin earlier.
+    HISTORY = 730
     # The access is over, whatever we do.
     GONE = %w[INVALID_ACCESS_TOKEN ITEM_NOT_FOUND ITEM_NOT_SUPPORTED]
 
@@ -36,13 +36,13 @@ module Northstar
 
     # The page to sign in on, and what to ask Plaid for afterwards. `back` is where it leads to in the end, also when
     # nothing came of it. `who` is a name for the company that says nothing about it.
-    def self.visit(who : String, back : String, lasting : Time::Span, days : Int32, keys : Keys? = nil) : {String, Visit}
+    def self.visit(who : String, back : String, lasting : Time::Span, keys : Keys? = nil) : {String, Visit}
       asked = {
         client_name: "Northstar", language: "en", country_codes: ["US"], user: {client_user_id: who},
         hosted_link: {completion_redirect_uri: back, url_lifetime_seconds: lasting.total_seconds.to_i},
       }
       answer = keys ? ask("/link/token/create", asked.merge({access_token: keys.access})) : ask("/link/token/create", asked.merge({
-        products: ["transactions"], transactions: {days_requested: days.clamp(HISTORY)},
+        products: ["transactions"], transactions: {days_requested: HISTORY},
         account_filters: {depository: {account_subtypes: KINDS}},
       }))
       {answer["hosted_link_url"].as_s, Visit.new(answer["link_token"].as_s, renews: !keys.nil?)}

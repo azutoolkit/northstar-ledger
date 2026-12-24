@@ -110,6 +110,41 @@ module Northstar::Specs
       {bank.lines.size, PLAID.items.size}.should eq({1, 1})
     end
 
+    it "still brings the past when it was let go before all of it came" do
+      bank = Banked.new
+      bank.connect_plaid(bank.today - 20.days)
+      PLAID.update = "INITIAL_UPDATE_COMPLETE"
+      PLAID.say("added", "new", -5.0, bank.today - 2.days)
+      bank.sync
+      bank.visitor.send("/v1/connections/plaid", method: "DELETE")
+      PLAID.changes.clear
+      PLAID.update = "HISTORICAL_UPDATE_COMPLETE"
+      PLAID.say("added", "new-again", -5.0, bank.today - 2.days)
+      PLAID.say("added", "old", -9.0, bank.today - 19.days)
+      bank.visit[1]["from"].should eq Dates::WIRE.format(bank.today - 20.days)
+      bank.choose(account: "chk")[0].should eq 200
+      bank.sync
+      bank.balance.should eq 1400
+    end
+
+    it "is read from the opening balances on, also when these come later" do
+      month = Dates.of(Azu::Clock.now).at_beginning_of_month
+      opening = {start: Dates::WIRE.format(month), bank: 100_000, balances: [{account: "3010", amount: 100_000}], invoices: [] of String, bills: [] of String}
+      {month - 9.days, Dates.of(Azu::Clock.now)}.each do |chosen|
+        PLAID.begin
+        bank = Banked.new
+        Books.change(bank.office.org_id, &.start_with(month.shift(months: -1)))
+        bank.connect_plaid(chosen)
+        bank.sync
+        PLAID.say("added", "before", -300.0, month - 5.days)
+        PLAID.say("added", "since", -20.0, month)
+        status, answer = bank.visitor.command("/v1/opening", {opening: opening})
+        {status, answer["error"]?}.should eq({200, nil})
+        bank.sync
+        {bank.balance, bank.problems}.should eq({102_000, [] of String})
+      end
+    end
+
     it "costs nothing once it is disconnected, even if Plaid is silent then" do
       bank = Banked.new
       bank.connect_plaid

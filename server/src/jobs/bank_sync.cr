@@ -38,7 +38,10 @@ module Northstar
         same = same(books, connection) || next
         added = BankLines::ReceiveService.new(books, AGENT, books.now).call(same.service, "#{same.account_id}/#{same.place_id}", reading.news, from)
         BankMatching.ask(books) if added > 0
-        books.save_connection(same.copy_with(cursor: reading.cursor, balance: reading.balance, worked_at: asked_at, revision: same.revision + 1))
+        books.save_connection(same.copy_with(
+          cursor: reading.cursor, balance: reading.balance, worked_at: asked_at, synced_until: reading.complete ? asked_at : same.synced_until,
+          revision: same.revision + 1,
+        ))
       end
       reading.complete
     rescue ex : Refusal
@@ -48,7 +51,7 @@ module Northstar
     # Nil when somebody changed the connection since, or another worker was faster. What that one wrote may be newer.
     private def same(books : Books, connection : Connection) : Connection?
       now = books.connection(connection.service)
-      now if now && now.live? && {now.connected_at, now.worked_at, now.place_id, now.cursor} == {connection.connected_at, connection.worked_at, connection.place_id, connection.cursor}
+      now if now && now.live? && now.revision == connection.revision
     end
   end
 end

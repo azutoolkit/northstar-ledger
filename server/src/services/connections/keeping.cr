@@ -64,6 +64,8 @@ module Northstar
         connection = connection(books, service, account, same).copy_with(
           sealed_keys: Connections.seal(books.org_id, service, keys), renew_at: renew_at, revision: (before.try(&.revision) || 0) + 1,
         )
+        # A bank that has not told all of its past still has to, also under another name.
+        connection = connection.copy_with(reads_from: before.reads_from, synced_until: nil) if before && before.bank? && before.synced_until.nil?
         books.save_connection(connection)
         Connections.begin_reading(books, connection)
         Connections::ShowResponse.of(books, service)

@@ -30,6 +30,15 @@ module Northstar
         SQL
     end
 
+    # Those of these lines that the bank took back.
+    def taken_back(ids : Array(String)) : Array(Linkable)
+      DATABASE.with_connection(&.query_all(<<-SQL, org_id, ids, as: Linkable))
+        SELECT line.id, line.on_date, line.amount_cents FROM bank_lines line
+        JOIN bank_lines taker ON taker.org_id = line.org_id AND taker.takes_back = line.id
+        WHERE line.org_id = $1 AND line.id = ANY($2) ORDER BY line.on_date, line.position
+        SQL
+    end
+
     LINKABLE = <<-SQL
       SELECT line.id, known.on_date, line.amount_cents FROM bank_lines line
       CROSS JOIN LATERAL (

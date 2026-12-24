@@ -164,10 +164,14 @@ after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new o
 - Lines count from the opening balances on, or from 14 days before the last line in the books. Without either, the owner chooses.
 - *Nothing counts twice.* A line is known by its name at the bank (`bank_links`). Names change when a bank is connected
   again, and files have none, so a line with an unknown name is first compared with those that have no name there: the same
-  amount, at most 4 days apart, one to one. Two different payments that are this alike, of which only one was in the books, are
-  told apart by their number and not by who paid.
+  amount, at most 4 days apart, one to one, the nearest first. Two different payments that are this alike, of which only one was in the books, are
+  told apart by their number and not by who paid. After a bank is disconnected, a file that begins just after such a payment may
+  lose one of them this way. The balance the bank gives, beside its lines here, shows it.
+- Opening balances may come later than the bank. It is then read again from their day on.
 - *No line is removed.* If the bank takes one back, or changes its amount, an opposite line comes in. Two that nobody
   matched cancel each other out without an entry. If the first was matched, a person decides.
+  A payment from a file that Mercury calls failed before it was ever read there stays: Mercury does not say whether the return
+  has a line of its own.
 - A line in a locked month counts from the first open day, and its text names the real one.
 - When a bank wants a new sign-in, or Mercury refuses the token, the owners get a mail and reading stops until somebody connects
   again. It then goes on where it was.
