@@ -1,23 +1,6 @@
 require "../ledger/values"
 
 module Northstar::Http
-  struct InvoiceTermsRequest
-    include Azu::Request
-    getter revision : Int32
-    getter terms : InvoiceTerms
-    validate revision, gte: 0
-  end
-
-  struct CreditRequest
-    include Azu::Request
-    getter revision : Int32
-    getter amount : Int64
-    getter reason : String
-    validate revision, gte: 1
-    validate amount, lte: Money::MAX
-    validate reason, size: 0..500
-  end
-
   struct MatchRequest
     include Azu::Request
     getter revision : Int32

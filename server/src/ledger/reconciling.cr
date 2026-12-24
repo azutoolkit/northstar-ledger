@@ -1,5 +1,3 @@
-require "./invoicing"
-
 module Northstar
   # Says what a line of the bank statement was, and takes that back.
   class Reconciling
@@ -16,7 +14,6 @@ module Northstar
 
     def initialize(@books : Books, @actor_id : String, @now : Time)
       @journal = JournalPoster.new(@books, @actor_id, @now)
-      @invoicing = Invoicing.new(@books, @actor_id, @now)
     end
 
     def match(id : String, revision : Int32, how : BankMatch) : BankChanged
@@ -50,7 +47,7 @@ module Northstar
       end
       id = created.invoice_id || raise "A payment of nothing"
       revision = @books.invoice(id).try(&.revision) || 0
-      @invoicing.reverse_payment(id, revision, created.payment_id).entry
+      Invoices::ReversePaymentService.new(@books, @actor_id, @now).call(id, revision, created.payment_id).entry
     end
 
     private def finish(did : String, line : BankLine, match : MatchMade?, entries : Array(JournalEntry)) : BankChanged
@@ -115,7 +112,7 @@ module Northstar
       check_amounts(line, allocations.map(&.amount))
       pay(line, allocations) do |allocation|
         invoice = @books.invoice(allocation.invoice_id) || Northstar.refuse("not_found", "One of these invoices does not exist.")
-        paid = @invoicing.record_payment(invoice.id, invoice.revision, allocation.amount, booked_on(line))
+        paid = Invoices::RecordPaymentService.new(@books, @actor_id, @now).call(invoice.id, invoice.revision, allocation.amount, booked_on(line))
         {paid.entry, CreatedPayment.new(invoice_id: invoice.id, payment_id: paid.invoice.payments.last.id)}
       end
     end

@@ -24,7 +24,7 @@ module Northstar
       OpeningState.new(
         entry: entry, kept: entry.try { |posted| kept(posted) },
         months: entry ? [] of String : months.map { |start| Dates::WIRE.format(start) },
-        next_invoice: (@books.last_invoice_number || Invoicing::FIRST_NUMBER - 1) + 1,
+        next_invoice: (@books.last_invoice_number || Invoices::FinalizeService::FIRST_NUMBER - 1) + 1,
       )
     end
 
