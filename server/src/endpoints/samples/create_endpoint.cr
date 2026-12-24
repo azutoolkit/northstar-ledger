@@ -1,9 +1,7 @@
-require "../db/sample_company"
-
-module Northstar::Http
+module Northstar
   # Lets a visitor into a new sample company, where they play everybody. Real books never have such a door: it is
   # mounted only when `NORTHSTAR_SAMPLE` is on, and a production environment refuses to start with it.
-  struct StartSampleEndpoint
+  struct Samples::CreateEndpoint
     include Azu::Endpoint(NoInput, Azu::Response::Empty)
     include AccountEndpoint
     public!
@@ -20,8 +18,8 @@ module Northstar::Http
     end
 
     private def start : String
-      snapshot = Snapshot.from_json(SampleCompany::BOOKS)
-      org_id = SampleCompany.create(snapshot)
+      snapshot = Snapshot.from_json(Samples::CreateService::BOOKS)
+      org_id = Samples::CreateService.new.call(snapshot)
       owner = snapshot.people.find!(&.owner?)
       Access.issue(org_id, owner.id)
     end

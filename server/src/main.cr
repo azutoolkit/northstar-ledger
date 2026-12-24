@@ -36,7 +36,7 @@ module Northstar::Main
   end
 
   private def self.create_company(name : String, owner : String, email : String) : Int32
-    org_id, person_id = Companies.create(name, owner, email)
+    org_id, person_id = Companies::CreateService.new.call(name, owner, email)
     Accounts.send_link(org_id, person_id)
     puts "#{name} is ready. `northstar work` sends #{owner} an invitation."
     0

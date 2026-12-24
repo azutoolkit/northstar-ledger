@@ -40,7 +40,7 @@ module Northstar::Specs
     getter email : String = "owner-#{Random::Secure.hex(6)}@office.example"
 
     def initialize(password : String? = PASSWORD)
-      @org_id, @person_id = Companies.create("Office", "Ada Marsh", @email)
+      @org_id, @person_id = Companies::CreateService.new.call("Office", "Ada Marsh", @email)
       Links::UseService.new.call(link, password) if password
     end
 

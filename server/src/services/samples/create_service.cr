@@ -1,16 +1,13 @@
-require "./companies"
-
 module Northstar
   # The made-up company the interface shows. Every visitor gets a copy of their own, so nobody's changes reach anybody
   # else, and starting over means a new copy: posted entries are never deleted, not even here.
-  module SampleCompany
-    extend self
-
+  class Samples::CreateService
     # Written by `src/data/server-fixtures.test.ts` from the interface's own sample.
-    BOOKS = {{ read_file("#{__DIR__}/sample_books.json") }}
-    NOW   = Time.utc(2026, 12, 24, 14, 20)
+    BOOKS = {{ read_file("#{__DIR__}/../../db/sample_books.json") }}
 
-    def create(snapshot : Snapshot = Snapshot.from_json(BOOKS)) : Int64
+    NOW = Time.utc(2026, 12, 24, 14, 20)
+
+    def call(snapshot : Snapshot = Snapshot.from_json(BOOKS)) : Int64
       DATABASE.transaction do
         org_id = add_organization(snapshot)
         books = Books.view(org_id, &.itself)

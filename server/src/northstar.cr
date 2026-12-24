@@ -15,14 +15,13 @@ require "./ledger/*"
 require "./services/concerns/*"
 require "./services/security/*"
 require "./services/**"
-require "./db/*"
+require "./db/grants"
 require "./work/*"
 require "./requests/**"
 require "./responses/**"
 require "./middleware/**"
 require "./endpoints/concerns/*"
 require "./endpoints/**"
-require "./http/*"
 require "./safety"
 
 module Northstar
@@ -35,7 +34,7 @@ module Northstar
     app.config.api_defaults!
     configure_auth(app.config)
     Doors::ShowEndpoint.sample = sample
-    app.routes { post "/v1/sample", Http::StartSampleEndpoint } if sample
+    app.routes { post "/v1/sample", Samples::CreateEndpoint } if sample
     app
   end
 

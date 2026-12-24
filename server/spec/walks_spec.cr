@@ -89,7 +89,7 @@ module Northstar::Specs
 
   describe "The interface and the server" do
     it "start with the same sample company" do
-      Company.new.books.should eq JSON.parse(SampleCompany::BOOKS)
+      Company.new.books.should eq JSON.parse(Samples::CreateService::BOOKS)
     end
 
     WALKS.each do |walk|
@@ -114,7 +114,7 @@ module Northstar::Specs
           {where, part}.should eq({where, judged["part"]})
         end
         books = company.books
-        expected(JSON.parse(SampleCompany::BOOKS), walk["changes"]).as_h.each do |list, items|
+        expected(JSON.parse(Samples::CreateService::BOOKS), walk["changes"]).as_h.each do |list, items|
           {list, books[list]}.should eq({list, items})
         end
         compare_reading(company, walk["reading"])

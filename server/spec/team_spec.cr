@@ -22,7 +22,7 @@ module Northstar::Specs
     ).tap { |proposal| books.add_proposal(proposal) }
   end
 
-  describe Team do
+  describe People::CreateService do
     it "lets an owner rename the company, and nobody else" do
       office = Office.new
       owner = owner_of(office)
@@ -133,7 +133,7 @@ module Northstar::Specs
       held, answered = Channel(Nil).new, Channel(Int32).new
       spawn do
         Books.change(office.org_id) do |books|
-          Team.new(books, office.person_id).change(id, AccessLevel::VIEWER)
+          People::UpdateService.new(books, office.person_id, books.now).call(id, AccessLevel::VIEWER)
           held.send(nil)
           sleep 300.milliseconds
         end
@@ -178,7 +178,7 @@ module Northstar::Specs
       invite.call("x" * 81, 0).first.should eq(422)
       invite.call("Tom\n\nLind", 0)[1]["person"]["name"].should eq("Tom Lind")
       # Those that were refused count as well, or trying addresses would be free.
-      (1...Team::INVITATIONS - 4).each { |number| invite.call("Tom", number).first.should eq(200) }
+      (1...People::CreateService::INVITATIONS - 4).each { |number| invite.call("Tom", number).first.should eq(200) }
       status, body = invite.call("Tom", 99)
       {status, body["error"]["code"]}.should eq({422, "too_many_attempts"})
     end
