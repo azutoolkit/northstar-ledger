@@ -382,6 +382,9 @@ module Northstar
       timestamptz :renew_at, null: true
       timestamptz :worked_at, null: true
       timestamptz :synced_until, null: true
+      date :reads_from, null: true
+      text :cursor, null: true
+      bigint :balance_cents, null: true
       integer :revision
       primary_key [:org_id, :service]
     end

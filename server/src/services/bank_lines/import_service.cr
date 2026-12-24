@@ -1,24 +1,33 @@
+require "./adding"
+
 module Northstar
   # Puts a statement's lines in the books. Statements overlap, so a line already there is not added again. Two equal
   # payments on one day are two lines when the statement says so.
   class BankLines::ImportService
     include CommandService
-
-    BATCH = 500
-
-    # Ten billion.
-    MOST_BALANCE = 1_000_000_000_000_i64
+    include BankLines::Adding
 
     def call(lines : Array(BankLines::Statement::Line)) : BankLines::ImportResponse
-      known = @books.bank_lines_between(lines.min_of(&.on), lines.max_of(&.on)).map { |line| sameness(line.on, line.amount, line.description) }.tally
+      known = @books.bank_lines_between(lines.min_of(&.on), lines.max_of(&.on)).group_by { |line| sameness(line.on, line.amount, line.description) }
+      seen = Set(String).new
       fresh = lines.reject do |line|
-        key = sameness(line.on, line.amount, line.description)
-        known[key] -= 1 if seen = known.fetch(key, 0) > 0
-        seen
+        known[sameness(line.on, line.amount, line.description)]?.try(&.shift?).try { |same| seen << same.id }
       end
+      fresh = without_sent(fresh, seen)
       check(fresh)
-      fresh.each_slice(BATCH) { |slice| @books.add_bank_lines(slice.map { |line| new_line(line) }) }
+      add(fresh.map { |line| new_line(line.on, line.amount, line.description) })
       BankLines::ImportResponse.new(added: fresh.size, known: lines.size - fresh.size)
+    end
+
+    # A bank that was connected sent its lines in other words. After it was asked last, it can have sent none.
+    private def without_sent(lines : Array(BankLines::Statement::Line), seen : Set(String)) : Array(BankLines::Statement::Line)
+      asked = @books.connections.compact_map { |one| one.worked_at if one.bank? }.max?
+      return lines if asked.nil? || lines.empty?
+      first, last = lines.minmax_of(&.on)
+      sent = @books.lines_from_banks(first - Pairing::APART, last + Pairing::APART).reject { |line| seen.includes?(line.id) }
+      early, late = lines.partition { |line| line.on <= Dates.of(asked) }
+      pairs = Pairing.pairs(early.map { |line| {line.on, line.amount} }, sent.map { |line| {line.on, line.amount} })
+      Pairing.left(early, pairs) + late
     end
 
     private def sameness(on : Day, amount : Cents, description : String)
@@ -29,7 +38,7 @@ module Northstar
     private def check(lines : Array(BankLines::Statement::Line)) : Nil
       today = Dates.of(@now)
       periods = @books.periods
-      if (@books.organization.bank_balance + lines.sum(0_i64, &.amount)).abs > MOST_BALANCE
+      unless fits?(lines.map(&.amount))
         Northstar.refuse("not_a_statement", "With these lines the bank would hold more than these books can.")
       end
       lines.each do |line|
@@ -38,10 +47,6 @@ module Northstar
         next if periods.any?(&.takes?(line.on))
         Northstar.refuse("period_closed", "One line that is not in the books yet is dated #{date}, in a closed period.")
       end
-    end
-
-    private def new_line(line : BankLines::Statement::Line) : BankLine
-      BankLine.new(id: "line-#{Random::Secure.hex(8)}", on: line.on, amount: line.amount, description: line.description, match: nil, revision: 1)
     end
   end
 end
