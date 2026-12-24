@@ -12,6 +12,7 @@ cp .env.example .env        # then set DATABASE_URL to an empty database
 shards build
 bin/northstar migrate
 bin/northstar serve         # http://127.0.0.1:4000
+bin/northstar work          # in a second terminal: reads bills and does what follows from changes; needs Redis 6.2+
 ```
 
 `bin/northstar check` compares every organization's journal with its invoices, bills and payments, and exits with 1 if
@@ -44,6 +45,24 @@ and so on. `GET /v1/openapi.json` describes them all.
   That keeps entry numbers without gaps and limits one organization to as many commands as the database can run in a row.
 - A refusal is `{"error": {"code", "message"}}` and leaves nothing behind.
 
+## Work
+
+`northstar work` does what nobody should wait for. PostgreSQL says what there is to do and what is done; Redis only
+carries it.
+
+- A change that needs work adds a row to `job_outbox` in its own transaction. The worker hands rows to JoobQ, and hands
+  over again whatever is still open after ten minutes. An empty Redis delays work and loses none.
+- Every step reads what is already done from PostgreSQL first, so one that runs twice changes nothing.
+
+**Adding a bill.** `POST /v1/documents` takes a PDF or an image (PNG, JPEG, WebP or GIF, up to 10 MB, known by its
+content and not its name), or a bill as data. The worker reads it, proposes a bill, and posts it only if the evidence is complete
+and the company allows that (`organizations.auto_post`, off by default). Otherwise it waits in the queue. The first bill
+of a new vendor always waits, because its bank account has to be confirmed.
+
+Files are read by Claude (`ANTHROPIC_API_KEY`; `ANTHROPIC_MODEL` picks another model). It is sent the file and nothing
+else, has no tools, and its answer is checked as strictly as anybody's. What it thinks of its own certainty is not asked.
+If it refuses a file, the API may have another model read it.
+
 ## Sample companies
 
 With `NORTHSTAR_SAMPLE=true`, `POST /v1/sample` creates a company and returns a token for each person in it, to anyone who
@@ -57,15 +76,17 @@ Agents are refused on every route.
 | `src/ledger` | The rules and the values they work on |
 | `src/db` | Tables, migrations, reading and writing, the ledger check |
 | `src/http` | Requests and endpoints |
+| `src/work` | The outbox, the worker and what it does |
 
 ## Checks
 
-The specs need a database of their own and leave their sample companies in it.
+The specs need a database and a Redis of their own. They leave their sample companies in the first and empty the second.
+`shards build` first: some of them start and kill `bin/northstar work`.
 
 ```bash
 crystal tool format --check src spec
 crystal run lib/ameba/bin/ameba.cr -- src spec
-TEST_DATABASE_URL=postgres://northstar@127.0.0.1:5432/northstar_test crystal spec
+TEST_DATABASE_URL=postgres://northstar@127.0.0.1:5432/northstar_test TEST_REDIS_URL=redis://127.0.0.1:6379/1 crystal spec
 ```
 
 `azu.contracts.lock` lists what the server promises: contracts, request rules and the API. A spec fails when one changes;

@@ -13,6 +13,9 @@ dependencies:
   cql:
     github: azutoolkit/cql
     version: "~> 1.2"
+  joobq:
+    github: azutoolkit/joobq
+    version: "~> 0.9"
 
 development_dependencies:
   ameba:

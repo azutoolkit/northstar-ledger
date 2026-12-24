@@ -30,6 +30,13 @@ module Northstar
     AUTO_APPLIED
   end
 
+  enum DocumentStatus
+    RECEIVED
+    PROPOSED
+    FAILED
+    DISMISSED
+  end
+
   enum InvoiceState
     DRAFT
     ISSUED
@@ -80,7 +87,10 @@ module Northstar
   value Person, id : String, name : String, role : String, kind : String
   value Vendor, id : String, name : String, bank_last4 : String
   value Customer, id : String, name : String, terms_days : Int32
-  value Policy, auto_limit : Cents, min_confidence : Int32, dual_approval_above : Cents, sales_tax_bps : Int32
+
+  # The limits, and what may happen without a person.
+  value Policy, auto_limit : Cents, min_confidence : Int32, dual_approval_above : Cents, sales_tax_bps : Int32,
+    auto_post : Bool, auto_match : Bool, send_reminders : Bool
 
   struct Period
     include JSON::Serializable
@@ -106,7 +116,8 @@ module Northstar
   value Decision, by : String, at : Time
   value Rejection, by : String, at : Time, reason : String
   value DocumentLine, description : String, amount : Cents
-  value Document, name : String, lines : Array(DocumentLine)
+  # `file_id` when the original can be opened.
+  value Document, name : String, lines : Array(DocumentLine), file_id : String? = nil
   value PurchaseOrder, number : String, amount : Cents
 
   # The parts of a proposal a reviewer may correct.
@@ -121,6 +132,15 @@ module Northstar
       ProposalTerms.new(amount: amount, account: account, posting_date: posting_date, due_date: due_date)
     end
   end
+
+  # What a bill says, in the ledger's own terms. It is a claim by whoever sent the bill: nothing here is trusted
+  # before the assessment has compared it with the books. `account` is the reader's guess.
+  value BillFacts, vendor : String, number : String, bill_date : Day, due_date : Day?, amount : Cents,
+    lines : Array(DocumentLine), bank_last4 : String?, purchase_order : String?, account : String?, summary : String
+
+  # A bill as it came in, on its way to becoming a proposal.
+  value IncomingDocument, id : String, name : String, status : DocumentStatus, problem : String?, proposal_id : String?,
+    added_by : String, added_at : Time
 
   # --- Invoices
 
@@ -255,5 +275,5 @@ module Northstar
   value Snapshot, company : String, people : Array(Person), vendors : Array(Vendor), periods : Array(Period),
     policy : Policy, journal : Array(JournalEntry), bills : Array(Bill), proposals : Array(Proposal),
     customers : Array(Customer), invoices : Array(Invoice), bank_opening : Cents, bank_lines : Array(BankLine),
-    card_batches : Array(CardBatch), bill_payments : Array(BillPayment)
+    card_batches : Array(CardBatch), bill_payments : Array(BillPayment), documents : Array(IncomingDocument)
 end

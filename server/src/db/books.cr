@@ -33,10 +33,14 @@ module Northstar
     # Opens the books for a change. The organization's row is locked first, so its commands run one after another:
     # entry numbers have no gaps, and no command decides on something another one is changing.
     def self.change(org_id : Int64, & : Books -> T) : T forall T
+      # The answer may be nil or false, which the transaction's own answer could not be told from a rollback.
+      answers = [] of T
       DATABASE.transaction do
         organization = DATABASE.query.from(:organizations).where(id: org_id).lock.first!(as: OrganizationRow)
-        yield new(organization)
-      end || raise "The transaction ended without an answer"
+        answers << yield new(organization)
+      end
+      raise "The change was rolled back" if answers.empty?
+      answers.first
     end
 
     def initialize(@organization : OrganizationRow)
@@ -61,6 +65,19 @@ module Northstar
 
     def vendor(id : String) : Vendor?
       rows(:vendors).where(id: id).first(as: Vendor)
+    end
+
+    def vendors : Array(Vendor)
+      ordered(:vendors).all(as: Vendor)
+    end
+
+    def add_vendor(vendor : Vendor) : Nil
+      DATABASE.insert.into(:vendors).values(org_id: org_id, id: vendor.id, name: vendor.name, bank_last4: vendor.bank_last4).commit
+    end
+
+    # The person work without a person is done as.
+    def agent(id : String) : Person
+      rows(:people).where(id: id, kind: "agent").first(as: Person) || raise "#{organization.name} has no agent #{id}"
     end
 
     def change_bank(vendor : Vendor, last4 : String) : Nil
@@ -119,6 +136,10 @@ module Northstar
     # The bills of a vendor that count, without the one this proposal may have become itself.
     def other_bills(proposal : Proposal) : Array(Bill)
       ordered(:bills).where(vendor_id: proposal.vendor_id, voided: false).all(as: Bill).reject { |bill| bill.proposal_id == proposal.id }
+    end
+
+    def last_bill_account(vendor_id : String) : String?
+      rows(:bills).select(:account).where(vendor_id: vendor_id, voided: false).order(position: :desc).limit(1).first(as: String)
     end
 
     def add_bill(bill : Bill) : Nil

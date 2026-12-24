@@ -1,4 +1,5 @@
 require "./books"
+require "./incoming_documents"
 
 module Northstar
   value LineRow, entry_id : String, account : String, debit : Cents, credit : Cents
@@ -30,7 +31,13 @@ module Northstar
         bank_lines: in_order(org_id, :bank_lines).all(as: BankLine),
         card_batches: in_order(org_id, :card_batches).all(as: CardBatch),
         bill_payments: in_order(org_id, :bill_payments).all(as: BillPayment),
+        documents: unfinished_documents(org_id),
       )
+    end
+
+    private def unfinished_documents(org_id : Int64) : Array(IncomingDocument)
+      unfinished = [DocumentStatus::RECEIVED, DocumentStatus::FAILED].map(&.to_s)
+      IncomingDocuments.summaries(in_order(org_id, :documents)).where(status: unfinished).all(as: IncomingDocument)
     end
 
     private def journal(org_id : Int64) : Array(JournalEntry)

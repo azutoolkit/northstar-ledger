@@ -12,6 +12,9 @@ module Northstar
       integer :sales_tax_bps
       bigint :bank_opening_cents
       timestamptz :fixed_now, null: true
+      boolean :auto_post
+      boolean :auto_match
+      boolean :send_reminders
     end
 
     table :people do
@@ -20,6 +23,7 @@ module Northstar
       text :name
       text :role
       text :kind
+      text :email, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end
@@ -62,6 +66,7 @@ module Northstar
       text :id
       text :name
       integer :terms_days
+      text :email, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end
@@ -225,6 +230,36 @@ module Northstar
       text :entry_id
       bigint :position, null: true
       primary_key [:org_id, :id]
+    end
+
+    table :documents do
+      bigint :org_id
+      text :id
+      text :name
+      text :media_type
+      blob :content
+      text :digest
+      text :status
+      text :problem, null: true
+      json :bill, null: true
+      text :run_id, null: true
+      text :proposal_id, null: true
+      text :added_by
+      timestamptz :added_at
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :job_outbox do
+      primary :id, Int64
+      bigint :org_id
+      text :kind
+      text :key
+      json :input
+      integer :attempts, null: true
+      timestamptz :added_at, null: true
+      timestamptz :hand_over_at, null: true
+      timestamptz :done_at, null: true
     end
 
     table :commands do

@@ -59,6 +59,8 @@ export interface Proposal extends ProposalTerms {
   readonly document: {
     readonly name: string;
     readonly lines: readonly { readonly description: string; readonly amount: Cents }[];
+    /** Set when the original can be opened. */
+    readonly fileId?: string;
   };
   readonly bankLast4: string;
   readonly purchaseOrder?: { readonly number: string; readonly amount: Cents };
@@ -78,6 +80,21 @@ export interface PolicySettings {
   readonly dualApprovalAbove: Cents;
   /** Sales tax in hundredths of a percent: 800 is 8%. */
   readonly salesTaxBps: number;
+  /** What may happen without a person. */
+  readonly autoPost: boolean;
+  readonly autoMatch: boolean;
+  readonly sendReminders: boolean;
+}
+
+/** A bill that came in and is not a proposal yet. */
+export interface IncomingDocument {
+  readonly id: string;
+  readonly name: string;
+  readonly status: "RECEIVED" | "PROPOSED" | "FAILED" | "DISMISSED";
+  readonly problem?: string;
+  readonly proposalId?: string;
+  readonly addedBy: string;
+  readonly addedAt: string;
 }
 
 /** Everything the ledger knows. Commands take one and answer with the next. */
@@ -97,6 +114,7 @@ export interface Books {
   readonly bankLines: readonly BankLine[];
   readonly cardBatches: readonly CardBatch[];
   readonly billPayments: readonly BillPayment[];
+  readonly documents: readonly IncomingDocument[];
 }
 
 export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";

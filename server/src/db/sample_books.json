@@ -105,8 +105,12 @@
   "autoLimit": 100000,
   "minConfidence": 90,
   "dualApprovalAbove": 1000000,
-  "salesTaxBps": 800
+  "salesTaxBps": 800,
+  "autoPost": true,
+  "autoMatch": true,
+  "sendReminders": false
  },
+ "documents": [],
  "journal": [
   {
    "postingDate": "2026-09-25",

@@ -1,6 +1,7 @@
 require "spec"
 ENV["CRYSTAL_ENV"] = "test"
 ENV["DATABASE_URL"] = ENV.fetch("TEST_DATABASE_URL", "postgres://northstar@127.0.0.1:5432/northstar_test")
+ENV["REDIS_URL"] = ENV.fetch("TEST_REDIS_URL", "redis://127.0.0.1:6379/1")
 require "../src/northstar"
 require "azu/testing"
 
@@ -26,7 +27,11 @@ module Northstar::Specs
     end
 
     def books : JSON::Any
-      JSON.parse(@client.get("/v1/books", headers: {"Authorization" => "Bearer #{tokens["elena"]}"}).body)
+      JSON.parse(get("/v1/books").body)
+    end
+
+    def get(path : String, actor : String = "elena") : Azu::Testing::Response
+      @client.get(path, headers: {"Authorization" => "Bearer #{tokens[actor]}"})
     end
 
     def send(path : String, body, actor : String = "elena", key : String = next_key, method : String = "POST") : Azu::Testing::Response

@@ -3,6 +3,8 @@ Azu::Env.load_all
 
 require "azu"
 require "azu/cql"
+require "azu/joobq"
+require "azu/runs"
 require "./db/schema"
 require "./db/migrations/*"
 require "./db/books"
@@ -10,7 +12,9 @@ require "./db/snapshot"
 require "./db/ledger_check"
 require "./db/access"
 require "./ledger/matching"
+require "./work/worker"
 require "./http/endpoints"
+require "./http/document_endpoints"
 require "./http/sample_endpoint"
 
 module Northstar

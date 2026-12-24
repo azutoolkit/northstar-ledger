@@ -81,6 +81,12 @@ module Northstar::Specs
       %w[journal_entries journal_lines commands].each do |table|
         refused_by("is permanent") { Specs.sql("UPDATE #{table} SET org_id = org_id WHERE org_id = $1", org) }
         refused_by("is permanent") { Specs.sql("DELETE FROM #{table} WHERE org_id = $1", org) }
+      end
+    end
+
+    # Locks every table, so it cannot run beside another process that uses them.
+    it "never empties a table of what was posted", tags: "alone" do
+      %w[journal_entries journal_lines commands].each do |table|
         refused_by("is permanent") { Specs.sql("TRUNCATE #{table} CASCADE") }
       end
     end

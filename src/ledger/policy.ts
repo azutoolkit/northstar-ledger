@@ -106,7 +106,7 @@ export function findStops(books: Books, proposal: Proposal): readonly HardStop[]
   if (duplicate) stops.push({ kind: "duplicate", bill: duplicate });
 
   const onFile = findById(books.vendors, proposal.vendorId)?.bankLast4;
-  if (onFile && onFile !== proposal.bankLast4 && !proposal.bankVerifiedBy) {
+  if (onFile !== undefined && onFile !== proposal.bankLast4 && !proposal.bankVerifiedBy) {
     stops.push({ kind: "bank", onFile, onBill: proposal.bankLast4 });
   }
   if (!isPeriodOpen(books.periods, proposal.postingDate)) stops.push({ kind: "period" });

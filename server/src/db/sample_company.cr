@@ -31,7 +31,8 @@ module Northstar
       DATABASE.insert.into(:organizations).values(
         name: snapshot.company, auto_limit_cents: policy.auto_limit, min_confidence: policy.min_confidence,
         dual_approval_above_cents: policy.dual_approval_above, sales_tax_bps: policy.sales_tax_bps,
-        bank_opening_cents: snapshot.bank_opening, fixed_now: NOW,
+        bank_opening_cents: snapshot.bank_opening, fixed_now: NOW, auto_post: policy.auto_post,
+        auto_match: policy.auto_match, send_reminders: policy.send_reminders,
       ).last_insert_id
     end
 

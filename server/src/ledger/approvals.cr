@@ -1,6 +1,7 @@
 require "./journal_poster"
 require "./outcomes"
 require "./assessment"
+require "../db/incoming_documents"
 
 module Northstar
   # Decisions on the bills agents propose.
@@ -33,6 +34,14 @@ module Northstar
       apply(proposal)
     end
 
+    # Posts a bill nobody has to look at: its evidence is complete, its amount is within the limit, and the company
+    # allows it. Otherwise it stays in the queue and the answer is nil.
+    def post_automatically(id : String) : Approved?
+      return unless (proposal = @books.proposal(id)) && proposal.status.pending? && proposal.approvals.empty?
+      return unless @books.policy.auto_post && Assessor.new(@books).assess(proposal).tier.automatic?
+      apply(proposal.copy_with(revision: proposal.revision + 1), ProposalStatus::AUTO_APPLIED)
+    end
+
     def reject(id : String, revision : Int32, reason : String) : Rejected
       found = pending(id, revision)
       reason = reason.strip
@@ -42,6 +51,7 @@ module Northstar
         decided_at: @now, revision: found.revision + 1,
       )
       @books.save_proposal(proposal)
+      IncomingDocuments.new(@books).tell_run(proposal)
       Rejected.new(proposal: proposal)
     end
 
@@ -91,7 +101,7 @@ module Northstar
     end
 
     # Posts the bill's entry and records the bill.
-    private def apply(proposal : Proposal) : Approved
+    private def apply(proposal : Proposal, status : ProposalStatus = ProposalStatus::APPROVED) : Approved
       bill_id = "bill-#{proposal.id}-r#{proposal.revision}"
       vendor = @books.vendor(proposal.vendor_id) || raise "Vendor #{proposal.vendor_id} is missing"
       entry = @journal.post EntryDraft.new(
@@ -106,8 +116,9 @@ module Northstar
         due_date: proposal.due_date, amount: proposal.amount, paid: 0_i64, account: proposal.account, voided: false,
         entry_id: entry.id, proposal_id: proposal.id,
       )
-      decided = proposal.copy_with(status: ProposalStatus::APPROVED, decided_at: @now, bill_id: bill_id)
+      decided = proposal.copy_with(status: status, decided_at: @now, bill_id: bill_id)
       @books.save_proposal(decided)
+      IncomingDocuments.new(@books).tell_run(decided)
       @books.change_bank(vendor, proposal.bank_last4) if proposal.bank_verified_by
       Approved.new(kind: "posted", proposal: decided, entry: entry)
     end

@@ -9,4 +9,5 @@ module Northstar
   value Reversed, kind : String = "reversed", reversal : JournalEntry
   value InvoiceChanged, kind : String = "invoice", did : String, invoice : Invoice, entry : JournalEntry?
   value BankChanged, kind : String = "bank", did : String, line : BankLine, entries : Array(JournalEntry)
+  value DocumentChanged, kind : String = "document", document : IncomingDocument
 end
