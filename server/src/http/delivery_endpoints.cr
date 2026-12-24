@@ -1,6 +1,5 @@
 require "../db/deliveries"
 require "../work/invoice_pdf"
-require "./command_endpoint"
 require "./reading_endpoints"
 require "./session_endpoints"
 
@@ -43,7 +42,7 @@ module Northstar::Http
     private def count_mail : Nil
       Deliveries.count_mail(principal!.as(Member).org_id)
     rescue ex : Refusal
-      raise Http.error(ex)
+      raise RefusalResponse.of(ex)
     end
   end
 
@@ -59,40 +58,20 @@ module Northstar::Http
   end
 
   struct ShowInvoicePdfEndpoint
-    include Azu::Endpoint(NoInput, OriginalResponse)
+    include Azu::Endpoint(NoInput, FileResponse)
     humans_only!
     require_role :viewer
     summary "A finalized invoice as a PDF"
     get "/v1/invoices/:id/pdf"
 
-    def call : OriginalResponse
+    def call : FileResponse
       paper, logo = Books.view(principal!.as(Member).org_id) do |books|
         {Paper.of(books, Deliveries.new(books).finalized(params["id"])), books.logo}
       end
       Http.write_pdf(context.response, paper)
-      OriginalResponse.new(Work::InvoicePdf.write(paper, logo))
+      FileResponse.new(Work::InvoicePdf.write(paper, logo))
     rescue ex : Refusal
-      raise Http.error(ex)
-    end
-  end
-
-  # For whoever holds a link. The token is in the body, because addresses end up in logs.
-  module SharedEndpoint
-    macro included
-      include AccountEndpoint
-      public!
-    end
-
-    # Enough for an office where many open their invoices, and nowhere near enough to guess a token.
-    private def shared(token : String, & : Books, Invoice -> T) : T forall T
-      answering do
-        Attempts.count("shared", address, Accounts.tries_per_address * 5)
-        found = Deliveries.find(token) || Northstar.refuse("link_gone", "This link does not work any more. Ask whoever sent it for a new one.")
-        Books.view(found.org_id) do |books|
-          invoice = books.invoice(found.invoice_id) || Northstar.refuse("link_gone", "This invoice is gone.")
-          yield books, invoice
-        end
-      end
+      raise RefusalResponse.of(ex)
     end
   end
 
@@ -111,15 +90,15 @@ module Northstar::Http
   end
 
   struct ShowSharedPdfEndpoint
-    include Azu::Endpoint(LinkRequest, OriginalResponse)
+    include Azu::Endpoint(LinkRequest, FileResponse)
     include SharedEndpoint
     summary "The invoice a private link is for, as a PDF"
     post "/v1/shared-invoices/pdf"
 
-    def call : OriginalResponse
+    def call : FileResponse
       paper, logo = shared(link_request.token) { |books, invoice| {Paper.of(books, invoice), books.logo} }
       Http.write_pdf(context.response, paper)
-      OriginalResponse.new(Work::InvoicePdf.write(paper, logo))
+      FileResponse.new(Work::InvoicePdf.write(paper, logo))
     end
   end
 

@@ -1,6 +1,5 @@
 require "base64"
 require "../work/bill_reader"
-require "./command_endpoint"
 require "./requests"
 
 module Northstar::Http
@@ -57,7 +56,7 @@ module Northstar::Http
     end
 
     private def refuse(code : String, message : String) : NoReturn
-      raise Http.error(HTTP::Status::UNPROCESSABLE_ENTITY, code, message)
+      raise RefusalResponse.of(HTTP::Status::UNPROCESSABLE_ENTITY, code, message)
     end
   end
 
@@ -95,52 +94,40 @@ module Northstar::Http
     document
   end
 
-  # The original, for the person deciding on it.
-  struct OriginalResponse
-    include Azu::Response
-
-    def initialize(@bytes : Bytes)
-    end
-
-    def render
-      String.new(@bytes)
-    end
-  end
-
   struct ShowLogoEndpoint
-    include Azu::Endpoint(NoInput, OriginalResponse)
+    include Azu::Endpoint(NoInput, FileResponse)
     humans_only!
     require_role :viewer
     summary "The picture on the company's invoices"
     get "/v1/logos/:digest"
 
-    def call : OriginalResponse
+    def call : FileResponse
       logo = Books.view(principal!.as(Member).org_id, &.logo)
-      raise Http.error(HTTP::Status::NOT_FOUND, "not_found", "There is no logo.") unless logo
+      raise RefusalResponse.of(HTTP::Status::NOT_FOUND, "not_found", "There is no logo.") unless logo
       content_type "image/jpeg"
       header "Cache-Control", "private, max-age=3600"
       header "X-Content-Type-Options", "nosniff"
-      OriginalResponse.new(logo)
+      FileResponse.new(logo)
     end
   end
 
   struct ShowOriginalEndpoint
-    include Azu::Endpoint(NoInput, OriginalResponse)
+    include Azu::Endpoint(NoInput, FileResponse)
     humans_only!
     require_role :viewer
     summary "The file a bill came in"
     get "/v1/documents/:id/file"
 
-    def call : OriginalResponse
+    def call : FileResponse
       org_id = principal!.as(Member).org_id
       content = Books.change(org_id) { |books| IncomingDocuments.new(books).content(params["id"]) }
-      raise Http.error(HTTP::Status::NOT_FOUND, "not_found", "This document does not exist.") unless content
+      raise RefusalResponse.of(HTTP::Status::NOT_FOUND, "not_found", "This document does not exist.") unless content
       content_type content.media_type
       header "Cache-Control", "private, no-store"
       # Whoever sent the bill wrote this file: it runs nothing and reaches nothing.
       header "Content-Security-Policy", "sandbox; default-src 'none'"
       header "X-Content-Type-Options", "nosniff"
-      OriginalResponse.new(content.bytes)
+      FileResponse.new(content.bytes)
     end
   end
 end

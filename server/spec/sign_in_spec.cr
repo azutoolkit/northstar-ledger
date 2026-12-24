@@ -22,9 +22,9 @@ module Northstar::Specs
       cookie = response.headers["Set-Cookie"]
       ["HttpOnly", "SameSite=Lax", "path=/"].each { |part| cookie.should contain(part) }
       ENV["CRYSTAL_ENV"] = "production"
-      Http::SessionCookie.name.should eq("__Host-northstar")
+      SessionCookie.name.should eq("__Host-northstar")
       response = HTTP::Server::Response.new(IO::Memory.new)
-      Http::SessionCookie.write(response, "x")
+      SessionCookie.write(response, "x")
       response.cookies["__Host-northstar"].secure.should be_true
     ensure
       ENV["CRYSTAL_ENV"] = "test"

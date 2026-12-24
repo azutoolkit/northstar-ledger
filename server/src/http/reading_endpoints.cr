@@ -1,23 +1,7 @@
 require "../db/snapshot"
-require "./command_endpoint"
 require "./requests"
 
 module Northstar::Http
-  # What every endpoint that only looks at the books shares. Whose books these are comes from the session alone.
-  module ReadingEndpoint
-    macro included
-      humans_only!
-      require_role :viewer
-    end
-
-    private def read(& : Int64 -> T) : Azu::Response::Json(T) forall T
-      header "Cache-Control", "no-store"
-      Azu::Response::Json(T).new(yield principal!.as(Member).org_id)
-    rescue ex : Refusal
-      raise Http.error(ex)
-    end
-  end
-
   struct ShowBooksEndpoint
     include Azu::Endpoint(NoInput, Azu::Response::Json(Snapshot))
     include ReadingEndpoint
@@ -66,14 +50,6 @@ module Northstar::Http
     rescue Time::Format::Error | ArgumentError
       Northstar.refuse("invalid_input", "Give two days, written like 2026-12-24.")
     end
-  end
-
-  # A page of a list. `after` is the `next` of the page before.
-  struct ListRequest
-    include Azu::Request
-    getter after : String?
-    getter account : String?
-    getter show : String?
   end
 
   {% for list in [

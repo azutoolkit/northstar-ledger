@@ -1,4 +1,3 @@
-require "./command_endpoint"
 require "./requests"
 
 module Northstar::Http
@@ -62,7 +61,7 @@ module Northstar::Http
       # The command is kept for good, and its digest is enough to tell a repeat.
       perform({digest: Digest::SHA256.hexdigest(picture)}, LetterheadChanged) { |books, actor, _now| LetterheadDesk.new(books, actor).change_logo(picture) }
     rescue Base64::Error
-      raise Http.error(HTTP::Status::UNPROCESSABLE_ENTITY, "invalid_input", "This is not a picture that can be used.")
+      raise RefusalResponse.of(HTTP::Status::UNPROCESSABLE_ENTITY, "invalid_input", "This is not a picture that can be used.")
     end
   end
 

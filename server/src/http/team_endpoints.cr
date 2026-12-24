@@ -1,5 +1,4 @@
 require "../db/team"
-require "./command_endpoint"
 require "./session_endpoints"
 
 module Northstar::Http
@@ -17,12 +16,6 @@ module Northstar::Http
     include Azu::Request
     @[JSON::Field(converter: Northstar::EnumColumn(Northstar::AccessLevel))]
     getter access : AccessLevel
-  end
-
-  struct NameRequest
-    include Azu::Request
-    getter name : String
-    validate name, presence: true, size: 1..200
   end
 
   struct RenameCompanyEndpoint
@@ -65,14 +58,6 @@ module Northstar::Http
       member = principal!.as(Member)
       header "Cache-Control", "no-store"
       Azu::Response::Json(Array(TeamMember)).new(Books.view(member.org_id) { |books| Team.new(books, member.id).members })
-    end
-  end
-
-  module Inviting
-    private def count_invitation : Nil
-      Team.count_invitation(principal!.as(Member).org_id)
-    rescue ex : Refusal
-      raise Http.error(ex)
     end
   end
 

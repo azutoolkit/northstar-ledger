@@ -1,6 +1,5 @@
 require "../ledger/document_list"
 require "../ledger/opening"
-require "./command_endpoint"
 
 module Northstar::Http
   struct OpeningRequest
@@ -63,7 +62,7 @@ module Northstar::Http
     def call : Azu::Response::Json(Array(ListedDocument))
       Azu::Response::Json(Array(ListedDocument)).new(DocumentList.read(document_list_request.content))
     rescue ex : Refusal
-      raise Http.error(ex)
+      raise RefusalResponse.of(ex)
     end
   end
 end

@@ -1,6 +1,6 @@
 require "../db/access"
 
-module Northstar::Http
+module Northstar
   # Where the browser keeps its session. Scripts cannot read it, and other sites cannot send it with a form.
   module SessionCookie
     extend self

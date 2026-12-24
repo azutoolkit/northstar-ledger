@@ -1,6 +1,5 @@
 require "../ledger/statement"
 require "../work/bank_matching"
-require "./command_endpoint"
 
 module Northstar::Http
   struct ImportStatementRequest
@@ -33,7 +32,7 @@ module Northstar::Http
     private def read(content : String) : Array(Statement::Line)
       Statement.read(content)
     rescue ex : Refusal
-      raise Http.error(ex)
+      raise RefusalResponse.of(ex)
     end
   end
 end

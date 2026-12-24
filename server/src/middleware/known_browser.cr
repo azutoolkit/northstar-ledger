@@ -1,7 +1,7 @@
 require "../db/sealed"
 require "./session_cookie"
 
-module Northstar::Http
+module Northstar
   # Remembers that somebody signed in with this browser before. It opens nothing: whoever guesses at an email from
   # elsewhere just cannot use up the tries of the people it belongs to.
   module KnownBrowser
