@@ -1,8 +1,16 @@
 export type AccountCategory = "Asset" | "Liability" | "Equity" | "Revenue" | "Expense";
 
+interface AccountDetails {
+  readonly name: string;
+  readonly category: AccountCategory;
+  /** Counts against its category, so its normal side is the opposite one. */
+  readonly contra?: true;
+}
+
 const CHART = {
   "1010": { name: "Cash", category: "Asset" },
   "1020": { name: "Accounts Receivable", category: "Asset" },
+  "1025": { name: "Allowance for Bad Debt", category: "Asset", contra: true },
   "1030": { name: "AR Clearing", category: "Asset" },
   "1040": { name: "Inventory", category: "Asset" },
   "1510": { name: "Equipment", category: "Asset" },
@@ -11,6 +19,7 @@ const CHART = {
   "2100": { name: "Sales Tax Payable", category: "Liability" },
   "3010": { name: "Owner's Equity", category: "Equity" },
   "4010": { name: "Sales Revenue", category: "Revenue" },
+  "4020": { name: "Sales Returns", category: "Revenue", contra: true },
   "5010": { name: "Software", category: "Expense" },
   "5020": { name: "Rent", category: "Expense" },
   "5030": { name: "Merchant Fees", category: "Expense" },
@@ -20,7 +29,7 @@ const CHART = {
   "5070": { name: "Marketing", category: "Expense" },
   "5080": { name: "Repairs & Maintenance", category: "Expense" },
   "5090": { name: "Freight", category: "Expense" },
-} as const satisfies Record<string, { name: string; category: AccountCategory }>;
+} as const satisfies Record<string, AccountDetails>;
 
 export type AccountCode = keyof typeof CHART;
 
@@ -32,7 +41,7 @@ export interface Account {
 
 export const isAccountCode = (code: string): code is AccountCode => Object.hasOwn(CHART, code);
 
-export const accountOf = (code: AccountCode): Account => ({ code, ...CHART[code] });
+export const accountOf = (code: AccountCode): Account => ({ code, name: CHART[code].name, category: CHART[code].category });
 
 export const ACCOUNTS: readonly Account[] = Object.keys(CHART).filter(isAccountCode).sort().map(accountOf);
 
@@ -42,6 +51,6 @@ export const BILLABLE_ACCOUNTS: readonly Account[] = ACCOUNTS.filter(
 );
 
 export const isDebitNormal = (code: AccountCode): boolean => {
-  const { category } = CHART[code];
-  return category === "Asset" || category === "Expense";
+  const { category, contra }: AccountDetails = CHART[code];
+  return (category === "Asset" || category === "Expense") !== Boolean(contra);
 };

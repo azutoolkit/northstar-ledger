@@ -1,5 +1,6 @@
 import type { AccountCode } from "./accounts";
 import { type IsoDate, type Period, daysBetween } from "./calendar";
+import type { Customer, Invoice } from "./invoices";
 import type { JournalEntry } from "./journal";
 import { type Cents, ZERO, subtract } from "./money";
 
@@ -74,6 +75,8 @@ export interface PolicySettings {
   readonly autoLimit: Cents;
   readonly minConfidence: number;
   readonly dualApprovalAbove: Cents;
+  /** Sales tax in hundredths of a percent: 800 is 8%. */
+  readonly salesTaxBps: number;
 }
 
 /** Everything the ledger knows. Commands take one and answer with the next. */
@@ -86,6 +89,8 @@ export interface Books {
   readonly journal: readonly JournalEntry[];
   readonly bills: readonly Bill[];
   readonly proposals: readonly Proposal[];
+  readonly customers: readonly Customer[];
+  readonly invoices: readonly Invoice[];
 }
 
 export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";
@@ -103,4 +108,5 @@ export const findById = <T extends { readonly id: string }>(items: readonly T[],
   items.find((item) => item.id === id);
 
 export const vendorName = (books: Books, id: string): string => findById(books.vendors, id)?.name ?? "Unknown vendor";
+export const customerName = (books: Books, id: string): string => findById(books.customers, id)?.name ?? "Unknown customer";
 export const personName = (books: Books, id: string): string => findById(books.people, id)?.name ?? "Unknown";

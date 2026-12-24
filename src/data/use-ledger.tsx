@@ -1,7 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, createContext, useCallback, useContext, useMemo, useState } from "react";
+import { type ReactNode, createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Books } from "@/ledger/books";
 import { type Command, type Outcome, applyCommand } from "@/ledger/commands";
 import { type Result, fail, ok } from "@/ledger/result";
@@ -77,15 +77,23 @@ function LedgerState({ client, actorId, onProblem, children }: LedgerProviderPro
     [query.data, pending],
   );
 
+  // `run` acts on the books on screen when it is called, not when it was handed out: an Undo in a toast is pressed
+  // long after the drawer that offered it is gone.
+  const onScreen = useRef({ books, actorId });
+  useLayoutEffect(() => {
+    onScreen.current = { books, actorId };
+  }, [books, actorId]);
+
   const run = useCallback(
     (command: Command): Result<Outcome> => {
+      const { books, actorId } = onScreen.current;
       if (!books) return fail("not_found", "The books are still loading.");
       const applied = applyCommand(books, command, { actorId, now: NOW });
       if (!applied.ok) return applied;
       mutate({ key: crypto.randomUUID(), actorId, command });
       return ok(applied.value.outcome);
     },
-    [books, actorId, mutate],
+    [mutate],
   );
 
   const { refetch } = query;

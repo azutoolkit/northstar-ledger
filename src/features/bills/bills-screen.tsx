@@ -1,19 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { type Ref, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { TODAY } from "@/data/clock";
 import { accountOf } from "@/ledger/accounts";
-import { type Bill, type BillStatus, type Books, amountDue, billStatus, findById, personName, vendorName } from "@/ledger/books";
+import { type Bill, type BillStatus, type Books, amountDue, billStatus, findById, vendorName } from "@/ledger/books";
 import { sumBy } from "@/ledger/money";
 import { useActions } from "@/features/command/actions";
-import { Facts, Section } from "@/features/shared/facts";
-import { dueLabel, longDate, shortDate } from "@/features/shared/format";
+import { DocumentRow } from "@/features/shared/document-row";
+import { EntryHistory } from "@/features/shared/entry-history";
+import { Facts } from "@/features/shared/facts";
+import { dueLabel, longDate, partlyPaidLabel } from "@/features/shared/format";
+import { linkStyle } from "@/features/shared/link-style";
 import { Money } from "@/features/shared/money";
 import { Page } from "@/features/shared/page";
 import { useOpenItem } from "@/features/shared/use-open-item";
 import { useRowFocus } from "@/features/shared/use-row-focus";
-import { cx } from "@/ui/cx";
 import { Segmented } from "@/ui/field";
 import { Drawer, DrawerLayout } from "@/ui/sheet";
 import { EmptyState } from "@/ui/states";
@@ -67,10 +69,13 @@ function Bills({ books, filter }: { readonly books: Books; readonly filter: Filt
         <ul>
           {bills.map((bill) => (
             <li key={bill.id} className="border-b last:border-b-0">
-              <BillRow
+              <DocumentRow
                 ref={register(bill.id)}
-                bill={bill}
-                vendor={vendorName(books, bill.vendorId)}
+                title={vendorName(books, bill.vendorId)}
+                detail={`Bill ${bill.number}`}
+                amount={isUnpaid(bill) ? amountDue(bill) : bill.amount}
+                status={<StatusText bill={bill} />}
+                voided={bill.voided}
                 isOpen={openId === bill.id}
                 onOpen={() => open(bill.id)}
                 onFocus={() => remember(bill.id)}
@@ -90,47 +95,10 @@ function StatusText({ bill }: { readonly bill: Bill }) {
   const status: BillStatus = billStatus(bill, TODAY);
   return (
     <span className={status === "Overdue" ? "text-stop" : "text-muted"}>
-      {status === "Paid" || status === "Void" ? status : status === "Partly paid" ? `Partly paid, ${dueLabel(bill.dueDate).toLowerCase()}` : dueLabel(bill.dueDate)}
+      {status === "Paid" || status === "Void" ? status : status === "Partly paid" ? partlyPaidLabel(bill.dueDate) : dueLabel(bill.dueDate)}
     </span>
   );
 }
-
-interface BillRowProps {
-  readonly ref: Ref<HTMLButtonElement>;
-  readonly bill: Bill;
-  readonly vendor: string;
-  readonly isOpen: boolean;
-  readonly onOpen: () => void;
-  readonly onFocus: () => void;
-}
-
-function BillRow({ ref, bill, vendor, isOpen, onOpen, onFocus }: BillRowProps) {
-  return (
-    <button
-      ref={ref}
-      type="button"
-      onClick={onOpen}
-      onFocus={onFocus}
-      className={cx(
-        "grid w-full grid-cols-[1fr_auto] items-center gap-x-6 rounded-lg px-3 py-3 text-left transition -outline-offset-2 hover:bg-hover focus-visible:bg-hover active:bg-selected",
-        isOpen && "bg-selected",
-      )}
-    >
-      <span className="min-w-0">
-        <span className={cx("block truncate font-medium", bill.voided && "text-muted line-through")}>{vendor}</span>
-        <span className="mt-0.5 block truncate text-muted">Bill {bill.number}</span>
-      </span>
-      <span className="text-right">
-        <Money amount={isUnpaid(bill) ? amountDue(bill) : bill.amount} className={cx("block text-base font-medium", bill.voided && "text-muted line-through")} />
-        <span className="mt-0.5 block">
-          <StatusText bill={bill} />
-        </span>
-      </span>
-    </button>
-  );
-}
-
-const linkStyle = "underline decoration-line-strong underline-offset-4 hover:decoration-current";
 
 function BillDetails({ books, bill }: { readonly books: Books; readonly bill: Bill | undefined }) {
   if (!bill) {
@@ -140,7 +108,6 @@ function BillDetails({ books, bill }: { readonly books: Books; readonly bill: Bi
       </DrawerLayout>
     );
   }
-  const history = books.journal.filter((entry) => entry.source.id === bill.id);
   return (
     <DrawerLayout title={vendorName(books, bill.vendorId)} subtitle={`Bill ${bill.number}`}>
       <div className="mt-2 mb-6">
@@ -161,21 +128,7 @@ function BillDetails({ books, bill }: { readonly books: Books; readonly bill: Bi
             : []),
         ]}
       />
-      <Section title="History">
-        <ol className="space-y-3">
-          {history.map((entry) => (
-            <li key={entry.id} className="grid grid-cols-[3.25rem_1fr] gap-x-3">
-              <time dateTime={entry.postingDate} className="text-muted">{shortDate(entry.postingDate)}</time>
-              <span>
-                <Link href={`/ledger?entry=${entry.id}`} className={linkStyle}>
-                  {entry.description}
-                </Link>
-                <span className="block text-muted">Entry {entry.number}, by {personName(books, entry.actorId)}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </Section>
+      <EntryHistory books={books} sourceId={bill.id} />
     </DrawerLayout>
   );
 }

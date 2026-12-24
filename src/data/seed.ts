@@ -1,19 +1,21 @@
 import type { AccountCode } from "@/ledger/accounts";
 import type { Bill, Books, Person, Proposal, Vendor } from "@/ledger/books";
 import { findById } from "@/ledger/books";
+import { type Customer, type InvoiceItem, type InvoiceTerms, invoiceTotal } from "@/ledger/invoices";
 import { type IsoDate, addDays } from "@/ledger/calendar";
 import { type EntryDraft, type JournalLine, credit, debit, post } from "@/ledger/journal";
 import { ZERO, cents, sumBy } from "@/ledger/money";
-import { postBill } from "@/ledger/commands";
+import { type Command, applyCommand, postBill } from "@/ledger/commands";
 import type { Result } from "@/ledger/result";
 import { TODAY } from "./clock";
 
-
 export const AGENT_ID = "agent-payables";
+export const BILLING_AGENT_ID = "agent-billing";
 export const PEOPLE = [
   { id: "elena", name: "Elena Ruiz", role: "Owner", kind: "human" },
   { id: "tom", name: "Tom Adeyemi", role: "Controller", kind: "human" },
   { id: AGENT_ID, name: "Payables agent", role: "Reads bills", kind: "agent" },
+  { id: BILLING_AGENT_ID, name: "Billing agent", role: "Drafts invoices", kind: "agent" },
 ] as const satisfies readonly Person[];
 
 const VENDORS = [
@@ -29,6 +31,16 @@ const VENDORS = [
   { id: "vesper", name: "Vesper Roasting Equipment", bankLast4: "0483" },
   { id: "meridian", name: "Meridian Machine Works", bankLast4: "2951" },
 ] as const satisfies readonly Vendor[];
+
+const CUSTOMERS = [
+  { id: "juniper", name: "Juniper Hotels", termsDays: 30 },
+  { id: "parallel", name: "Parallel Cafe", termsDays: 30 },
+  { id: "oakline", name: "Oakline Grocers", termsDays: 30 },
+  { id: "bluebird", name: "Bluebird Market", termsDays: 14 },
+  { id: "halcyon", name: "Halcyon Offices", termsDays: 14 },
+] as const satisfies readonly Customer[];
+
+type CustomerId = (typeof CUSTOMERS)[number]["id"];
 
 type VendorId = (typeof VENDORS)[number]["id"];
 
@@ -76,13 +88,36 @@ const PAST_BILLS: readonly PastBill[] = [
 ];
 
 const REGISTER_SALES = [1184200, 1226750, 1159800, 1301400, 1278350, 1342900, 1296100, 1388450, 1417300, 1365200, 1452800, 1498600];
-const WHOLESALE: readonly (readonly [string, IsoDate, number, IsoDate?])[] = [
-  ["Juniper Hotels, invoice 1041", "2026-10-06", 486000, "2026-10-28"],
-  ["Parallel Cafe, invoice 1042", "2026-10-21", 214500, "2026-11-12"],
-  ["Juniper Hotels, invoice 1043", "2026-11-05", 502300, "2026-11-27"],
-  ["Oakline Grocers, invoice 1044", "2026-11-19", 738000, "2026-12-14"],
-  ["Parallel Cafe, invoice 1045", "2026-12-03", 221750],
-  ["Juniper Hotels, invoice 1046", "2026-12-08", 517400],
+const SALES_TAX_BPS = 800;
+
+type Items = readonly (readonly [description: string, quantity: number, unitPrice: number])[];
+
+interface PastInvoice {
+  readonly customer: CustomerId;
+  readonly on: IsoDate;
+  readonly items: Items;
+  /** When it was paid and, if only partly, how much. */
+  readonly paid?: { readonly on: IsoDate; readonly amount?: number };
+}
+
+const PAST_INVOICES: readonly PastInvoice[] = [
+  { customer: "juniper", on: "2026-10-06", items: [["House blend, 5 lb bag", 60, 6200], ["Decaf, 5 lb bag", 18, 6000]], paid: { on: "2026-10-28" } },
+  { customer: "parallel", on: "2026-10-21", items: [["Espresso blend, 5 lb bag", 30, 6500], ["Paper filters, case", 5, 3900]], paid: { on: "2026-11-12" } },
+  { customer: "juniper", on: "2026-11-05", items: [["House blend, 5 lb bag", 62, 6200], ["Decaf, 5 lb bag", 20, 6000]], paid: { on: "2026-11-27" } },
+  { customer: "oakline", on: "2026-11-19", items: [["Retail bags, 12 oz", 600, 1230]], paid: { on: "2026-12-14" } },
+  { customer: "bluebird", on: "2026-11-20", items: [["Retail bags, 12 oz", 160, 1230]] },
+  { customer: "parallel", on: "2026-12-03", items: [["Espresso blend, 5 lb bag", 31, 6500], ["Paper filters, case", 5, 3900]] },
+  { customer: "juniper", on: "2026-12-08", items: [["House blend, 5 lb bag", 64, 6200], ["Decaf, 5 lb bag", 20, 6000]] },
+  { customer: "oakline", on: "2026-12-15", items: [["Holiday gift box", 240, 2850]], paid: { on: "2026-12-22", amount: 300000 } },
+];
+
+const DRAFTS: readonly { readonly id: string; readonly by: string; readonly customer: CustomerId; readonly items: Items; readonly note?: string }[] = [
+  {
+    id: "inv-halcyon", by: BILLING_AGENT_ID, customer: "halcyon",
+    items: [["Office coffee plan, January", 1, 68000], ["Grinder rental, January", 2, 4500]],
+    note: "Halcyon signed the monthly plan on December 21. This is the first month, priced from the signed order.",
+  },
+  { id: "inv-parallel", by: "tom", customer: "parallel", items: [["Espresso blend, 5 lb bag", 28, 6500]] },
 ];
 
 interface Step {
@@ -151,14 +186,47 @@ function salesSteps(): readonly Step[] {
   });
 }
 
-function wholesaleSteps(): readonly Step[] {
-  return WHOLESALE.flatMap(([label, on, net, paidOn]) => {
-    const tax = cents(Math.round(net * 0.08));
-    const gross = cents(net + tax);
-    const invoice = entryStep(on, "INVOICE", label, label, [debit("1020", gross), credit("4010", cents(net)), credit("2100", tax)]);
-    if (!paidOn) return [invoice];
-    return [invoice, entryStep(paidOn, "CUSTOMER_PAYMENT", label, `Payment for ${label}`, [debit("1010", gross), credit("1020", gross)])];
-  });
+const termsOf = (customer: CustomerId, on: IsoDate, items: Items): InvoiceTerms => ({
+  customerId: customer,
+  issueDate: on,
+  dueDate: addDays(on, findById<Customer>(CUSTOMERS, customer)?.termsDays ?? 30),
+  taxBps: SALES_TAX_BPS,
+  items: items.map(([description, quantity, unitPrice]): InvoiceItem => ({ description, quantity, unitPrice: cents(unitPrice) })),
+});
+
+const commandStep = (on: IsoDate, command: Command, actorId = "tom"): Step => ({
+  on,
+  run: (books) => must(applyCommand(books, command, { actorId, now: at(on) })).books,
+});
+
+/** A customer's payment waits in AR Clearing until the bank has it, a day later. */
+function settle(books: Books, invoiceId: string, on: IsoDate): Books {
+  const invoice = findById(books.invoices, invoiceId);
+  if (!invoice) throw new Error(`The sample books have no invoice ${invoiceId}`);
+  const total = sumBy(invoice.payments, (payment) => payment.amount);
+  const name = findById(books.customers, invoice.customerId)?.name ?? "";
+  const next = entryStep(on, "SETTLEMENT", invoiceId, `Deposit from ${name}, invoice ${invoice.number}`, [debit("1010", total), credit("1030", total)]).run(books);
+  const settled = { ...invoice, payments: invoice.payments.map((payment) => ({ ...payment, settled: true })) };
+  return { ...next, invoices: next.invoices.map((candidate) => (candidate.id === invoiceId ? settled : candidate)) };
+}
+
+function invoiceSteps({ customer, on, items, paid }: PastInvoice): readonly Step[] {
+  const invoiceId = `inv-${customer}-${on}`;
+  const terms = termsOf(customer, on, items);
+  const issue = commandStep(on, { type: "finalize_invoice", invoiceId, revision: 0, terms });
+  if (!paid) return [issue];
+  const amount = paid.amount === undefined ? invoiceTotal(terms) : cents(paid.amount);
+  const settledOn = addDays(paid.on, 1);
+  return [
+    issue,
+    commandStep(paid.on, { type: "record_payment", invoiceId, revision: 1, amount, on: paid.on }),
+    { on: settledOn, run: (books) => settle(books, invoiceId, settledOn) },
+  ];
+}
+
+function addDraft(books: Books, { id, by, customer, items, note }: (typeof DRAFTS)[number]): Books {
+  const next = commandStep(TODAY, { type: "save_invoice", invoiceId: id, revision: 0, terms: termsOf(customer, TODAY, items) }, by).run(books);
+  return note ? { ...next, invoices: next.invoices.map((invoice) => (invoice.id === id ? { ...invoice, note } : invoice)) } : next;
 }
 
 type Incoming = Pick<
@@ -273,21 +341,25 @@ export function sampleBooks(): Books {
     people: PEOPLE,
     vendors: VENDORS,
     periods: OPEN_WHILE_SEEDING,
-    policy: { autoLimit: cents(100000), minConfidence: 90, dualApprovalAbove: cents(1000000) },
+    policy: { autoLimit: cents(100000), minConfidence: 90, dualApprovalAbove: cents(1000000), salesTaxBps: SALES_TAX_BPS },
     journal: [],
     bills: [],
     proposals: [],
+    customers: CUSTOMERS,
+    invoices: [],
   };
   const opening = entryStep("2026-09-25", "OPENING", "opening", "Opening balances", [
     debit("1010", cents(4825000)),
     debit("1040", cents(1260000)),
     debit("1510", cents(3400000)),
-    credit("3010", cents(9485000)),
+    credit("1025", cents(300000)),
+    credit("3010", cents(9185000)),
   ]);
-  const history = [opening, ...salesSteps(), ...wholesaleSteps(), ...PAST_BILLS.flatMap(billSteps)]
+  const history = [opening, ...salesSteps(), ...PAST_INVOICES.flatMap(invoiceSteps), ...PAST_BILLS.flatMap(billSteps)]
     .filter((step) => step.on <= TODAY)
     .sort((a, b) => a.on.localeCompare(b.on));
   const lived = history.reduce((books, step) => step.run(books), empty);
   const automated = AUTOMATIC.reduce(applyAutomatically, lived);
-  return { ...automated, periods: PERIODS, proposals: [...automated.proposals, ...PENDING.map(proposalFrom)] };
+  const drafted = DRAFTS.reduce(addDraft, automated);
+  return { ...drafted, periods: PERIODS, proposals: [...drafted.proposals, ...PENDING.map(proposalFrom)] };
 }

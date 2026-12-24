@@ -31,6 +31,8 @@ export function dueLabel(date: IsoDate): string {
   return `Due ${shortDate(date)}`;
 }
 
+export const partlyPaidLabel = (dueDate: IsoDate): string => `Partly paid, ${dueLabel(dueDate).replace(/^Due/, "due")}`;
+
 export const isToday = (instant: string): boolean => dateOf(instant) === TODAY;
 
 /** Shows only the end of an account number, the way banks do. */

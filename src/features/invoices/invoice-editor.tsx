@@ -1,0 +1,211 @@
+"use client";
+
+import { Plus, X } from "lucide-react";
+import { type FormEvent, useRef, useState } from "react";
+import { type Books, customerName, personName } from "@/ledger/books";
+import { type Invoice, invoiceTotal, issueLines, salesTax, subtotal } from "@/ledger/invoices";
+import { MAX_ITEMS } from "@/ledger/invoicing";
+import { formatMoney } from "@/ledger/money";
+import { Section } from "@/features/shared/facts";
+import { shortDate } from "@/features/shared/format";
+import { JournalPreview } from "@/features/shared/journal-preview";
+import { Money } from "@/features/shared/money";
+import { Button, IconButton } from "@/ui/button";
+import { Field, Switch } from "@/ui/field";
+import { DrawerLayout } from "@/ui/sheet";
+import { percent } from "./describe";
+import { useInvoiceCommands } from "./use-invoice-commands";
+import { type InvoiceDraft, typedItemTotal, useInvoiceDraft } from "./use-invoice-draft";
+
+interface InvoiceEditorProps {
+  readonly books: Books;
+  readonly invoice: Invoice | undefined;
+  readonly onDone: () => void;
+}
+
+export function InvoiceEditor({ books, invoice, onDone }: InvoiceEditorProps) {
+  const draft = useInvoiceDraft(books, invoice);
+  const { send, refuse } = useInvoiceCommands();
+  // Errors wait for the first attempt: nobody wants red on a form they have just opened.
+  const [tried, setTried] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  // The sheet stays up while it slides away; a second press must not send twice.
+  const isDone = useRef(false);
+  const { typed, terms, changed } = draft;
+  const on = { invoiceId: typed.invoiceId, revision: invoice?.revision ?? 0 };
+
+  const finish = (went: boolean) => {
+    if (!went) return;
+    isDone.current = true;
+    onDone();
+  };
+
+  const submit = (type: "save_invoice" | "finalize_invoice") => {
+    if (isDone.current) return;
+    if (terms) return finish(send({ type, ...on, terms }));
+    setTried(true);
+    refuse("Fix the highlighted fields first.");
+    requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus());
+  };
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    submit("save_invoice");
+  };
+
+  const footer = discarding ? (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="min-w-40 flex-1 text-pretty text-muted">Nothing was posted, so the draft simply goes away.</p>
+      <div className="flex gap-2">
+        <Button variant="ghost" onClick={() => setDiscarding(false)}>Keep it</Button>
+        <Button variant="danger" autoFocus onClick={() => !isDone.current && finish(send({ type: "void_invoice", ...on }))}>
+          Discard draft
+        </Button>
+      </div>
+    </div>
+  ) : (
+    <div className="flex flex-wrap gap-2">
+      <Button variant="primary" className="flex-1" onClick={() => submit("finalize_invoice")}>Finalize</Button>
+      <Button type="submit" form="invoice-form" disabled={invoice !== undefined && !changed}>Save draft</Button>
+      {invoice && <Button variant="danger" onClick={() => setDiscarding(true)}>Discard</Button>}
+    </div>
+  );
+
+  return (
+    <DrawerLayout
+      title={invoice ? customerName(books, invoice.customerId) : "New invoice"}
+      subtitle={invoice ? `Draft by ${personName(books, invoice.preparedBy)}` : "It gets its number when you finalize it"}
+      footer={footer}
+    >
+      {invoice?.note && <p className="mt-1 mb-6 text-pretty">{invoice.note}</p>}
+      {changed && (
+        <p className="mb-5 flex items-center justify-between gap-4 text-muted">
+          Not saved yet
+          <Button variant="ghost" className="-my-2 -mr-3" onClick={() => { draft.discard(); setTried(false); }}>
+            {invoice ? "Undo changes" : "Clear"}
+          </Button>
+        </p>
+      )}
+      <form id="invoice-form" ref={form} noValidate onSubmit={onSubmit}>
+        <Terms books={books} draft={draft} showErrors={tried} />
+        <Items draft={draft} showErrors={tried} />
+        <Switch
+          label={`Charge ${percent(books.policy.salesTaxBps)} sales tax`}
+          className="-mx-2.5 mt-4"
+          checked={typed.taxed}
+          onChange={(event) => draft.set({ taxed: event.target.checked })}
+        />
+      </form>
+      {terms ? (
+        <>
+          <dl className="mt-4 grid grid-cols-[1fr_auto] gap-y-2 border-t pt-4">
+            {terms.taxBps > 0 && (
+              <>
+                <dt className="text-muted">Subtotal</dt>
+                <dd className="text-right"><Money amount={subtotal(terms)} /></dd>
+                <dt className="text-muted">Sales tax</dt>
+                <dd className="text-right"><Money amount={salesTax(terms)} /></dd>
+              </>
+            )}
+            <dt className="font-medium">Total</dt>
+            <dd className="text-right font-medium"><Money amount={invoiceTotal(terms)} /></dd>
+          </dl>
+          <Section title="What finalizing will post" aside={<span className="text-muted">{shortDate(terms.issueDate)}</span>}>
+            <JournalPreview caption="Journal entry finalizing will post" lines={issueLines(terms)} />
+          </Section>
+        </>
+      ) : (
+        <p className="mt-4 border-t pt-4 text-muted">The total and the entry appear once every field is filled in.</p>
+      )}
+    </DrawerLayout>
+  );
+}
+
+interface PartProps {
+  readonly draft: InvoiceDraft;
+  readonly showErrors: boolean;
+}
+
+function Terms({ books, draft, showErrors }: PartProps & { readonly books: Books }) {
+  const { typed, errors, set, setCustomer } = draft;
+  return (
+    <div className="grid grid-cols-2 gap-x-3 gap-y-4 pt-1">
+      <div className="col-span-2">
+        <Field label="Customer" error={showErrors ? errors.customerId : undefined}>
+          {(control) => (
+            <select {...control} value={typed.customerId} onChange={(event) => setCustomer(event.target.value)}>
+              <option value="" disabled>Choose a customer</option>
+              {books.customers.map((customer) => (
+                <option key={customer.id} value={customer.id}>{customer.name}</option>
+              ))}
+            </select>
+          )}
+        </Field>
+      </div>
+      {/* A date that is there but wrong is worth saying at once. */}
+      <Field label="Invoice date" error={errors.issueDate}>
+        {(control) => <input {...control} type="date" value={typed.issueDate} onChange={(event) => set({ issueDate: event.target.value })} />}
+      </Field>
+      <Field label="Due date" error={errors.dueDate}>
+        {(control) => <input {...control} type="date" value={typed.dueDate} onChange={(event) => set({ dueDate: event.target.value })} />}
+      </Field>
+    </div>
+  );
+}
+
+function Items({ draft, showErrors }: PartProps) {
+  const { typed, errors, setItem, addItem, removeItem } = draft;
+  return (
+    <Section title="Items">
+      <ol className="space-y-5">
+        {typed.items.map((item, index) => {
+          const wrong = showErrors ? errors.items[index] : undefined;
+          return (
+            <li key={item.key}>
+              <fieldset>
+                <legend className="sr-only">Item {index + 1}</legend>
+                <div className="flex items-start gap-1">
+                  <div className="min-w-0 flex-1">
+                    <Field label="Description" error={wrong?.description}>
+                      {(control) => (
+                        <input {...control} autoComplete="off" maxLength={120} value={item.description} onChange={(event) => setItem(item.key, { description: event.target.value })} />
+                      )}
+                    </Field>
+                  </div>
+                  {typed.items.length > 1 && (
+                    <IconButton label={`Remove item ${index + 1}`} className="mt-6.5 -mr-2" onClick={() => removeItem(item.key)}>
+                      <X className="size-4" />
+                    </IconButton>
+                  )}
+                </div>
+                <div className="mt-3 grid grid-cols-[5.5rem_1fr_1fr] gap-x-3">
+                  <Field label="Quantity" error={wrong?.quantity}>
+                    {({ className, ...control }) => (
+                      <input {...control} inputMode="numeric" autoComplete="off" value={item.quantity} onChange={(event) => setItem(item.key, { quantity: event.target.value })} className={`${className} figures text-right`} />
+                    )}
+                  </Field>
+                  <Field label="Price each" error={wrong?.unitPrice}>
+                    {({ className, ...control }) => (
+                      <input {...control} inputMode="decimal" autoComplete="off" placeholder="0.00" value={item.unitPrice} onChange={(event) => setItem(item.key, { unitPrice: event.target.value })} className={`${className} figures text-right`} />
+                    )}
+                  </Field>
+                  <div className="min-w-0 text-right">
+                    <p className="mb-1.5 text-muted">Amount</p>
+                    <p className="figures truncate leading-9">{formatMoney(typedItemTotal(item))}</p>
+                  </div>
+                </div>
+              </fieldset>
+            </li>
+          );
+        })}
+      </ol>
+      {typed.items.length < MAX_ITEMS && (
+        <Button variant="ghost" className="mt-3 -ml-3" onClick={addItem}>
+          <Plus aria-hidden className="size-4" />
+          Add item
+        </Button>
+      )}
+    </Section>
+  );
+}

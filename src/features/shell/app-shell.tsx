@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ChevronsUpDown, Inbox, Receipt, Search, type LucideIcon } from "lucide-react";
+import { BookOpen, ChevronsUpDown, FileText, Inbox, Receipt, Search, type LucideIcon } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -10,6 +10,7 @@ import { LedgerProvider, type Problem, useLedger } from "@/data/use-ledger";
 import { type Action, ActionProvider, useActions } from "@/features/command/actions";
 import { CommandPalette } from "@/features/command/command-palette";
 import { ShortcutSheet } from "@/features/command/shortcut-sheet";
+import { NEW_INVOICE } from "@/features/invoices/use-invoice-draft";
 import { decisionsWaiting } from "@/features/queue/groups";
 import { cx } from "@/ui/cx";
 import { SPRING } from "@/ui/motion";
@@ -23,6 +24,7 @@ const PLACES: readonly { readonly href: string; readonly label: string; readonly
   { href: "/", label: "Queue", icon: Inbox },
   { href: "/ledger", label: "Ledger", icon: BookOpen },
   { href: "/bills", label: "Bills", icon: Receipt },
+  { href: "/invoices", label: "Invoices", icon: FileText },
 ];
 
 export function AppShell({ children }: { readonly children: ReactNode }) {
@@ -85,6 +87,7 @@ function Frame({ children }: { readonly children: ReactNode }) {
   const actions = useMemo<readonly Action[]>(
     () => [
       ...PLACES.map(({ href, label }, index): Action => ({ id: `go-${label}`, label, shortcut: String(index + 1), group: "Go to", run: () => router.push(href) })),
+      { id: "new-invoice", label: "New invoice", shortcut: "N", group: "Go to", run: () => router.push(`/invoices?invoice=${NEW_INVOICE}`) },
       { id: "theme", label: "Switch theme", group: "Settings", run: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
       { id: "shortcuts", label: "Keyboard shortcuts", shortcut: "?", group: "Settings", run: () => show("shortcuts") },
     ],

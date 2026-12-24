@@ -9,7 +9,17 @@ export interface JournalLine {
   readonly credit: Cents;
 }
 
-export type SourceType = "OPENING" | "INVOICE" | "CUSTOMER_PAYMENT" | "PAYOUT" | "BILL" | "BILL_PAYMENT" | "REVERSAL";
+export type SourceType =
+  | "OPENING"
+  | "INVOICE"
+  | "CUSTOMER_PAYMENT"
+  | "SETTLEMENT"
+  | "CREDIT_NOTE"
+  | "WRITE_OFF"
+  | "PAYOUT"
+  | "BILL"
+  | "BILL_PAYMENT"
+  | "REVERSAL";
 
 export interface EntryDraft {
   readonly postingDate: IsoDate;

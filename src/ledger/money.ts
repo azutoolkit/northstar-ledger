@@ -18,6 +18,12 @@ export function sumBy<T>(items: readonly T[], amount: (item: T) => Cents): Cents
   return items.reduce((total, item) => add(total, amount(item)), ZERO);
 }
 
+/** `amount × part ÷ whole`, rounded half up. The product is taken in BigInt, where it cannot lose a digit. */
+export function share(amount: Cents, part: number, whole: number): Cents {
+  if (whole <= 0 || amount < 0 || part < 0) throw new RangeError("A share needs a positive whole");
+  return cents(Number((BigInt(amount) * BigInt(part) * 2n + BigInt(whole)) / (BigInt(whole) * 2n)));
+}
+
 const TYPED_AMOUNT = /^(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2}))?$/;
 
 /** Reads what a person types ("1,250.5") digit by digit, so no fraction is ever rounded. */

@@ -9,6 +9,7 @@ import { type JournalEntry, type SourceType, findReversal, totalDebit } from "@/
 import { Facts, Section } from "@/features/shared/facts";
 import { dateTime, longDate } from "@/features/shared/format";
 import { JournalPreview } from "@/features/shared/journal-preview";
+import { linkStyle } from "@/features/shared/link-style";
 import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
 import { Drawer, DrawerLayout } from "@/ui/sheet";
@@ -19,6 +20,9 @@ export const SOURCE_LABELS: Readonly<Record<SourceType, string>> = {
   OPENING: "Opening balance",
   INVOICE: "Invoice",
   CUSTOMER_PAYMENT: "Customer payment",
+  SETTLEMENT: "Bank deposit",
+  CREDIT_NOTE: "Credit note",
+  WRITE_OFF: "Write-off",
   PAYOUT: "Card sales",
   BILL: "Vendor bill",
   BILL_PAYMENT: "Bill payment",
@@ -48,12 +52,11 @@ export function EntryDrawer({ books, id, onOpen, onClose, onClosed }: EntryDrawe
   );
 }
 
-const linkStyle = "underline decoration-line-strong underline-offset-4 hover:decoration-current";
-
 function Entry({ books, entry, onOpen }: { readonly books: Books; readonly entry: JournalEntry; readonly onOpen: (id: string) => void }) {
   const original = entry.reversesId ? findById(books.journal, entry.reversesId) : undefined;
   const reversal = findReversal(books.journal, entry.id);
   const bill = findById(books.bills, entry.source.id);
+  const invoice = findById(books.invoices, entry.source.id);
   const entryLink = (target: JournalEntry): ReactNode => (
     <button type="button" className={`figures ${linkStyle}`} onClick={() => onOpen(target.id)}>
       {target.number}
@@ -66,6 +69,7 @@ function Entry({ books, entry, onOpen }: { readonly books: Books; readonly entry
     ["Recorded", dateTime(entry.postedAt)],
   ];
   if (bill) facts.push(["Bill", <Link key="bill" href={`/bills?bill=${bill.id}`} className={linkStyle}>{bill.number}</Link>]);
+  if (invoice) facts.push(["Invoice", <Link key="invoice" href={`/invoices?invoice=${invoice.id}`} className={linkStyle}>{invoice.number}</Link>]);
   if (original) facts.push(["Reverses", entryLink(original)]);
   if (reversal) facts.push(["Reversed by", entryLink(reversal)]);
 

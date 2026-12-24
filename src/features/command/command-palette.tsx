@@ -4,8 +4,10 @@ import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
-import { type Books, vendorName } from "@/ledger/books";
+import { type Books, customerName, vendorName } from "@/ledger/books";
+import { invoiceTotal } from "@/ledger/invoices";
 import { totalDebit } from "@/ledger/journal";
+import { invoiceLabel, isDiscarded } from "@/features/invoices/describe";
 import { Money } from "@/features/shared/money";
 import { Kbd } from "@/ui/kbd";
 import { Modal } from "@/ui/sheet";
@@ -65,14 +67,21 @@ function search(books: Books, text: string): readonly Hit[] {
       id: bill.id, title: `${vendorName(books, bill.vendorId)}, bill ${bill.number}`,
       detail: <Money amount={bill.amount} />, href: `/bills?bill=${bill.id}`,
     }));
+  const invoices = books.invoices
+    .filter((invoice) => !isDiscarded(invoice) && has(customerName(books, invoice.customerId), invoiceLabel(invoice)))
+    .toReversed()
+    .map((invoice): Hit => ({
+      id: invoice.id, title: `${customerName(books, invoice.customerId)}, ${invoiceLabel(invoice).toLowerCase()}`,
+      detail: <Money amount={invoiceTotal(invoice)} />, href: `/invoices?invoice=${invoice.id}`,
+    }));
   const entries = books.journal
-    .filter((entry) => entry.source.type !== "BILL" && has(entry.description, String(entry.number)))
+    .filter((entry) => entry.source.type !== "BILL" && entry.source.type !== "INVOICE" && has(entry.description, String(entry.number)))
     .toReversed()
     .map((entry): Hit => ({
       id: entry.id, title: `Entry ${entry.number}, ${entry.description}`,
       detail: <Money amount={totalDebit(entry.lines)} />, href: `/ledger?entry=${entry.id}`,
     }));
-  return [proposals, bills, entries].flatMap((hits) => hits.slice(0, MAX_RESULTS));
+  return [proposals, bills, invoices, entries].flatMap((hits) => hits.slice(0, MAX_RESULTS));
 }
 
 function Palette({ onChoose }: { readonly onChoose: (run: () => void) => void }) {

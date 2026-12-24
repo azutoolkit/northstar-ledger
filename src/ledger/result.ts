@@ -9,7 +9,9 @@ export type LedgerErrorCode =
   | "duplicate_bill"
   | "bank_unverified"
   | "same_approver"
-  | "not_reversible";
+  | "not_reversible"
+  | "overpaid"
+  | "wrong_state";
 
 export interface LedgerError {
   readonly code: LedgerErrorCode;
