@@ -6,6 +6,7 @@ module Northstar
     AGENTS = [
       {id: "agent-payables", name: "Payables agent", role: "Reads bills"},
       {id: "agent-bank", name: "Bank agent", role: "Matches the bank"},
+      {id: "agent-payments", name: "Payments agent", role: "Records what customers pay online"},
     ]
 
     # Automatic work is off until an owner turns it on, and the limits are careful until then.

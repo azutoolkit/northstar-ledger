@@ -1,0 +1,66 @@
+module Northstar
+  # What everything that changes a connection shares. A service is asked first, with nothing locked. What came of it is
+  # written afterwards, under the lock, where it is asked again whether this person may.
+  module Connections::Keeping
+    def initialize(@member : Member)
+    end
+
+    private def change(& : Books -> T) : T forall T
+      Books.change(@member.org_id) do |books|
+        check(books)
+        yield books
+      end
+    end
+
+    # Before anything is asked or said outside.
+    private def check_now : Nil
+      Books.view(@member.org_id) { |books| check(books) }
+    end
+
+    private def check(books : Books) : Nil
+      Northstar.refuse("not_allowed", "Only an owner can change connections.") unless books.owner?(@member.id)
+      Northstar.refuse("wrong_state", "A sample company has nothing to connect.") if books.organization.fixed_now
+    end
+
+    # Turns what a service says into something for the person who waits for it.
+    private def asking(service : String, & : -> T) : T forall T
+      yield
+    rescue ex : Provider::Locked
+      Northstar.refuse("not_connected", ex.message.to_s)
+    rescue ex : Provider::Silent
+      Outbox::Log.warn { ex.message }
+      Northstar.refuse("service_silent", "#{PaymentService::NAMES[service]} did not answer. Try again in a moment.")
+    end
+
+    private def keep(service : String, keys, provider : Provider, renew_at : Time? = nil) : Connections::ShowResponse
+      account = asking(service) { provider.account }
+      change do |books|
+        before = books.connection(service)
+        check_same(before, account, service)
+        same = before if before && before.account_id == account.id
+        place = place_in(account, same)
+        waits = !account.places.nil? && place.nil?
+        connection = Connection.new(
+          service: service, account_id: account.id, account_name: account.name, place_id: place, places: account.places || [] of Place,
+          sealed_keys: Connections.seal(books.org_id, service, keys), status: waits ? ConnectionStatus::CHOOSING : ConnectionStatus::CONNECTED,
+          problem: nil, connected_by: @member.id, connected_at: books.now, renew_at: renew_at, worked_at: books.now,
+          synced_until: same.try(&.synced_until), revision: (before.try(&.revision) || 0) + 1,
+        )
+        books.save_connection(connection)
+        Connections::ShowResponse.of(books, service)
+      end
+    end
+
+    # What lies at the first account would never be paid out here.
+    private def check_same(before : Connection?, account : Provider::Account, service : String) : Nil
+      return if before.nil? || before.status.disconnected? || before.account_id == account.id
+      Northstar.refuse("wrong_state", "This is another account than #{before.account_name}. Disconnect that one first.")
+    end
+
+    private def place_in(account : Provider::Account, before : Connection?) : String?
+      places = account.places || return
+      return places.first.id if places.size == 1
+      before.try(&.place_id).try { |id| id if places.any? { |place| place.id == id } }
+    end
+  end
+end

@@ -10,12 +10,14 @@ module Northstar
     end
 
     def check_server(host : String) : Nil
+      check_services
       return check_database if Azu.strict_environment?
       refuse "Only this machine may reach a server that is being developed, and HOST is #{host}. Set CRYSTAL_ENV=production, or HOST=127.0.0.1." unless local?(host)
       check_address
     end
 
     def check_worker : Nil
+      check_services
       return check_address unless Azu.strict_environment?
       check_database
       redis = URI.parse(Azu::Env.fetch("REDIS_URL", ""))
@@ -38,6 +40,15 @@ module Northstar
         refuse "Set MAIL_URL to a mail server. Without one, reminders and invitations would be lost."
       end
       refuse "Set MAIL_FROM to the address mails come from." unless Azu::Env.fetch?("MAIL_FROM")
+    end
+
+    # Play money must not reach real books, and customers must not be sent to pay at another address.
+    private def check_services : Nil
+      return unless Azu.strict_environment?
+      wrong = %w[SQUARE_URL PAYPAL_URL].find { |name| Azu::Env.fetch?(name) }
+      refuse "Remove #{wrong}. It is for tests." if wrong
+      return unless Connections.sandbox? || Azu::Env.fetch("SQUARE_APP_ID", "").starts_with?("sandbox-")
+      refuse "This is production, and PAYMENTS_SANDBOX or SQUARE_APP_ID is for play money. Remove it."
     end
 
     # Somebody who sends people to a real address means it, and forgot to say so.

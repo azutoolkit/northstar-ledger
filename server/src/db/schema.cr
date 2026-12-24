@@ -364,6 +364,48 @@ module Northstar
       primary_key [:org_id, :id]
     end
 
+    table :connections do
+      bigint :org_id
+      text :service
+      text :account_id
+      text :account_name
+      text :place_id, null: true
+      json :places
+      text :sealed_keys, null: true
+      text :status
+      text :problem, null: true
+      text :connected_by
+      timestamptz :connected_at
+      timestamptz :renew_at, null: true
+      timestamptz :worked_at, null: true
+      timestamptz :synced_until, null: true
+      integer :revision
+      primary_key [:org_id, :service]
+    end
+
+    table :connection_attempts do
+      primary :digest, String, auto_increment: false
+      bigint :org_id
+      text :person_id
+      text :service
+      timestamptz :expires_at
+    end
+
+    table :checkouts do
+      bigint :org_id
+      text :id
+      text :invoice_id
+      text :service
+      bigint :amount_cents
+      text :status
+      text :outside_id, null: true
+      text :link_id, null: true
+      text :address, null: true
+      timestamptz :started_at
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
     table :job_outbox do
       primary :id, Int64
       bigint :org_id
