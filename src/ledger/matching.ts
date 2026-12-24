@@ -1,4 +1,4 @@
-import { type BankLine, type BankMatch, type ClearingItem, itemLabel, netOf, sideOf, sizeOf, waitingItems } from "./bank";
+import { type BankLine, type BankMatch, type ClearingItem, counterpartOf, itemLabel, netOf, sideOf, sizeOf, waitingItems } from "./bank";
 import { type Books, amountDue, customerName, vendorName } from "./books";
 import type { IsoDate } from "./calendar";
 import { invoiceDue, invoiceNumber } from "./invoices";
@@ -139,6 +139,23 @@ function fromHabit(books: Books, line: BankLine): Suggestion | null {
   return before?.match?.how.kind === "account" ? { match: before.match.how, reason: "The same as last time", isExact: false } : null;
 }
 
+/**
+ * A line and the one that takes it back cancel each other out. While the first is matched, a person has to say which of the two
+ * stands, so what took it back is not mistaken for a payment of the same amount.
+ */
+function fromCounterpart(books: Books, line: BankLine): Suggestion | null | undefined {
+  const other = counterpartOf(books, line);
+  if (other && !other.match) {
+    return { match: { kind: "cancel", lineId: other.id }, reason: line.takesBack ? "The bank took a line back, and this undoes it" : "The bank took this back", isExact: false };
+  }
+  return line.takesBack === undefined ? undefined : null;
+}
+
 /** What a bank line most likely is, from what the books already know. Nothing here changes them. */
-export const suggestMatch = (books: Books, line: BankLine): Suggestion | null =>
+export function suggestMatch(books: Books, line: BankLine): Suggestion | null {
+  const taken = fromCounterpart(books, line);
+  return taken === undefined ? fromBooks(books, line) : taken;
+}
+
+const fromBooks = (books: Books, line: BankLine): Suggestion | null =>
   fromPayouts(books, line) ?? fromClearing(books, line) ?? fromDocuments(books, line) ?? fromHabit(books, line);

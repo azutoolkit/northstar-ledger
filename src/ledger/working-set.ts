@@ -101,12 +101,14 @@ class Selection {
     this.addMovements(this.books.movements.filter(({ payoutId }) => ids.has(payoutId ?? "")));
   }
 
-  /** With what they settled. */
+  /** With what they settled, and the lines that take them back or that they take back. */
   private addBankLines(ids: ReadonlySet<string>): void {
     const lines = this.books.bankLines.filter((line) => ids.has(line.id));
     const isSettled = (item: { readonly bankLineId?: string }): boolean => ids.has(item.bankLineId ?? "");
     const posted = new Set(lines.flatMap((line) => line.match?.entryIds ?? []));
+    const takenBack = new Set(lines.map((line) => line.takesBack));
     this.add("bankLines", lines);
+    this.add("bankLines", this.books.bankLines.filter((line) => takenBack.has(line.id) || ids.has(line.takesBack ?? "")));
     this.addPosted(ids);
     this.add("journal", this.books.journal.filter((entry) => posted.has(entry.id)));
     this.add("invoices", this.books.invoices.filter((invoice) => invoice.payments.some(isSettled)));

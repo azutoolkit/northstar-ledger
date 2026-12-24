@@ -15,6 +15,8 @@ import { callFor, pathOf, pathTo } from "./http-client";
 import { sampleBooks } from "./seed";
 import { serviceBooks } from "./service-books";
 import { ServiceWalker } from "./service-walker";
+import { BankWalker } from "./bank-walker";
+import { takenBackBooks } from "./taken-back-books";
 import { Walker } from "./walker";
 
 /**
@@ -27,8 +29,12 @@ const WALKS = "../../server/spec/fixtures/walks.json";
 /** The same from a company that is paid online, with the books it starts from. */
 const SERVICE_WALKS = "../../server/spec/fixtures/service-walks.json";
 
+/** The same from a company whose bank took lines back. */
+const BANK_WALKS = "../../server/spec/fixtures/bank-walks.json";
+
 const WALK_COUNT = 18;
 const SERVICE_WALK_COUNT = 9;
+const BANK_WALK_COUNT = 6;
 const STEPS = 60;
 const JUDGE_EVERY = 10;
 
@@ -152,5 +158,18 @@ describe("what the server is held to", () => {
     const matched = new Set(steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "payout" ? [step.outcome.line.match.how.payoutId] : [])));
     expect([...matched].sort()).toEqual(["po-below", "po-mixed", "po-plain", "wd-1", "wd-2"]);
     await expect(`${JSON.stringify({ start, walks })}\n`).toMatchFileSnapshot(SERVICE_WALKS);
+  });
+
+  it("walks of a company whose bank took lines back", async () => {
+    const start = takenBackBooks();
+    const walks = Array.from({ length: BANK_WALK_COUNT }, (_, index) => walk(index + 1, start, new BankWalker(index + 1), PLAIN));
+    const steps = walks.flatMap((each) => each.steps);
+    const refusals = new Set(steps.flatMap((step) => ("error" in step ? [step.error.message] : [])));
+    for (const told of ["The other bank line does not exist.", "Only a line and the one that takes it back cancel each other out.", "Undo the match of the other line first."]) {
+      expect([...refusals]).toContain(told);
+    }
+    const cancelled = steps.filter((step) => "outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "cancel");
+    expect(cancelled.length).toBeGreaterThan(5);
+    await expect(`${JSON.stringify({ start, walks })}\n`).toMatchFileSnapshot(BANK_WALKS);
   });
 });

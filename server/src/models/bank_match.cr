@@ -8,7 +8,7 @@ module Northstar
     include JSON::Serializable
     extend JsonText
 
-    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, bills: BillsMatch, payout: PayoutMatch, account: AccountMatch}
+    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, bills: BillsMatch, payout: PayoutMatch, account: AccountMatch, cancel: CancelMatch}
   end
 
   # Money already in the books that was on its way.
@@ -55,5 +55,15 @@ module Northstar
   struct AccountMatch < BankMatch
     getter kind : String = "account"
     getter account : String
+  end
+
+  # The bank took a line back, and the two undo each other. Both carry this, and nothing is posted.
+  struct CancelMatch < BankMatch
+    getter kind : String = "cancel"
+    @[JSON::Field(key: "lineId")]
+    getter line_id : String
+
+    def initialize(@line_id)
+    end
   end
 end

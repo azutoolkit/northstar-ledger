@@ -8,15 +8,20 @@ module Northstar
     def add_bank_line(line : BankLine) : Nil
       DATABASE.insert.into(:bank_lines).values(
         org_id: org_id, id: line.id, on_date: line.on, amount_cents: line.amount, description: line.description,
-        match: json(line.match), revision: line.revision,
+        match: json(line.match), takes_back: line.takes_back, revision: line.revision,
       ).commit
+    end
+
+    # The line that this one takes back, or the one that takes this back.
+    def counterpart_of(line : BankLine) : BankLine?
+      rows(:bank_lines).where("id = ? OR takes_back = ?", line.takes_back || "", line.id).first(as: BankLine)
     end
 
     def add_bank_lines(lines : Array(BankLine)) : Nil
       values = lines.map do |line|
         {
           :org_id => org_id, :id => line.id, :on_date => line.on, :amount_cents => line.amount,
-          :description => line.description, :revision => line.revision,
+          :description => line.description, :takes_back => line.takes_back, :revision => line.revision,
         } of Symbol => DB::Any
       end
       DATABASE.insert.into(:bank_lines).values(values).commit unless values.empty?

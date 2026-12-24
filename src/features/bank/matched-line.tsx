@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useLedger } from "@/data/use-ledger";
 import { accountOf } from "@/ledger/accounts";
-import { type BankLine, clearingItems, itemLabel } from "@/ledger/bank";
+import { type BankLine, clearingItems, counterpartOf, itemLabel } from "@/ledger/bank";
 import { type Books, personName } from "@/ledger/books";
 import { SERVICE_NAMES, payoutDetail } from "@/ledger/payouts";
 import { EntryHistory } from "@/features/shared/entry-history";
@@ -28,13 +28,15 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
   const { send } = useBankCommands();
   const settled = clearingItems(books).filter((item) => item.bankLineId === line.id);
   const payout = books.payouts.find((candidate) => candidate.bankLineId === line.id);
+  const cancelled = match.how.kind === "cancel";
+  const other = counterpartOf(books, line);
   return (
     <DrawerLayout
       title={line.description}
       subtitle={lineSubtitle(line)}
       footer={mayChange && (
         <div className="flex items-center justify-between gap-4">
-          <p className="text-pretty text-muted">Undoing posts the opposite entries.</p>
+          <p className="text-pretty text-muted">{cancelled ? "Undoing opens both lines again." : "Undoing posts the opposite entries."}</p>
           <Button onClick={() => send({ type: "unmatch_bank_line", lineId: line.id, revision: line.revision })}>Undo match</Button>
         </div>
       )}
@@ -46,7 +48,8 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
       <Facts
         items={[
           ...(payout ? [[`${SERVICE_NAMES[payout.service]} payout`, payoutDetail(books, payout)] as const] : []),
-          ...(payout ? [] : [match.how.kind === "account"
+          ...(other ? [[line.takesBack ? "Takes back" : "Taken back by", <Link key="other" href={`/bank?line=${other.id}`} className={linkStyle}>{other.description}</Link>] as const] : []),
+          ...(payout || cancelled ? [] : [match.how.kind === "account"
             ? ["Account", accountOf(match.how.account).name] as const
             : [
                 "Explained by",

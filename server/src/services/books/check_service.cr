@@ -56,6 +56,19 @@ module Northstar
       ) ORDER BY payout.id
       SQL
 
+    # A line and the one that takes it back are the same amount, and cancel each other out or neither does.
+    MISCANCELLED = <<-SQL
+      SELECT taker.id FROM bank_lines taker JOIN bank_lines taken ON taken.org_id = taker.org_id AND taken.id = taker.takes_back
+      WHERE taker.org_id = $1 AND (
+        taker.amount_cents + taken.amount_cents <> 0 OR
+        COALESCE(taker.match #>> '{how,kind}' = 'cancel', FALSE) <> COALESCE(taken.match #>> '{how,kind}' = 'cancel', FALSE)
+      )
+      UNION ALL SELECT id FROM bank_lines line WHERE org_id = $1 AND match #>> '{how,kind}' = 'cancel' AND NOT EXISTS (
+        SELECT 1 FROM bank_lines other WHERE other.org_id = line.org_id AND other.id = line.match #>> '{how,lineId}'
+          AND (other.takes_back = line.id OR line.takes_back = other.id)
+      ) ORDER BY 1
+      SQL
+
     MISKEPT = <<-SQL
       SELECT COALESCE(kept.account, line.account) FROM (SELECT * FROM account_balances WHERE org_id = $1) AS kept
       FULL JOIN (SELECT account, SUM(debit_cents - credit_cents) AS total FROM journal_lines WHERE org_id = $1 GROUP BY account) AS line
@@ -80,6 +93,7 @@ module Northstar
       end
       found.concat ids(MISPAID, org_id).map { |id| "Bill #{id} does not agree with its payments" }
       found.concat ids(MISPAID_OUT, org_id).map { |id| "Payout #{id} does not agree with what is in it" }
+      found.concat ids(MISCANCELLED, org_id).map { |id| "Bank line #{id} does not agree with the one it undoes" }
       found.concat ids(MISKEPT, org_id).map { |code| "The kept balance of #{Chart.find(code).name} is not the sum of its lines" }
       kept = amount("SELECT bank_balance_cents - bank_opening_cents FROM organizations WHERE id = $1", org_id)
       found << "The kept bank balance is not the sum of the bank's lines" unless kept == amount("SELECT SUM(amount_cents) FROM bank_lines WHERE org_id = $1", org_id)

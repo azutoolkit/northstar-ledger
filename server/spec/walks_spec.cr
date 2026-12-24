@@ -7,6 +7,9 @@ module Northstar::Specs
   # The same, by a company whose customers pay online. It starts from books of its own.
   SERVICE_WALKS = JSON.parse(File.read("#{__DIR__}/fixtures/service-walks.json"))
 
+  # The same, by a company whose bank took lines back.
+  BANK_WALKS = JSON.parse(File.read("#{__DIR__}/fixtures/bank-walks.json"))
+
   # What the walk changed, laid over what the company started with.
   private def self.expected(start : JSON::Any, changes : JSON::Any) : JSON::Any
     books = start.as_h.dup
@@ -135,6 +138,15 @@ module Northstar::Specs
         company = Company.new(Snapshot.from_json(start.to_json))
         company.books.should eq start
         follow(company, start, walk, ONLINE)
+      end
+    end
+
+    BANK_WALKS["walks"].as_a.each do |walk|
+      it "agree on every step of walk #{walk["seed"]} of a company whose bank took lines back", tags: ["walks", "part#{walk["seed"].as_i % 3}"] do
+        start = BANK_WALKS["start"]
+        company = Company.new(Snapshot.from_json(start.to_json))
+        company.books.should eq start
+        follow(company, start, walk, LISTS)
       end
     end
   end

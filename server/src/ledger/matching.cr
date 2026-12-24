@@ -12,6 +12,8 @@ module Northstar
     # The one thing on its way that has this exact amount, so it is safe to post without a person. A payout that waits
     # for somebody cannot be matched yet, and still leaves a doubt.
     def exact(line : BankLine, waiting : Array(ClearingItem), payouts : Array(Payout), books : Books) : (ClearingItem | Payout)?
+      # A line that takes back another is no payment, and one that is taken back is none any more.
+      return if line.takes_back || books.counterpart_of(line).try(&.match.nil?)
       items = waiting.select { |item| item.inward == line.inward? && item.net == line.size }
       sent = payouts.select { |payout| payout.amount == line.amount }
       return if items.size + sent.size != 1

@@ -231,6 +231,7 @@ module Northstar
       bigint :amount_cents
       text :description
       json :match, null: true
+      text :takes_back, null: true
       integer :revision
       bigint :position, null: true
       primary_key [:org_id, :id]
