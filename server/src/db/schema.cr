@@ -25,8 +25,34 @@ module Northstar
       text :kind
       text :access, null: true
       text :email, null: true
+      timestamptz :left_at, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
+    end
+
+    table :logins do
+      bigint :org_id
+      text :person_id
+      text :password_digest
+      text :totp_secret, null: true
+      bigint :totp_step
+      primary_key [:org_id, :person_id]
+    end
+
+    table :recovery_codes do
+      bigint :org_id
+      text :person_id
+      text :digest
+      primary_key [:org_id, :person_id, :digest]
+    end
+
+    table :links do
+      bigint :org_id
+      text :person_id
+      text :kind
+      text :digest
+      timestamptz :expires_at
+      primary_key [:org_id, :person_id]
     end
 
     table :access_tokens do

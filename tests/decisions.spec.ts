@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { actAs, billFor, drawer, openRow, row, setOutage, visit } from "./support";
+import { actAs, billFor, drawer, openRow, row, setOutage, visit, enterSample } from "./support";
 
 test("approving posts the entry, and undo reverses it", async ({ page }) => {
   await visit(page);
@@ -134,6 +134,7 @@ test("a bill decided in another tab is not decided twice", async ({ page, contex
   await expect.poll(() => billFor(other, "p-meridian")).toBe(true);
   await page.bringToFront();
   await page.keyboard.press("a");
+  await enterSample(page);
   await page.goto("/ledger");
   await expect(row(page, "Meridian")).toHaveCount(1);
 });
@@ -142,6 +143,7 @@ test("an unreachable ledger explains itself and recovers", async ({ page }) => {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem("northstar:outage")) sessionStorage.setItem("northstar:outage", "on");
   });
+  await enterSample(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "The ledger could not be reached" })).toBeVisible();
   await setOutage(page, false);

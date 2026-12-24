@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { TODAY } from "@/data/clock";
+import { today } from "@/data/clock";
 import { accountOf } from "@/ledger/accounts";
 import { type Bill, type BillStatus, type Books, amountDue, billStatus, findById, vendorName } from "@/ledger/books";
 import { entriesOf } from "@/ledger/journal";
@@ -31,7 +31,7 @@ const FILTERS = [
 
 const isUnpaid = (bill: Bill): boolean => amountDue(bill) > 0;
 const matches = (bill: Bill, filter: Filter): boolean =>
-  filter === "all" || (filter === "unpaid" ? isUnpaid(bill) : billStatus(bill, TODAY) === "Paid");
+  filter === "all" || (filter === "unpaid" ? isUnpaid(bill) : billStatus(bill, today()) === "Paid");
 
 export function BillsScreen() {
   const [filter, setFilter] = useState<Filter>("unpaid");
@@ -93,7 +93,7 @@ function Bills({ books, filter }: { readonly books: Books; readonly filter: Filt
 }
 
 function StatusText({ bill }: { readonly bill: Bill }) {
-  const status: BillStatus = billStatus(bill, TODAY);
+  const status: BillStatus = billStatus(bill, today());
   return (
     <span className={status === "Overdue" ? "text-stop" : "text-muted"}>
       {status === "Paid" || status === "Void" ? status : status === "Partly paid" ? partlyPaidLabel(bill.dueDate) : dueLabel(bill.dueDate)}

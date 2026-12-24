@@ -3,7 +3,7 @@
 import { ArrowRight, Check, Circle, OctagonAlert } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useMemo, useState } from "react";
-import { TODAY } from "@/data/clock";
+import { today } from "@/data/clock";
 import { useLedger } from "@/data/use-ledger";
 import { Money } from "@/features/shared/money";
 import { Page } from "@/features/shared/page";
@@ -41,13 +41,13 @@ function Close({ books }: { readonly books: Books }) {
 }
 
 function ending({ end }: Period): string {
-  const left = daysBetween(TODAY, end);
+  const left = daysBetween(today(), end);
   if (left < 0) return "This month is over";
   return left === 0 ? "Ends today" : `Ends in ${left} ${left === 1 ? "day" : "days"}`;
 }
 
 function Month({ books, month }: { readonly books: Books; readonly month: Period }) {
-  const work = useMemo(() => openWork(books, month, TODAY), [books, month]);
+  const work = useMemo(() => openWork(books, month, today()), [books, month]);
   return (
     <>
       <div className="mb-8 px-3">

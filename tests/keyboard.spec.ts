@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { drawer, openRow, row, visit } from "./support";
+import { drawer, openRow, row, visit, enterSample } from "./support";
 
 test("the queue works without a pointer", async ({ page }) => {
   await visit(page);
@@ -39,6 +39,7 @@ test("without a chosen bill, A does nothing but explain", async ({ page }) => {
 });
 
 test("keys act on the bill in the drawer when it was opened by a link", async ({ page }) => {
+  await enterSample(page);
   await page.goto("/?proposal=p-northline");
   await expect(drawer(page)).toBeVisible();
   await page.keyboard.press("e");

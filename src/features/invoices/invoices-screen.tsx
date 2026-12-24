@@ -2,7 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { TODAY } from "@/data/clock";
+import { today } from "@/data/clock";
 import { type Books, customerName } from "@/ledger/books";
 import { type Invoice, invoiceDue, invoiceTotal } from "@/ledger/invoices";
 import { sumBy } from "@/ledger/money";
@@ -81,7 +81,7 @@ function Invoices({ books, filter, openId, onOpen, onClose }: InvoicesProps) {
   const ids = useMemo(() => invoices.map((invoice) => invoice.id), [invoices]);
   const { register, remember, restore, actions } = useRowFocus(ids, openId ? onOpen : undefined);
   useActions(actions);
-  const overdue = invoices.filter((invoice) => invoiceDue(invoice) > 0 && invoice.dueDate < TODAY);
+  const overdue = invoices.filter((invoice) => invoiceDue(invoice) > 0 && invoice.dueDate < today());
   const [emptyTitle, emptyText] = EMPTY[filter];
 
   return (

@@ -1,3 +1,4 @@
+require "../db/accounts"
 require "./mailing"
 require "./reminders"
 
@@ -21,6 +22,8 @@ module Northstar::Work
     end
 
     def perform(item : Item) : Nil
+      Access.clean_up
+      Attempts.clean_up
       Books.change(item.org_id) do |books|
         books.open_months_ahead
         Reminders.new(books).plan

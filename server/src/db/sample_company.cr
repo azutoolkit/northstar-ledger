@@ -1,5 +1,5 @@
 require "./books"
-require "./access"
+require "./companies"
 
 module Northstar
   # The made-up company the interface shows. Every visitor gets a copy of their own, so nobody's changes reach anybody
@@ -37,10 +37,7 @@ module Northstar
     end
 
     private def add_parties(org_id : Int64, snapshot : Snapshot) : Nil
-      Chart::ACCOUNTS.each do |account|
-        DATABASE.insert.into(:accounts)
-          .values(org_id: org_id, code: account.code, name: account.name, category: account.category, normal_side: account.normal_side).commit
-      end
+      Companies.add_chart(org_id)
       snapshot.people.each do |person|
         DATABASE.insert.into(:people).values(org_id: org_id, id: person.id, name: person.name, role: person.role, kind: person.kind, access: person.access.try(&.to_s)).commit
       end

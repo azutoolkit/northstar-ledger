@@ -1,6 +1,7 @@
 import type { Books } from "@/ledger/books";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { LedgerErrorCode } from "@/ledger/result";
+import { OURS, SignedOut, errorIn } from "./server";
 import { type LedgerClient, Refused, type Request, type StatementImported, Unreachable, type WorkClient } from "./client";
 
 export interface Call {
@@ -88,24 +89,22 @@ const CODES = {
 const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement"]);
 
 const isCode = (code: unknown): code is LedgerErrorCode => typeof code === "string" && Object.hasOwn(CODES, code);
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-/** Reads `{ error: { code, message } }`. Anything else is a refusal we cannot explain. */
+/** Anything the interface does not know is a refusal it cannot explain. */
 async function refusalIn(response: Response): Promise<Refused> {
-  const body: unknown = await response.json().catch(() => null);
-  const error = isRecord(body) && isRecord(body.error) ? body.error : {};
+  const { code, message } = await errorIn(response);
   return new Refused({
-    code: isCode(error.code) ? error.code : "invalid_input",
-    message: (isCode(error.code) || SERVER_CODES.has(String(error.code))) && typeof error.message === "string" ? error.message : "The ledger did not accept this.",
+    code: isCode(code) ? code : "invalid_input",
+    message: (isCode(code) || SERVER_CODES.has(code)) && message ? message : "The ledger did not accept this.",
   });
 }
 
 export interface HttpOptions {
-  /** The token of one person. `fresh` asks for a new one, because the last was not accepted. */
-  readonly token: (actorId: string, fresh: boolean) => Promise<string>;
   readonly fetch: typeof fetch;
   /** False makes every request fail, to see how the interface recovers. */
   readonly reachable: () => boolean;
+  /** The session ended, or belongs to somebody else by now. */
+  readonly onSignedOut: () => void;
 }
 
 /** Keeps the books on the server. */
@@ -119,10 +118,9 @@ export class HttpLedgerClient implements LedgerClient {
 
   constructor(private readonly options: HttpOptions) {}
 
-  /** Everybody in a company sees the same books, so it does not matter which of them asks. */
+  /** Everybody in a company sees the same books. */
   async load(readerId: string): Promise<Books> {
-    let response = await this.send(readerId, false, "GET", "/v1/books");
-    if (response.status === 401) response = await this.send(readerId, true, "GET", "/v1/books");
+    const response = await this.send(readerId, "GET", "/v1/books");
     if (!response.ok) throw await refusalIn(response);
     // The server is ours and its answers are checked against the interface's types by its specs.
     return (await response.json()) as Books;
@@ -134,19 +132,19 @@ export class HttpLedgerClient implements LedgerClient {
   }
 
   private async command(actorId: string, key: string, method: string, path: string, body: object): Promise<Response> {
-    const response = await this.send(actorId, false, method, path, { key, body: JSON.stringify(body) });
+    const response = await this.send(actorId, method, path, { key, body: JSON.stringify(body) });
     if (!response.ok) throw await refusalIn(response);
     return response;
   }
 
-  private async send(actorId: string, fresh: boolean, method: string, path: string, command?: { key: string; body: string }): Promise<Response> {
+  private async send(actorId: string, method: string, path: string, command?: { key: string; body: string }): Promise<Response> {
     if (!this.options.reachable()) throw new Unreachable();
-    const token = await this.options.token(actorId, fresh);
     const response = await this.options
       .fetch(path, {
         method,
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...OURS,
+          "X-Northstar-Person": actorId,
           ...(command ? { "Content-Type": "application/json", "Idempotency-Key": command.key } : {}),
         },
         ...(command ? { body: command.body } : {}),
@@ -155,6 +153,10 @@ export class HttpLedgerClient implements LedgerClient {
       .catch(() => {
         throw new Unreachable();
       });
+    if (response.status === 401) {
+      this.options.onSignedOut();
+      throw new SignedOut();
+    }
     // It may or may not have been done. The key makes asking again safe.
     if (response.status >= 500) throw new Unreachable();
     return response;

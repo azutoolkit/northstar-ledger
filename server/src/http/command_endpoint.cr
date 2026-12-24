@@ -1,13 +1,14 @@
 require "../ledger/commands"
 
 module Northstar::Http
-  # What every endpoint that changes the books shares: only people may call it, the caller's token says who they are
+  # What every endpoint that changes the books shares: only people who keep the books may call it, the caller's session says who they are
   # and whose books these are, and the request carries a key that makes repeating it safe.
   module CommandEndpoint
     KEY = /\A[A-Za-z0-9_-]{8,128}\z/
 
     macro included
       humans_only!
+      require_role :bookkeeper
       max_body_size 65_536
     end
 
@@ -42,6 +43,10 @@ module Northstar::Http
     "key_reused"      => HTTP::Status::CONFLICT,
     "books_disagree"  => HTTP::Status::CONFLICT,
     "not_allowed"     => HTTP::Status::FORBIDDEN,
+    "not_right"       => HTTP::Status::UNAUTHORIZED,
+    "code_required"   => HTTP::Status::UNAUTHORIZED,
+    "wrong_code"      => HTTP::Status::UNAUTHORIZED,
+    "link_gone"       => HTTP::Status::GONE,
   }
 
   def self.error(refusal : Refusal) : Azu::Response::Error

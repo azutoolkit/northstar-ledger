@@ -3,7 +3,7 @@
 import { ArrowRight, OctagonAlert } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { TODAY } from "@/data/clock";
+import { today } from "@/data/clock";
 import type { HardStop } from "@/ledger/policy";
 import { longDate, maskedAccount, shortDate } from "@/features/shared/format";
 import { Button } from "@/ui/button";
@@ -48,7 +48,7 @@ export function StopNotice({ stop, vendor, bankConfirmed, onConfirmBank, onUseTo
         <Notice title="The posting date is in a closed period">
           <p>Post it on a date in an open period. The bill keeps its own date.</p>
           <Button className="mt-3" onClick={onUseToday}>
-            Post on {shortDate(TODAY)}
+            Post on {shortDate(today())}
           </Button>
         </Notice>
       );

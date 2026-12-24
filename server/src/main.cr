@@ -8,18 +8,46 @@ module Northstar::Main
       work     Read bills and do what follows from changes (REDIS_URL)
       migrate  Bring the database up to date
       check    Compare every organization's journal with its documents
+      company:create NAME OWNER EMAIL  Make a company and invite its owner by email
+      link EMAIL                       Print a link to choose a password, when mail does not arrive
     TEXT
 
-  def self.run(command : String?) : Int32
-    case command
+  def self.run(arguments : Array(String)) : Int32
+    case arguments.first?
     when "serve"   then serve
     when "work"    then work
     when "migrate" then migrate
     when "check"   then check
+    when "company:create"
+      arguments.size == 4 ? create_company(arguments[1], arguments[2], arguments[3]) : misused
+    when "link"
+      arguments.size == 2 ? print_link(arguments[1]) : misused
     else
-      STDERR.puts USAGE
-      2
+      misused
     end
+  rescue ex : Refusal
+    STDERR.puts ex.message
+    1
+  end
+
+  private def self.misused : Int32
+    STDERR.puts USAGE
+    2
+  end
+
+  private def self.create_company(name : String, owner : String, email : String) : Int32
+    org_id, person_id = Companies.create(name, owner, email)
+    Accounts.send_link(org_id, person_id)
+    puts "#{name} is ready. `northstar work` sends #{owner} an invitation."
+    0
+  end
+
+  private def self.print_link(email : String) : Int32
+    person = DATABASE.query.from(:people).where(email: Accounts.plain(email), kind: "human", left_at: nil).first(as: PersonRow)
+    return 1.tap { STDERR.puts "Nobody has this address." } unless person
+    _, token = Links.issue(person.org_id, person.id)
+    puts "#{Work::Letters.address}/choose-password##{token}"
+    0
   end
 
   private def self.serve : Int32
@@ -54,4 +82,4 @@ module Northstar::Main
   end
 end
 
-exit Northstar::Main.run(ARGV.first?)
+exit Northstar::Main.run(ARGV)

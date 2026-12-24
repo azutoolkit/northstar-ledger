@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { TODAY } from "@/data/clock";
+import { today } from "@/data/clock";
 import { type Books, findById } from "@/ledger/books";
 import { type IsoDate, addDays, isIsoDate, isPeriodOpen } from "@/ledger/calendar";
 import type { Invoice, InvoiceItem, InvoiceTerms } from "@/ledger/invoices";
@@ -47,7 +47,7 @@ const unsaved = new Map<string, Typed>();
 const blankItem = (): TypedItem => ({ key: crypto.randomUUID(), description: "", quantity: "1", unitPrice: "" });
 
 const blank = (): Typed => ({
-  invoiceId: crypto.randomUUID(), customerId: "", issueDate: TODAY, dueDate: addDays(TODAY, 30), taxed: true, items: [blankItem()],
+  invoiceId: crypto.randomUUID(), customerId: "", issueDate: today(), dueDate: addDays(today(), 30), taxed: true, items: [blankItem()],
 });
 
 const typedFrom = (invoice: Invoice): Typed => ({
@@ -90,7 +90,7 @@ function readItem(item: TypedItem): { errors: ItemErrors; item: InvoiceItem | nu
 
 function issueDateError(books: Books, date: string): string | undefined {
   if (!isIsoDate(date)) return "Enter a date";
-  if (date > TODAY) return "This date is in the future";
+  if (date > today()) return "This date is in the future";
   return isPeriodOpen(books.periods, date) ? undefined : "This date is in a closed period";
 }
 

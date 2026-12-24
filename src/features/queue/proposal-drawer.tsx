@@ -3,8 +3,8 @@
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { TODAY } from "@/data/clock";
-import { useSampleSession } from "@/data/sample-session";
+import { today } from "@/data/clock";
+import { useSession } from "@/data/session";
 import { type Books, type Proposal, findById, personName, vendorName } from "@/ledger/books";
 import { ZERO, formatMoney } from "@/ledger/money";
 import { assess, billLines, findStops } from "@/ledger/policy";
@@ -62,7 +62,7 @@ interface ReviewProps {
 }
 
 function Review({ books, proposal, intent, onDone }: ReviewProps) {
-  const { actor } = useSampleSession();
+  const { actor } = useSession();
   const { approve, reject, undo, refuse } = useDecisions();
   const [mode, setMode] = useState<DrawerIntent>(intent);
   const [bankConfirmed, setBankConfirmed] = useState(false);
@@ -174,7 +174,7 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
           vendor={vendor}
           bankConfirmed={bankConfirmed}
           onConfirmBank={setBankConfirmed}
-          onUseToday={() => draft.set("postingDate", TODAY)}
+          onUseToday={() => draft.set("postingDate", today())}
         />
       ))}
 

@@ -109,6 +109,7 @@ module Northstar::Http
   struct ShowOriginalEndpoint
     include Azu::Endpoint(NoInput, OriginalResponse)
     humans_only!
+    require_role :viewer
     summary "The file a bill came in"
     get "/v1/documents/:id/file"
 

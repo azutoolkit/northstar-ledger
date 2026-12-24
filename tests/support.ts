@@ -2,18 +2,26 @@ import AxeBuilder from "@axe-core/playwright";
 import { type Locator, type Page, expect } from "@playwright/test";
 import type { Books } from "../src/ledger/books";
 
+export const ON_SERVER = Boolean(process.env.NORTHSTAR_API_URL);
+
+const HEADERS = { "X-Requested-With": "northstar" };
+
+/** Gives this browser a sample company of its own, unless it has one. */
+export async function enterSample(page: Page): Promise<void> {
+  if (!ON_SERVER || (await page.request.get("/v1/session")).ok()) return;
+  expect((await page.request.post("/v1/sample", { data: {}, headers: HEADERS })).ok()).toBe(true);
+}
+
 /** What has been saved, in the browser or on the server. The screen is ahead of it. Null until the browser saves something. */
 export const savedBooks = (page: Page): Promise<Books | null> =>
-  page.evaluate(async () => {
-    const tokens = localStorage.getItem("northstar:tokens");
-    if (tokens) {
-      const { elena } = JSON.parse(tokens) as { elena: string };
-      const response = await fetch("/v1/books", { headers: { Authorization: `Bearer ${elena}` } });
+  page.evaluate(async (onServer) => {
+    if (onServer) {
+      const response = await fetch("/v1/books");
       return (await response.json()) as Books;
     }
     const saved = localStorage.getItem("northstar:books:4");
     return saved ? (JSON.parse(saved) as { books: Books }).books : null;
-  });
+  }, ON_SERVER);
 
 export const billFor = async (page: Page, proposalId: string): Promise<boolean> =>
   Boolean((await savedBooks(page))?.bills.some((bill) => bill.proposalId === proposalId));
@@ -24,6 +32,7 @@ export const row = (page: Page, vendor: string, text = ""): Locator =>
 export const drawer = (page: Page): Locator => page.getByRole("dialog");
 
 export async function visit(page: Page, path = "/"): Promise<void> {
+  await enterSample(page);
   await page.goto(path);
   await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("button").first()).toBeAttached();

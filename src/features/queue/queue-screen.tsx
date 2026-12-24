@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { useSampleSession } from "@/data/sample-session";
+import { useSession } from "@/data/session";
 import { type Books, vendorName } from "@/ledger/books";
 import { type Action, useActions } from "@/features/command/actions";
 import { CollapsingRow } from "@/features/shared/collapsing-row";
@@ -36,7 +36,7 @@ export function QueueScreen() {
 }
 
 function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpecting: boolean }) {
-  const { actor } = useSampleSession();
+  const { actor } = useSession();
   const { approve, refuse } = useDecisions();
   const { id: openId, open, close } = useOpenItem("proposal");
   const [intent, setIntent] = useState<DrawerIntent>("read");

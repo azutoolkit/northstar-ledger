@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { drawer, openRow, row, savedBooks, setOutage, visit } from "./support";
+import { drawer, openRow, row, savedBooks, setOutage, visit, enterSample } from "./support";
 
 const show = (page: Page, filter: string) => page.getByRole("main").getByText(filter, { exact: true }).click();
 const match = (page: Page) => drawer(page).getByRole("button", { name: "Match" });
@@ -52,6 +52,7 @@ test("a short card payment is a fee only once it is accepted", async ({ page }) 
 });
 
 test("a matched payment leads to its bank line, where the match is undone", async ({ page }) => {
+  await enterSample(page);
   await page.goto("/invoices?invoice=inv-oakline-2026-12-15");
   await expect(drawer(page).getByText("Invoice 1008", { exact: true })).toBeVisible();
   await expect(drawer(page).getByRole("button", { name: "Take back" })).toHaveCount(0);

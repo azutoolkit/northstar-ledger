@@ -6,6 +6,7 @@ module Northstar::Http
   struct ShowBooksEndpoint
     include Azu::Endpoint(NoInput, Azu::Response::Json(Snapshot))
     humans_only!
+    require_role :viewer
     summary "Everything in the caller's books"
     get "/v1/books"
 

@@ -8,7 +8,7 @@ PostgreSQL 16).
 
 ```bash
 shards install
-cp .env.example .env        # then set DATABASE_URL to an empty database
+cp .env.example .env        # then set DATABASE_URL to an empty database, and NORTHSTAR_SECRET
 shards build
 bin/northstar migrate
 bin/northstar serve         # http://127.0.0.1:4000
@@ -38,12 +38,27 @@ A superuser can switch triggers off, so run the server as a role that does not o
 Every change is one request: `POST /v1/proposals/:id/approve`, `PUT /v1/invoices/:id`, `POST /v1/bank-lines/:id/match`
 and so on. `GET /v1/openapi.json` describes them all.
 
-- The bearer token says who is asking and whose books these are. The request cannot.
+- The session says who is asking and whose books these are. The request cannot.
 - `Idempotency-Key` is required. A repeat gets the first answer. The same key on a different request is refused.
 - `revision` is the version you saw. If it has changed since, the answer is `409 stale`.
 - A command is one transaction that first locks its organization, so commands of one organization run one at a time.
   That keeps entry numbers without gaps and limits one organization to as many commands as the database can run in a row.
 - A refusal is `{"error": {"code", "message"}}` and leaves nothing behind.
+
+## Signing in
+
+There is no sign-up page. `bin/northstar company:create "Harbor Coffee" "Ada Marsh" ada@harbor.example` makes a company
+and emails its owner an invitation. `bin/northstar link ada@harbor.example` prints a link instead, for when mail does not
+arrive.
+
+- Passwords have at least 12 characters and at most 72 bytes, and are kept as bcrypt digests.
+- A session is a random token in an `HttpOnly` cookie. The database holds its digest, so a session ends at once.
+- Invitations work for 7 days and reset links for an hour, each once. A new password ends every session.
+- Answers never say whether an email address is known. Attempts are limited per address and per email.
+- Codes from an authenticator app work once. Their secret is sealed with `NORTHSTAR_SECRET`.
+- A change needs the header `X-Requested-With: northstar` and comes from the page's own origin. The interface forwards
+  `/v1`, so its address has to be in `TRUSTED_PROXIES`.
+- Every route names the least role it takes: owner, bookkeeper or viewer. Agents are refused on all of them.
 
 ## Work
 
@@ -81,9 +96,8 @@ noting that, the mail is sent twice.
 
 ## Sample companies
 
-With `NORTHSTAR_SAMPLE=true`, `POST /v1/sample` creates a company and returns a token for each person in it, to anyone who
-asks. Production refuses to start with it on. There is no other way in yet: real accounts and sign-in are not built.
-Agents are refused on every route.
+With `NORTHSTAR_SAMPLE=true`, `POST /v1/sample` creates a company and signs in whoever asked. They may act as anyone in
+it. Production refuses to start with it on.
 
 ## Structure
 

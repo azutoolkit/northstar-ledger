@@ -65,8 +65,9 @@ fails it leaves the pile, so there is nothing to roll back, and trying again reu
 decides. `src/data/server-fixtures.test.ts` writes 1,080 commands with the answers this side gives, and the server's specs
 fail unless it gives the same ones. After changing a rule, run `npx vitest run -u` and then change the server.
 
-Still standing in for the real thing: `src/data/sample-tokens.ts` for signing in, `src/data/clock.ts` for the time, and
-`load`, which returns the whole books and has to be split into pages for real volumes.
+With the server, `src/app/(auth)` holds the screens for signing in, and `src/data/session.tsx` who is signed in.
+
+`load` still returns the whole books, and has to be split into pages for real volumes.
 
 ## Checks
 

@@ -1,4 +1,5 @@
 require "azu/mail"
+require "../db/accounts"
 require "./reminders"
 
 module Northstar::Work
@@ -14,6 +15,7 @@ module Northstar::Work
       case letter = input["letter"].as_s
       when "overdue"      then overdue(input["invoiceId"].as_s, input["step"].as_i)
       when "waiting"      then waiting(input["personId"].as_s)
+      when "link"         then link(input["personId"].as_s)
       when "disagreement" then disagreement(input["personId"].as_s, input["problems"].as_a.map(&.as_s))
       else                     raise "Unknown letter: #{letter}"
       end
@@ -78,6 +80,35 @@ module Northstar::Work
 
         No month can be locked until it is resolved. This should not happen, so please pass it on to whoever runs
         Northstar for you.
+        TEXT
+    end
+
+    # The part of an address after `#` stays in the browser, out of every log on the way.
+    private def link(person_id : String) : Azu::Mail::Message?
+      person = Access.person(@books.org_id, person_id) || return
+      email = person.email || return
+      kind, token = Links.issue(@books.org_id, person_id)
+      return invitation(person, email, token) if kind.invitation?
+      message email, "Choose a new password", <<-TEXT
+        Hello #{person.name},
+
+        Somebody asked for a new password for your Northstar account at #{company}. Choose one here within an hour:
+
+        #{Letters.address}/choose-password##{token}
+
+        If it was not you, ignore this email. Your password stays as it is.
+        TEXT
+    end
+
+    private def invitation(person : Person, email : String, token : String) : Azu::Mail::Message
+      message email, "Join #{company} on Northstar", <<-TEXT
+        Hello #{person.name},
+
+        You have been invited to keep the books of #{company} on Northstar. Choose a password to begin:
+
+        #{Letters.address}/choose-password##{token}
+
+        The link works once, within seven days.
         TEXT
     end
 

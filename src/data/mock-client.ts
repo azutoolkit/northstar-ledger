@@ -52,8 +52,9 @@ export class MockLedgerClient implements SampleClient {
     return applied.value.outcome;
   }
 
-  reset(): void {
+  reset(): Promise<void> {
     this.options.store.removeItem(STORAGE_KEY);
+    return Promise.resolve();
   }
 
   private read(): Saved {

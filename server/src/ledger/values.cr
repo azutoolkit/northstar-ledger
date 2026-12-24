@@ -44,6 +44,11 @@ module Northstar
     VIEWER
   end
 
+  enum LinkKind
+    INVITATION
+    RESET
+  end
+
   enum InvoiceState
     DRAFT
     ISSUED

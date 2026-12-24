@@ -4,14 +4,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { type Result, fail, ok } from "@/ledger/result";
 import { Refused, type WorkClient } from "./client";
-import { useSampleSession } from "./sample-session";
+import { useSession } from "./session";
 import { BOOKS_KEY } from "./use-ledger";
 
 type Asking<T> = (work: WorkClient, by: { readonly key: string; readonly actorId: string }) => Promise<T>;
 
 /** Asks the server for work that shows its result later. Null when the browser keeps the books: nobody would do it. */
 export function useWork() {
-  const { client, actor } = useSampleSession();
+  const { client, actor } = useSession();
   const queries = useQueryClient();
   const { work } = client;
 

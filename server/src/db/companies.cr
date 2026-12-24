@@ -1,0 +1,54 @@
+require "./books"
+require "./schema"
+
+module Northstar
+  # Makes a company that keeps real books. Its owner gets in through an invitation.
+  module Companies
+    extend self
+
+    AGENTS = [
+      {id: "agent-payables", name: "Payables agent", role: "Reads bills"},
+      {id: "agent-bank", name: "Bank agent", role: "Matches the bank"},
+    ]
+    # Automatic work is off until an owner turns it on, and the limits are careful until then.
+    AUTO_LIMIT          =    100_00_i64
+    MIN_CONFIDENCE      =            90
+    DUAL_APPROVAL_ABOVE = 10_000_00_i64
+
+    def create(name : String, owner : String, email : String) : {Int64, String}
+      DATABASE.transaction do
+        org_id = DATABASE.insert.into(:organizations).values(
+          name: name, auto_limit_cents: AUTO_LIMIT, min_confidence: MIN_CONFIDENCE, dual_approval_above_cents: DUAL_APPROVAL_ABOVE,
+          sales_tax_bps: 0, bank_opening_cents: 0_i64, auto_post: false, auto_match: false, send_reminders: false,
+        ).last_insert_id
+        add_chart(org_id)
+        AGENTS.each do |agent|
+          DATABASE.insert.into(:people).values(org_id: org_id, id: agent[:id], name: agent[:name], role: agent[:role], kind: "agent").commit
+        end
+        person_id = add_person(org_id, owner, email, AccessLevel::OWNER)
+        Books.view(org_id, &.open_months_ahead)
+        {org_id, person_id}
+      end || raise "The company could not be created"
+    end
+
+    def add_chart(org_id : Int64) : Nil
+      Chart::ACCOUNTS.each do |account|
+        DATABASE.insert.into(:accounts)
+          .values(org_id: org_id, code: account.code, name: account.name, category: account.category, normal_side: account.normal_side).commit
+      end
+    end
+
+    # An address signs in to one company, so one that is taken is refused.
+    def add_person(org_id : Int64, name : String, email : String, access : AccessLevel) : String
+      email = email.strip.downcase
+      Northstar.refuse("invalid_input", "This is not an email address.") unless email.matches?(/\A[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+\z/)
+      Northstar.refuse("invalid_input", "Give their name.") if name.strip.empty?
+      taken = DATABASE.query.from(:people).select(:id).where(email: email, kind: "human", left_at: nil).first(as: String)
+      Northstar.refuse("email_taken", "This address cannot be invited. It may belong to another company already.") if taken
+      id = "person-#{Random::Secure.hex(6)}"
+      DATABASE.insert.into(:people)
+        .values(org_id: org_id, id: id, name: name.strip, role: access.to_s.capitalize, kind: "human", access: access.to_s, email: email).commit
+      id
+    end
+  end
+end

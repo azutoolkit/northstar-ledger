@@ -6,7 +6,7 @@ import type { Books } from "@/ledger/books";
 import { type Command, type Outcome, applyCommand } from "@/ledger/commands";
 import { type Result, fail, ok } from "@/ledger/result";
 import { type LedgerClient, type Request, Unreachable } from "./client";
-import { NOW } from "./clock";
+import { now } from "./clock";
 
 export const BOOKS_KEY = ["books"] as const;
 /** How often to look again while the server is still busy with something it was given. */
@@ -80,7 +80,7 @@ function LedgerState({ client, actorId, onProblem, children }: LedgerProviderPro
     () =>
       pending.reduce<Books | undefined>((current, request) => {
         if (!current || !request) return current;
-        const applied = applyCommand(current, request.command, { actorId: request.actorId, now: NOW });
+        const applied = applyCommand(current, request.command, { actorId: request.actorId, now: now() });
         return applied.ok ? applied.value.books : current;
       }, query.data),
     [query.data, pending],
@@ -97,7 +97,7 @@ function LedgerState({ client, actorId, onProblem, children }: LedgerProviderPro
     (command: Command): Result<Outcome> => {
       const { books, actorId } = onScreen.current;
       if (!books) return fail("not_found", "The books are still loading.");
-      const applied = applyCommand(books, command, { actorId, now: NOW });
+      const applied = applyCommand(books, command, { actorId, now: now() });
       if (!applied.ok) return applied;
       mutate({ key: crypto.randomUUID(), actorId, command });
       return ok(applied.value.outcome);
@@ -108,7 +108,7 @@ function LedgerState({ client, actorId, onProblem, children }: LedgerProviderPro
   const preview = useCallback(
     (command: Command): Result<Outcome> => {
       if (!books) return fail("not_found", "The books are still loading.");
-      const applied = applyCommand(books, command, { actorId, now: NOW });
+      const applied = applyCommand(books, command, { actorId, now: now() });
       return applied.ok ? ok(applied.value.outcome) : applied;
     },
     [books, actorId],

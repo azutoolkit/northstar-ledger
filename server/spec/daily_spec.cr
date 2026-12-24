@@ -8,7 +8,7 @@ module Northstar::Specs
     def initialize(reminders : Bool = true)
       run "UPDATE organizations SET send_reminders = #{reminders} WHERE id = $1"
       run "UPDATE customers SET email = id || '@customer.example' WHERE org_id = $1 AND id <> 'halcyon'"
-      run "UPDATE people SET email = id || '@northstar.example' WHERE org_id = $1 AND kind = 'human'"
+      run "UPDATE people SET email = id || org_id || '@northstar.example' WHERE org_id = $1 AND kind = 'human'"
     end
 
     def run(statement : String, *args) : Nil
@@ -104,7 +104,7 @@ module Northstar::Specs
       Azu::Mail.clear_deliveries
       item = morning.round("2026-12-24").find!(&.key.starts_with?("waiting-elena"))
       Work.perform(item)
-      Azu::Mail.deliveries.map(&.recipients.first.email).should eq(["elena@northstar.example"])
+      Azu::Mail.deliveries.map(&.recipients.first.email).should eq(["elena#{morning.company.org_id}@northstar.example"])
     end
   end
 

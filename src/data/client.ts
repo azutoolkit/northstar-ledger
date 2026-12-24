@@ -56,5 +56,5 @@ export interface LedgerClient {
 /** A client whose books are made up, so they can be thrown away. */
 export interface SampleClient extends LedgerClient {
   /** The next `load` finds the company as it started. */
-  reset(): void;
+  reset(): Promise<void>;
 }

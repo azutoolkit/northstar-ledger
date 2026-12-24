@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { type FormEvent, useMemo, useState } from "react";
-import { TODAY } from "@/data/clock";
+import { today } from "@/data/clock";
 import { type Books, customerName, findById, personName } from "@/ledger/books";
 import { isIsoDate, isPeriodOpen } from "@/ledger/calendar";
 import {
@@ -38,7 +38,7 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
   const [mode, setMode] = useState<Mode>("read");
   const due = invoiceDue(invoice);
   const [amountText, setAmountText] = useState(() => formatMoney(due));
-  const [date, setDate] = useState<string>(TODAY);
+  const [date, setDate] = useState<string>(today());
   const [reason, setReason] = useState("");
   const on = { invoiceId: invoice.id, revision: invoice.revision };
   const amount = readAmount(amountText, due);
@@ -187,7 +187,7 @@ function Choices({ invoice, onChoose }: { readonly invoice: Invoice; readonly on
     <div className="flex flex-wrap gap-2">
       <Button variant="primary" shortcut="P" className="flex-1" onClick={() => onChoose("payment")}>Record payment</Button>
       <Button shortcut="C" onClick={() => onChoose("credit")}>Credit</Button>
-      {invoiceStatus(invoice, TODAY) === "Overdue" && <Button variant="danger" onClick={() => onChoose("write_off")}>Write off</Button>}
+      {invoiceStatus(invoice, today()) === "Overdue" && <Button variant="danger" onClick={() => onChoose("write_off")}>Write off</Button>}
       {voidable(invoice).ok && <Button variant="danger" onClick={() => onChoose("void")}>Void</Button>}
     </div>
   );
@@ -225,7 +225,7 @@ interface PaymentFormProps extends AmountFormProps {
 
 function paymentDateError(books: Books, invoice: Invoice, date: string): string | undefined {
   if (!isIsoDate(date)) return "Enter a date";
-  if (date > TODAY) return "This date is in the future";
+  if (date > today()) return "This date is in the future";
   if (date < invoice.issueDate) return "This is before the invoice";
   return isPeriodOpen(books.periods, date) ? undefined : "This date is in a closed period";
 }

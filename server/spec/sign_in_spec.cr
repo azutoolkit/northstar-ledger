@@ -1,0 +1,261 @@
+require "./spec_helper"
+
+module Northstar::Specs
+  private PASSWORD = "a long enough password"
+
+  # A browser at a real company's door, with an address of its own so limits do not add up between examples.
+  private class Visitor
+    getter client = Azu::Testing::Client.new(APP, Northstar.handlers(APP))
+
+    def send(path : String, body = {} of String => String, method : String = "POST", headers = {"X-Requested-With" => "northstar"}) : {Int32, JSON::Any}
+      answer(@client.request(method, path, headers: headers, json: body))
+    end
+
+    def get(path : String, headers = {} of String => String) : {Int32, JSON::Any}
+      answer(@client.get(path, headers: headers))
+    end
+
+    def sign_in(email : String, password : String = PASSWORD, code : String? = nil) : {Int32, String?}
+      status, body = send("/v1/session", {email: email, password: password, code: code})
+      {status, body["error"]?.try(&.["code"].as_s)}
+    end
+
+    def cookie : String
+      @client.cookies["northstar"]?.to_s
+    end
+
+    private def answer(response : Azu::Testing::Response) : {Int32, JSON::Any}
+      {response.status_code, response.body.empty? ? JSON.parse("{}") : JSON.parse(response.body)}
+    end
+  end
+
+  private class Office
+    getter org_id : Int64
+    getter person_id : String
+    getter email : String = "owner-#{Random::Secure.hex(6)}@office.example"
+
+    def initialize(password : String? = PASSWORD)
+      @org_id, @person_id = Companies.create("Office", "Ada Marsh", @email)
+      Accounts.use_link(link, password, "spec") if password
+    end
+
+    def link : String
+      Links.issue(@org_id, @person_id)[1]
+    end
+
+    def member(token : String) : Member
+      Access.member(token) || raise "Nobody is signed in"
+    end
+  end
+
+  Spec.before_each { sql("DELETE FROM attempts WHERE key LIKE 'address/%'") }
+
+  describe "Signing in" do
+    it "opens the books of one company, until signing out" do
+      office, visitor = Office.new, Visitor.new
+      visitor.sign_in("  #{office.email.upcase} ").should eq({204, nil})
+      status, session = visitor.get("/v1/session")
+      {status, session["person"]["name"], session["company"], session["sample"], session["twoStep"]}.should eq({200, "Ada Marsh", "Office", false, false})
+      visitor.get("/v1/books").first.should eq(200)
+      kept = visitor.cookie
+      visitor.send("/v1/session", method: "DELETE").first.should eq(204)
+      visitor.get("/v1/books", {"Cookie" => "northstar=#{kept}"}).first.should eq(401)
+    end
+
+    it "sets a cookie that scripts and other sites cannot use" do
+      office = Office.new
+      response = Visitor.new.client.post("/v1/session", json: {email: office.email, password: PASSWORD}, headers: {"X-Requested-With" => "northstar"})
+      cookie = response.headers["Set-Cookie"]
+      ["HttpOnly", "SameSite=Lax", "path=/"].each { |part| cookie.should contain(part) }
+      ENV["CRYSTAL_ENV"] = "production"
+      Http::SessionCookie.name.should eq("__Host-northstar")
+      response = HTTP::Server::Response.new(IO::Memory.new)
+      Http::SessionCookie.write(response, "x")
+      response.cookies["__Host-northstar"].secure.should be_true
+    ensure
+      ENV["CRYSTAL_ENV"] = "test"
+    end
+
+    it "answers alike whether the email or the password is wrong" do
+      office = Office.new
+      Office.new(password: nil).tap { |invited| Visitor.new.sign_in(invited.email).should eq({401, "not_right"}) }
+      answers = [office.email, "nobody@office.example"].map do |email|
+        status, body = Visitor.new.send("/v1/session", {email: email, password: "not the password"})
+        {status, body["error"].as_h.reject("request_id")}
+      end
+      answers.uniq.size.should eq(1)
+      answers.first.first.should eq(401)
+    end
+
+    it "slows guessing down, for one email and for one address" do
+      office = Office.new
+      Accounts::TRIES_PER_EMAIL.times { Visitor.new.sign_in(office.email, "not the password").first.should eq(401) }
+      response = Visitor.new.client.post("/v1/session", json: {email: office.email, password: PASSWORD}, headers: {"X-Requested-With" => "northstar"})
+      response.status_code.should eq(429)
+      response.headers["Retry-After"].to_i.should be_close(900, 10)
+      Specs.sql("UPDATE attempts SET resets_at = now() - interval '1 second'")
+      Visitor.new.sign_in(office.email).first.should eq(204)
+    end
+
+    it "refuses changes another site causes" do
+      office, visitor = Office.new, Visitor.new
+      body = {email: office.email, password: PASSWORD}
+      visitor.send("/v1/session", body, headers: {} of String => String).first.should eq(403)
+      visitor.send("/v1/session", body, headers: {"X-Requested-With" => "northstar", "Origin" => "https://evil.example"}).first.should eq(403)
+      visitor.sign_in(office.email).first.should eq(204)
+      visitor.send("/v1/session", method: "DELETE", headers: {} of String => String).first.should eq(403)
+      visitor.get("/v1/session").first.should eq(200)
+    end
+
+    it "acts for whoever signed in and nobody else, except in a sample" do
+      office, visitor = Office.new, Visitor.new
+      visitor.sign_in(office.email)
+      visitor.get("/v1/books", {"X-Northstar-Person" => office.person_id}).first.should eq(200)
+      visitor.get("/v1/books", {"X-Northstar-Person" => "agent-bank"}).first.should eq(401)
+      visitor.get("/v1/books", {"X-Northstar-Person" => "elena"}).first.should eq(401)
+      Company.new.get("/v1/books", actor: "tom").status_code.should eq(200)
+      Company.new.get("/v1/books", actor: "agent-bank").status_code.should eq(401)
+    end
+
+    it "lets a viewer read everything and change nothing" do
+      office, visitor = Office.new, Visitor.new
+      Specs.sql("UPDATE people SET access = 'VIEWER' WHERE org_id = $1 AND id = $2", office.org_id, office.person_id)
+      visitor.sign_in(office.email)
+      APP.router.registered_routes.reject(&.public?).each do |route|
+        method, path = route.method.to_s.upcase, route.path.gsub(/:\w+/, "x")
+        next if method.in?("HEAD", "OPTIONS") || path == "/v1/session"
+        status, _ = method == "GET" ? visitor.get(path) : visitor.send(path, method: method)
+        {route.path, status == 403}.should eq({route.path, method != "GET"})
+      end
+    end
+
+    it "ends for somebody who has left" do
+      office, visitor = Office.new, Visitor.new
+      visitor.sign_in(office.email)
+      Specs.sql("UPDATE people SET left_at = now() WHERE org_id = $1 AND id = $2", office.org_id, office.person_id)
+      visitor.get("/v1/session").first.should eq(401)
+      visitor.sign_in(office.email).should eq({401, "not_right"})
+      visitor.send("/v1/links/look", {token: office.link}).first.should eq(410)
+    end
+  end
+
+  describe Links do
+    it "invites an owner by email, who chooses a password and is in" do
+      Azu::Mail.clear_deliveries
+      office = Office.new(password: nil)
+      Accounts.send_link(office.org_id, office.person_id)
+      item = DATABASE.with_connection(&.query_one("SELECT id, org_id, kind, key, input, attempts FROM job_outbox WHERE org_id = $1", office.org_id, as: Work::Item))
+      item.input.to_json.should_not contain("token")
+      Work::Mailing.perform(item)
+      mail = Azu::Mail.deliveries.last
+      mail.subject.should eq("Join Office on Northstar")
+      token = mail.text.to_s[/choose-password#(\S+)/, 1]
+
+      visitor = Visitor.new
+      visitor.send("/v1/links/look", {token: token})[1].should eq(JSON.parse({kind: "INVITATION", name: "Ada Marsh", email: office.email, company: "Office"}.to_json))
+      visitor.send("/v1/links/use", {token: token, password: "short"})[0].should eq(422)
+      visitor.send("/v1/links/use", {token: token, password: PASSWORD})[0].should eq(200)
+      visitor.get("/v1/session").first.should eq(200)
+      Visitor.new.send("/v1/links/use", {token: token, password: PASSWORD})[0].should eq(410)
+    end
+
+    it "resets a password once, ends every session, and expires" do
+      office, visitor = Office.new, Visitor.new
+      visitor.sign_in(office.email)
+      older, token = office.link, office.link
+      Visitor.new.send("/v1/links/look", {token: older}).first.should eq(410)
+      Visitor.new.send("/v1/links/use", {token: token, password: "another long password"}).first.should eq(200)
+      visitor.get("/v1/session").first.should eq(401)
+      visitor.sign_in(office.email).first.should eq(401)
+      visitor.sign_in(office.email, "another long password").first.should eq(204)
+
+      token = office.link
+      Specs.sql("UPDATE links SET expires_at = now() - interval '1 second' WHERE org_id = $1", office.org_id)
+      Visitor.new.send("/v1/links/use", {token: token, password: PASSWORD}).first.should eq(410)
+    end
+
+    it "answers alike whether somebody has an account, and writes only to who does" do
+      office = Office.new
+      count = -> { DATABASE.with_connection(&.query_one("SELECT COUNT(*) FROM job_outbox WHERE kind = 'mail' AND org_id = $1", office.org_id, as: Int64)) }
+      Visitor.new.send("/v1/password-resets", {email: "nobody-#{office.email}"}).should eq({204, JSON.parse("{}")})
+      count.call.should eq(0)
+      Visitor.new.send("/v1/password-resets", {email: office.email}).should eq({204, JSON.parse("{}")})
+      count.call.should eq(1)
+    end
+
+    it "lets one of two in who use a link at once" do
+      office = Office.new
+      token = office.link
+      answers = Channel(Int32).new
+      2.times { spawn { answers.send(Visitor.new.send("/v1/links/use", {token: token, password: PASSWORD}).first) } }
+      [answers.receive, answers.receive].sort!.should eq([200, 410])
+    end
+  end
+
+  describe "The second step" do
+    it "matches the published examples" do
+      key = "12345678901234567890".to_slice
+      {59 => "287082", 1111111109 => "081804", 2000000000 => "279037"}.each do |time, code|
+        OneTimeCodes.code_for(key, OneTimeCodes.step_at(Time.unix(time))).should eq(code)
+      end
+      OneTimeCodes.decode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ").should eq(key)
+    end
+
+    it "asks for a code, and takes each once" do
+      office, visitor = Office.new, Visitor.new
+      visitor.sign_in(office.email)
+      other = Visitor.new.tap(&.sign_in(office.email))
+      secret = OneTimeCodes.new_secret
+      now = OneTimeCodes.step_at(Time.utc)
+      code = ->(step : Int64) { OneTimeCodes.code_for(OneTimeCodes.decode(secret), step) }
+      member = office.member(visitor.cookie)
+      expect_raises(Refusal, /not right/) { Accounts.turn_on(member, "not the password", secret, code.call(now)) }
+      expect_raises(Refusal, /clock/) { Accounts.turn_on(member, PASSWORD, secret, "000000") }
+      recovery = Accounts.turn_on(member, PASSWORD, secret, code.call(now - 1))
+      recovery.uniq.size.should eq(10)
+      visitor.get("/v1/session")[1]["twoStep"].as_bool.should be_true
+      other.get("/v1/session").first.should eq(401)
+
+      fresh = Visitor.new
+      fresh.sign_in(office.email).should eq({401, "code_required"})
+      fresh.sign_in(office.email, code: "123456").should eq({401, "wrong_code"})
+      fresh.sign_in(office.email, code: code.call(now - 1)).should eq({401, "wrong_code"})
+      fresh.sign_in(office.email, code: code.call(now)).should eq({204, nil})
+      fresh.sign_in(office.email, code: code.call(now)).should eq({401, "wrong_code"})
+      fresh.sign_in(office.email, code: recovery.first.upcase).should eq({204, nil})
+      fresh.sign_in(office.email, code: recovery.first).should eq({401, "wrong_code"})
+    end
+
+    it "is not skipped by a link, and its secret is unreadable in the database" do
+      office, visitor = Office.new, Visitor.new
+      visitor.sign_in(office.email)
+      secret = OneTimeCodes.new_secret
+      Accounts.turn_on(office.member(visitor.cookie), PASSWORD, secret, OneTimeCodes.code_for(OneTimeCodes.decode(secret), OneTimeCodes.step_at(Time.utc)))
+      Accounts.login(office.org_id, office.person_id).to_json.should_not contain(secret)
+      stranger = Visitor.new
+      stranger.send("/v1/links/use", {token: office.link, password: "another long password"}).first.should eq(200)
+      stranger.get("/v1/session").first.should eq(401)
+      stranger.sign_in(office.email, "another long password").should eq({401, "code_required"})
+    end
+  end
+
+  describe Sealed do
+    it "opens only what it sealed, for the same purpose, untouched" do
+      sealed = Sealed.seal("a secret", "one")
+      Sealed.open(sealed, "one").should eq("a secret")
+      Sealed.seal("a secret", "one").should_not eq(sealed)
+      expect_raises(Sealed::Broken) { Sealed.open(sealed, "two") }
+      bytes = Base64.decode(sealed).tap { |raw| raw[20] ^= 1 }
+      expect_raises(Sealed::Broken) { Sealed.open(Base64.strict_encode(bytes), "one") }
+    end
+  end
+
+  describe Passwords do
+    it "refuses what is easy to guess or would be cut off" do
+      expect_raises(Refusal, /at least 12/) { Passwords.digest("elevenchars") }
+      expect_raises(Refusal, /too long/) { Passwords.digest("x" * 73) }
+      Passwords.right?("x" * 72 + "y", Passwords.digest("x" * 72)).should be_false
+      Passwords.right?("", nil).should be_false
+    end
+  end
+end
