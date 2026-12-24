@@ -27,9 +27,9 @@ export function Places({ connection: { service, places = [], from }, busy, onCho
     onChoose(chosen, asksDay ? (day as IsoDate) : undefined);
   };
   return (
-    <form onSubmit={submit} className="mt-4 max-w-lg">
+    <form onSubmit={submit} className="mt-4 max-w-2xl">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-48 flex-1">
+        <div className="min-w-64 flex-1">
           <Field label={`Which ${thing} are these books for?`}>
             {(control) => (
               <select {...control} required value={chosen} onChange={(event) => setChosen(event.target.value)}>

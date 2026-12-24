@@ -153,6 +153,28 @@ after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new o
 - The server and the worker need the same `NORTHSTAR_SECRET`. Without one, each makes up its own while developing, and a
   connection shows as broken.
 
+**A bank account.** One at a time, checking or savings in US dollars. Its lines go through the same matching as those of a file.
+
+- *Plaid* reaches most banks. Whoever runs this server has the account there (`PLAID_CLIENT_ID`, `PLAID_SECRET`), and Plaid
+  charges them every month for each connected bank. Somebody signs in at their bank on Plaid's page. The browser brings back
+  only our own word for that visit, and the server asks Plaid what came of it. *Mercury* takes a token that somebody makes
+  there. `Read Only` is enough, and Northstar never writes there.
+- The worker asks every hour, and `POST /v1/connections/:service/refresh` asks at once. Plaid itself asks a bank only a few times
+  a day. Lines that are pending wait until they settle.
+- Lines count from the opening balances on, or from 14 days before the last line in the books. Without either, the owner chooses.
+- *Nothing counts twice.* A line is known by its name at the bank (`bank_links`). Names change when a bank is connected
+  again, and files have none, so a line with an unknown name is first compared with those that have no name there: the same
+  amount, at most 4 days apart, one to one. Two different payments that are this alike, of which only one was in the books, are
+  told apart by their number and not by who paid.
+- *No line is removed.* If the bank takes one back, or changes its amount, an opposite line comes in. Two that nobody
+  matched cancel each other out without an entry. If the first was matched, a person decides.
+- A line in a locked month counts from the first open day, and its text names the real one.
+- When a bank wants a new sign-in, or Mercury refuses the token, the owners get a mail and reading stops until somebody connects
+  again. It then goes on where it was.
+- *Disconnecting* deletes the keys here. A sign-in at Plaid costs money until it is removed there, so its key stays sealed in
+  `accesses_ending` until Plaid confirms the end, and the worker asks every hour. A token of Mercury has to be deleted at Mercury.
+- `PAYMENTS_SANDBOX=true` means the sandboxes of Plaid and Mercury too.
+
 **Closing a month.** `POST /v1/periods/:start/lock` is for owners, one month after the other, once the month is over. It
 is refused while the ledger and its documents disagree, and it cannot be taken back: corrections go into a later month.
 
