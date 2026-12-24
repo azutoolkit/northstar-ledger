@@ -44,9 +44,9 @@ module Northstar
     end
 
     # A customer only agrees at PayPal. The money moves when it is collected.
-    def collect(checkout : Checkout) : Look
+    def collect(checkout : Checkout, owed : Proc(Bool)) : Look
       order = order(checkout) || return Look.new(Standing::ENDED, [] of OnlinePayment)
-      return seen(order) unless order["status"].as_s == "APPROVED"
+      return seen(order) unless order["status"].as_s == "APPROVED" && owed.call
       answer = send("POST", "/v2/checkout/orders/#{segment(checkout.outside)}/capture", {} of String => String, once: "collect-#{checkout.id}")
       return seen(answer.body) if answer.ok?
       # Somebody else collected it, or the customer has to choose another way to pay. The order knows.
@@ -64,8 +64,10 @@ module Northstar
       raise Silent.new("PayPal's answer about an order made no sense")
     end
 
-    # Nothing to do: what is never collected is never paid.
-    def close(checkout : Checkout) : Nil
+    # What is never collected is never paid.
+    def close(checkout : Checkout) : Look
+      look = look(checkout)
+      look.standing.open? ? look.copy_with(standing: Standing::ENDED) : look
     end
 
     # PayPal forgets an order after three hours.
@@ -87,7 +89,7 @@ module Northstar
       end
       news = PayPalHistory.new(details, known, now).news
       fees = without_fee.first(MOST_FEES).compact_map do |id|
-        online(ask("GET", "/v2/payments/captures/#{segment(id)}")).fee.try { |fee| {id, fee} }
+        find("/v2/payments/captures/#{segment(id)}").try { |capture| online(capture).fee }.try { |fee| {id, fee} }
       end
       news.copy_with(fees: fees.to_h)
     rescue KeyError | TypeCastError | Time::Format::Error
@@ -116,10 +118,16 @@ module Northstar
       raise Silent.new("PayPal did not come to an end")
     end
 
-    # Nil when PayPal has forgotten it.
     private def order(checkout : Checkout) : JSON::Any?
-      answer = send("GET", "/v2/checkout/orders/#{segment(checkout.outside)}")
-      read(answer) unless answer.status == 404
+      find("/v2/checkout/orders/#{segment(checkout.outside)}")
+    end
+
+    # Nil when PayPal has forgotten it, and for what belongs to another app or account that was connected before.
+    private def find(path : String) : JSON::Any?
+      answer = send("GET", path)
+      # Being let in nowhere raises `Locked` here.
+      account if answer.status == 403
+      read(answer) unless answer.status.in?(403, 404)
     end
 
     private def seen(order : JSON::Any) : Look

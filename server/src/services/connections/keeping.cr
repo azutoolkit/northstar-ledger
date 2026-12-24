@@ -34,22 +34,47 @@ module Northstar
 
     private def keep(service : String, keys, provider : Provider, renew_at : Time? = nil) : Connections::ShowResponse
       account = asking(service) { provider.account }
+      write(service, keys, account, renew_at)
+    rescue ex : Refusal
+      # The access was given already, and nobody here is going to use it.
+      give_back(provider, service, account.id) if account
+      raise ex
+    end
+
+    # False when the service keeps it, or somebody else needs it.
+    private def give_back(provider : Provider, service : String, account_id : String) : Bool
+      !Connections.used?(service, account_id) && provider.revoke
+    rescue ex : Provider::Silent | Provider::Locked
+      Outbox::Log.warn { ex.message }
+      false
+    end
+
+    private def write(service : String, keys, account : Provider::Account, renew_at : Time?) : Connections::ShowResponse
       change do |books|
         before = books.connection(service)
         check_same(before, account, service)
         same = before if before && before.account_id == account.id
         place = place_in(account, same)
-        waits = !account.places.nil? && place.nil?
+        waits = choice?(account) && (place.nil? || !still_connected?(same))
         connection = Connection.new(
           service: service, account_id: account.id, account_name: account.name, place_id: place, places: account.places || [] of Place,
           sealed_keys: Connections.seal(books.org_id, service, keys), status: waits ? ConnectionStatus::CHOOSING : ConnectionStatus::CONNECTED,
-          problem: nil, connected_by: @member.id, connected_at: books.now, began_at: same.try(&.began_at) || books.now, renew_at: renew_at, worked_at: books.now,
+          problem: nil, connected_by: @member.id, connected_at: books.now, began_at: same.try(&.began_at) || books.last_payout_on(service, account.id) || books.now, renew_at: renew_at, worked_at: books.now,
           synced_until: same.try(&.synced_until), revision: (before.try(&.revision) || 0) + 1,
         )
         books.save_connection(connection)
         ProviderSync.begin(books, connection)
         Connections::ShowResponse.of(books, service)
       end
+    end
+
+    private def choice?(account : Provider::Account) : Bool
+      (account.places.try(&.size) || 0) > 1
+    end
+
+    # Whoever disconnected may want another location now.
+    private def still_connected?(before : Connection?) : Bool
+      !before.nil? && !before.status.disconnected?
     end
 
     # What lies at the first account would never be paid out here.

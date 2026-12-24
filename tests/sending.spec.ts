@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { enterOffice, finalizeInvoice } from "./office";
-import { ON_SERVER, actAs, drawer, enterSample, expectAccessible, savedBooks } from "./support";
+import { ON_SERVER, actAs, drawer, enterSample, expectAccessible, ownClipboard, savedBooks } from "./support";
 
 const LATE = "/invoices?invoice=inv-bluebird-2026-11-20";
 
@@ -72,10 +72,9 @@ test("an invoice is shown as its customer would get it", async ({ page }) => {
 
 test("a private link opens the invoice for anybody, until it is replaced", async ({ page, browser }) => {
   test.skip(!ON_SERVER);
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await enterSample(page);
   await page.goto(LATE);
-  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  const copied = await ownClipboard(page);
   await drawer(page).getByRole("button", { name: "Copy link" }).click();
   await expect(drawer(page).getByRole("button", { name: "Replace link" })).toBeVisible();
   await expect.poll(copied).toContain("/i#");

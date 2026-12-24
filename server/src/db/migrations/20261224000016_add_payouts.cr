@@ -9,6 +9,7 @@ class AddPayouts < CQL::Migration(20261224000016)
         org_id BIGINT NOT NULL REFERENCES organizations,
         id TEXT NOT NULL,
         service TEXT NOT NULL CHECK (service IN ('square', 'paypal')),
+        account_id TEXT NOT NULL,
         outside_id TEXT NOT NULL,
         on_date DATE NOT NULL,
         amount_cents BIGINT NOT NULL,

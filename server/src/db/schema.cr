@@ -304,6 +304,7 @@ module Northstar
       bigint :org_id
       text :id
       text :service
+      text :account_id
       text :outside_id
       date :on_date
       bigint :amount_cents

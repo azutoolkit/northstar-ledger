@@ -24,6 +24,11 @@ module Northstar
       Outbox.add(books.org_id, KIND, "close-#{checkout.id}", {checkoutId: checkout.id, once: "yes"}) if checkout.outside_id
     end
 
+    # For a page nobody could ask about while its service was not connected, and that turned out to be half paid.
+    def resume(books : Books, checkout : Checkout, connection : Connection) : Nil
+      Outbox.add(books.org_id, KIND, "resume-#{checkout.id}-#{connection.connected_at.to_unix}", {checkoutId: checkout.id})
+    end
+
     def perform(item : WorkItem) : Time::Span?
       id, once = item.input["checkoutId"].as_s, item.input["once"]? != nil
       checkout = Books.view(item.org_id, &.checkout(id)) || return
@@ -36,7 +41,7 @@ module Northstar
       pause(age) if standing.in?(Connections::Provider::Standing::OPEN, Connections::Provider::Standing::PENDING) && !once
     rescue ex : Connections::Provider::Silent
       Outbox::Log.warn { ex.message }
-      1.minute
+      {1.minute, checkout.try { |asked| pause(Azu::Clock.now - asked.started_at) }}.to_a.compact.max
     rescue ex : Connections::Provider::Locked
       connection.try { |lost| Connections.lost(item.org_id, lost, ex) }
       1.hour

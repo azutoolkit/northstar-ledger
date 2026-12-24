@@ -163,6 +163,78 @@ module Northstar::Specs
       shop.problems.should be_empty
     end
 
+    it "corrects every withdrawal after one that came back" do
+      shop = Shop.new("paypal")
+      settled(shop)
+      PAYPAL.happen("T0400", -2000, id: "W1", at: ago(60))
+      PAYPAL.happen("T0006", 1000, 40, at: ago(50))
+      PAYPAL.happen("T0400", -1865, id: "W2", at: ago(40))
+      PAYPAL.happen("T0006", 700, 0, at: ago(35))
+      PAYPAL.happen("T0400", -300, id: "W3", at: ago(30))
+      shop.sync
+      payouts(shop).should eq [{2000, 905}, {1865, 0}, {300, 400}]
+      PAYPAL.happen("T1101", 2000, about: "W1", at: ago(20))
+      shop.sync
+      payouts(shop).should eq [{1865, 2000}, {300, 2400}]
+      PAYPAL.happen("T0400", -2400, id: "W4", at: ago(10))
+      2.times { shop.sync }
+      payouts(shop).should eq [{1865, 2000}, {300, 2400}, {2400, 0}]
+      shop.problems.should be_empty
+    end
+
+    it "waits for a withdrawal that is not certain, and reads none after it" do
+      shop = Shop.new("paypal")
+      settled(shop)
+      PAYPAL.happen("T0400", -2000, id: "W1", at: ago(60), status: "P")
+      PAYPAL.happen("T0006", 1000, 40, at: ago(50))
+      PAYPAL.happen("T0400", -1500, id: "W2", at: ago(40))
+      shop.sync
+      payouts(shop).should be_empty
+      row = PAYPAL.history.index! { |one| one["transaction_info"]["transaction_id"] == "W1" }
+      PAYPAL.history[row]["transaction_info"].as_h["transaction_status"] = JSON::Any.new("S")
+      shop.sync
+      {payouts(shop), money(shop)}.should eq({[{2000, 905}, {1500, 365}], [{MovementKind::OTHER, 1000, 40}]})
+    end
+
+    it "asks a person about money it cannot have missed" do
+      shop = Shop.new("paypal")
+      settled(shop)
+      PAYPAL.happen("T0400", -2905, id: "W1", at: ago(60))
+      shop.sync
+      # Begun before the withdrawal and certain only after it.
+      PAYPAL.happen("T0006", 1000, 40, at: ago(70))
+      PAYPAL.happen("T0400", -960, id: "W2", at: ago(20))
+      shop.sync
+      {payouts(shop), money(shop)}.should eq({[{2905, 0}, {960, 0}], [{MovementKind::OTHER, 960, 0}]})
+      shop.problems.should be_empty
+    end
+
+    it "keeps the balances of two accounts apart" do
+      shop = Shop.new("paypal")
+      settled(shop)
+      PAYPAL.happen("T0400", -2000, id: "W1", at: ago(60))
+      shop.sync
+      shop.visitor.send("/v1/connections/paypal", method: "DELETE")[0].should eq 200
+      PAYPAL.clear
+      first, PAYPAL.account = PAYPAL.account, "PPSECOND"
+      shop.connect
+      sql "UPDATE connections SET began_at = now() - interval '3 days' WHERE org_id = $1", shop.office.org_id
+      PAYPAL.balance = 1000
+      PAYPAL.happen("T0400", -1000, id: "X1", at: ago(20))
+      shop.sync
+      {payouts(shop), money(shop)}.should eq({[{2000, 905}, {1000, 0}], [{MovementKind::OTHER, 1000, 0}]})
+      # Back at the first one, everything since is read.
+      shop.visitor.send("/v1/connections/paypal", method: "DELETE")
+      PAYPAL.clear
+      PAYPAL.account = first
+      shop.connect
+      PAYPAL.happen("T0400", -905, id: "W2", at: ago(10))
+      shop.sync
+      {payouts(shop).last, shop.problems}.should eq({ {905, 0}, [] of String })
+    ensure
+      PAYPAL.account = first if first
+    end
+
     it "reads further back than PayPal lists at once" do
       shop = Shop.new("paypal")
       settled(shop)

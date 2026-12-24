@@ -98,8 +98,8 @@ module Northstar
 
     # An order stays open after it was paid, so what counts are its payments.
     def look(checkout : Checkout) : Look
-      order = ask("GET", "/v2/orders/#{segment(checkout.outside)}")["order"]
-      payments = (order["tenders"]?.try(&.as_a?) || [] of JSON::Any).map { |tender| payment(tender["payment_id"]?.try(&.as_s?) || tender["id"].as_s) }
+      order = order(checkout) || return Look.new(Standing::ENDED, [] of OnlinePayment)
+      payments = (order["tenders"]?.try(&.as_a?) || [] of JSON::Any).compact_map { |tender| payment(tender["payment_id"]?.try(&.as_s?) || tender["id"].as_s) }
       paid = payments.select { |one| one["status"].as_s == "COMPLETED" }.map { |one| online(one) }
       return Look.new(Standing::PAID, paid) if paid.present?
       return Look.new(Standing::PENDING, paid) if payments.any?(&.["status"].as_s.in?("APPROVED", "PENDING"))
@@ -108,11 +108,29 @@ module Northstar
       raise Silent.new("Square's answer about an order made no sense")
     end
 
-    def close(checkout : Checkout) : Nil
-      link = checkout.link_id || return
-      answer = Square.client.ask("DELETE", "/v2/online-checkout/payment-links/#{segment(link)}", authorized)
-      # One that is gone already is as closed as it gets.
-      read(answer) unless answer.status == 404
+    # Square cancels the order of a page that is deleted. Only an order that says so is over, because a page may stay open
+    # after a payment on it failed.
+    def close(checkout : Checkout) : Look
+      look = look(checkout)
+      return look unless look.standing.open?
+      checkout.link_id.try { |link| Square.client.ask("DELETE", "/v2/online-checkout/payment-links/#{segment(link)}", authorized) }
+      look = look(checkout)
+      return look unless look.standing.open?
+      cancel(checkout)
+      look = look(checkout)
+      look.standing.open? ? raise StillOpen.new("Square did not close a page") : look
+    end
+
+    private def cancel(checkout : Checkout) : Nil
+      order = order(checkout) || return
+      body = {order: {location_id: order["location_id"], version: order["version"], state: "CANCELED"}}
+      Square.client.ask("PUT", "/v2/orders/#{segment(checkout.outside)}", authorized, body.to_json)
+    rescue KeyError
+      raise Silent.new("Square's answer about an order made no sense")
+    end
+
+    private def order(checkout : Checkout) : JSON::Any?
+      find("/v2/orders/#{segment(checkout.outside)}").try(&.["order"])
     end
 
     def lasting : Time::Span
@@ -128,7 +146,7 @@ module Northstar
       from = since.to_utc.to_rfc3339
       refunds = pages("/v2/refunds", "refunds", {"location_id" => @place_id.to_s, "updated_at_begin_time" => from, "status" => "COMPLETED"})
       payouts = pages("/v2/payouts", "payouts", {"location_id" => @place_id.to_s, "begin_time" => from, "sort_order" => "ASC"})
-      fees = without_fee.first(MOST_FEES).compact_map { |id| online(payment(id)).fee.try { |fee| {id, fee} } }
+      fees = without_fee.first(MOST_FEES).compact_map { |id| payment(id).try { |found| online(found).fee }.try { |fee| {id, fee} } }
       ServiceNews.new(refunds.map { |refund| refunded(refund) }, payouts.map { |payout| sent(payout, known) }, fees.to_h)
     rescue KeyError | TypeCastError | Time::Format::Error
       raise Silent.new("Square's answer about payouts made no sense")
@@ -162,8 +180,16 @@ module Northstar
       end
     end
 
-    private def payment(id : String) : JSON::Any
-      ask("GET", "/v2/payments/#{segment(id)}")["payment"]
+    private def payment(id : String) : JSON::Any?
+      find("/v2/payments/#{segment(id)}").try(&.["payment"])
+    end
+
+    # Nil for what is not in this account, such as an order of one that was connected before.
+    private def find(path : String) : JSON::Any?
+      answer = Square.client.ask("GET", path, authorized)
+      # Being let in nowhere raises `Locked` here.
+      account if answer.status == 403
+      read(answer) unless answer.status.in?(403, 404)
     end
 
     private def online(payment : JSON::Any) : OnlinePayment

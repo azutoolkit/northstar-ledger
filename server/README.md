@@ -143,7 +143,11 @@ after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new o
   is asked for again. A payment may show some minutes later, and a refund an hour.
 - What a service tells is unique by its name there, so asking twice writes once. No lock is held while a service is asked.
 - *PayPal has no payouts*, only a balance. A withdrawal is taken to hold everything since the one before, and the rest goes
-  into the next. It is read four hours later, because PayPal may take three to list something.
+  into the next. It is read four hours later, because PayPal may take three to list something, and once the ones before it are
+  certain. Withdrawals are matched to the bank in order.
+- *Disconnecting* closes the open pages. If one could not be closed, the owner is told, and what was paid there is found when the
+  same account is connected again. That is also how to change the location of a Square account. Square's access is given back
+  unless another company here uses the same account.
 - To try it with play money, set `PAYMENTS_SANDBOX=true` and use sandbox accounts. Production refuses to start with it on, or
   with an application whose ID begins with `sandbox-`.
 - The server and the worker need the same `NORTHSTAR_SECRET`. Without one, each makes up its own while developing, and a

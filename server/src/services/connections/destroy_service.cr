@@ -5,34 +5,47 @@ module Northstar
   class Connections::DestroyService
     include Connections::Keeping
 
+    PATIENCE = 20.seconds
+
     def call(service : String) : Connections::DestroyResponse
       check_now
       finish_checkouts(service)
+      unfinished = 0
       connection = change do |books|
         found = books.connection(service)
-        # Nobody can ask any more what became of them.
-        books.open_checkouts(service: service).each { |checkout| books.save_checkout(checkout.copy_with(status: CheckoutStatus::ENDED)) }
         Northstar.refuse("not_found", "This is not connected.") if found.nil? || found.status.disconnected?
+        # Nobody can ask any more what became of them.
+        left = books.open_checkouts(service: service)
+        # At PayPal nothing is paid that Northstar does not collect.
+        unfinished = left.count { |checkout| checkout.status.pending? || (checkout.status.open? && service != "paypal") }
+        left.each { |checkout| books.save_checkout(checkout.copy_with(status: CheckoutStatus::ENDED)) }
         books.save_connection(found.copy_with(
           sealed_keys: nil, status: ConnectionStatus::DISCONNECTED, problem: nil, renew_at: nil, revision: found.revision + 1,
         ))
         found
       end
       shown = Books.view(@member.org_id) { |books| Connections::ShowResponse.of(books, service) }
-      Connections::DestroyResponse.new(connection: shown, revoked: revoked?(connection))
+      Connections::DestroyResponse.new(
+        connection: shown, revoked: revoked?(connection), shared: Connections.used?(service, connection.account_id), unfinished: unfinished,
+      )
     end
 
     # Records what was paid a moment ago, and closes the rest, as long as there are keys to do it with.
     private def finish_checkouts(service : String) : Nil
       open = Books.view(@member.org_id, &.open_checkouts(service: service))
-      open.each { |checkout| Checkouts::ConfirmService.new(@member.org_id).call(checkout.id, ending: true) }
-    rescue ex : Provider::Silent | Provider::Locked
-      Outbox::Log.warn { "Checkouts were left open on disconnecting: #{ex.message}" }
+      began = Azu::Clock.now
+      open.each do |checkout|
+        # Somebody waits for this. What is left is said in the answer.
+        break if Azu::Clock.now - began > PATIENCE
+        Checkouts::ConfirmService.new(@member.org_id).call(checkout.id, ending: true)
+      rescue ex : Provider::Silent | Provider::Locked
+        Outbox::Log.warn { "A checkout was left open on disconnecting: #{ex.message}" }
+      end
     end
 
     private def revoked?(connection : Connection) : Bool
-      Connections.open(@member.org_id, connection).revoke
-    rescue Provider::Silent | Provider::Locked
+      give_back(Connections.open(@member.org_id, connection), connection.service, connection.account_id)
+    rescue Provider::Locked
       false
     end
   end

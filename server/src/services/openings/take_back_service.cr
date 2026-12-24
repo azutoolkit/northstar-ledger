@@ -11,7 +11,11 @@ module Northstar
       reason = kept(entry)
       refuse(reason, "wrong_state") if reason
       journal.reverse(entry, entry.source.id, on: entry.posting_date)
-      @books.invoices_of(entry).each { |invoice| @books.save_invoice(invoice.copy_with(state: InvoiceState::VOID, revision: invoice.revision + 1)) }
+      @books.invoices_of(entry).each do |invoice|
+        void = invoice.copy_with(state: InvoiceState::VOID, revision: invoice.revision + 1)
+        @books.save_invoice(void)
+        CheckoutWatching.look_again(@books, void)
+      end
       @books.bills_of(entry).each { |bill| @books.void_bill(bill) }
       @books.bring_forward(0_i64, 0)
       state

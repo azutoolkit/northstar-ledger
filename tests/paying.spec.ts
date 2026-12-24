@@ -1,14 +1,11 @@
 import { type Page, expect, test } from "@playwright/test";
 import { connectPayPal, connectSquare, enterOffice, finalizeInvoice } from "./office";
-import { ON_SERVER, drawer, expectAccessible, openRow } from "./support";
+import { ON_SERVER, drawer, expectAccessible, openRow, ownClipboard } from "./support";
 
 /** Copies the link of the invoice that is open. */
 async function copyLink(page: Page): Promise<string> {
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  // The test before this one, in the same browser, left its own link there.
-  await page.evaluate(() => navigator.clipboard.writeText(""));
+  const copied = await ownClipboard(page);
   await drawer(page).getByRole("button", { name: "Copy link" }).click();
-  const copied = () => page.evaluate(() => navigator.clipboard.readText());
   await expect.poll(copied).toContain("/i#");
   return copied();
 }
@@ -80,10 +77,7 @@ test("a person says what was given back, and what the shop sold", async ({ page,
   await page.getByRole("button", { name: "Disconnect Square" }).click();
   await page.getByRole("button", { name: "Disconnect Square" }).last().click();
   await expect(page.getByText("Square is disconnected")).toBeVisible();
-  await page.getByRole("button", { name: "Connect Square" }).click();
-  await page.getByRole("link", { name: "Allow" }).click();
-  // The same account comes back to the location it had.
-  await expect(page.getByText("Marsh Coffee, Harbor Market")).toBeVisible();
+  await connectSquare(page);
 
   await expect(async () => {
     await page.goto("/overview");

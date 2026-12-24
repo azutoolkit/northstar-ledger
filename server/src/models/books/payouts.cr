@@ -14,10 +14,10 @@ module Northstar
       rows(:payouts).where(bank_line_id: line.id).first(as: Payout)
     end
 
-    # `outside_id` is what the service calls it.
-    def add_payout(payout : Payout, outside_id : String) : Nil
+    # `outside_id` is what the service calls it, and `account_id` whose balance it came from.
+    def add_payout(payout : Payout, outside_id : String, account_id : String) : Nil
       DATABASE.insert.into(:payouts).values(
-        org_id: org_id, id: payout.id, service: payout.service, outside_id: outside_id, on_date: payout.on,
+        org_id: org_id, id: payout.id, service: payout.service, account_id: account_id, outside_id: outside_id, on_date: payout.on,
         amount_cents: payout.amount, left_cents: payout.left, passed_on: payout.passed_on, previous_id: payout.previous_id,
         status: payout.status.to_s, bank_line_id: payout.bank_line_id,
       ).commit
@@ -27,20 +27,19 @@ module Northstar
       rows(:payouts).where(service: service, outside_id: outside_id).first(as: Payout)
     end
 
-    # What a service calls the payouts that are known.
-    def payouts_known(service : String) : Set(String)
-      rows(:payouts).select(:outside_id).where(service: service).all(as: String).to_set
+    # What a service calls the payouts of an account that are known.
+    def payouts_known(service : String, account_id : String) : Set(String)
+      rows(:payouts).select(:outside_id).where(service: service, account_id: account_id).all(as: String).to_set
     end
 
-    # The last payout that left something behind which no other has taken along yet.
-    def payout_with_rest(service : String) : Payout?
-      sent = rows(:payouts).where(service: service, status: PayoutStatus::SENT.to_s).order(position: :desc).limit(1).first(as: Payout)
-      sent if sent && sent.left != 0
+    # What it left is part of the next one.
+    def last_payout(service : String, account_id : String) : Payout?
+      rows(:payouts).where(service: service, account_id: account_id, status: PayoutStatus::SENT.to_s).order(position: :desc).limit(1).first(as: Payout)
     end
 
     # What was in a payout that came back, and waits to be sent again.
-    def payouts_returned(service : String) : Array(Payout)
-      ordered(:payouts).where(service: service, status: PayoutStatus::FAILED.to_s).all(as: Payout).select do |payout|
+    def payouts_returned(service : String, account_id : String) : Array(Payout)
+      ordered(:payouts).where(service: service, account_id: account_id, status: PayoutStatus::FAILED.to_s).all(as: Payout).select do |payout|
         payments_in(payout).present? || movements_in(payout).present?
       end
     end
@@ -59,14 +58,19 @@ module Northstar
     end
 
     # The day of the last payout that is known.
-    def last_payout_on(service : String) : Day?
-      rows(:payouts).select(:on_date).where(service: service).order(on_date: :desc).limit(1).first(as: Time)
+    def last_payout_on(service : String, account_id : String) : Day?
+      rows(:payouts).select(:on_date).where(service: service, account_id: account_id).order(on_date: :desc).limit(1).first(as: Time)
     end
 
     # The invoice a payment at a service was for, also when the payment was taken back here since.
     def invoice_paid_by(service : String, payment_id : String) : String?
       rows(:invoice_payments).select(:invoice_id).where(service: service, outside_id: payment_id).first(as: String) ||
         movement_called(service, payment_id).try(&.invoice_id)
+    end
+
+    # The invoice a payment at a service still counts for.
+    def invoice_settled_by(service : String, payment_id : String) : String?
+      rows(:invoice_payments).select(:invoice_id).where(service: service, outside_id: payment_id, reversal_id: nil).first(as: String)
     end
 
     # Whether the books have heard of a payment at a service.

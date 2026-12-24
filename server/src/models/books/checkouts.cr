@@ -13,6 +13,11 @@ module Northstar
       open.all(as: Checkout)
     end
 
+    # Those that were given up, for looking at them once more.
+    def ended_checkouts(service : String, since : Time) : Array(Checkout)
+      ordered(:checkouts).where(service: service, status: CheckoutStatus::ENDED.to_s).all(as: Checkout).select { |one| one.outside_id && one.started_at > since }
+    end
+
     def add_checkout(checkout : Checkout) : Nil
       DATABASE.insert.into(:checkouts).values(
         org_id: org_id, id: checkout.id, invoice_id: checkout.invoice_id, service: checkout.service, amount_cents: checkout.amount,

@@ -56,7 +56,7 @@ module Northstar::Specs
 
     it "cannot come twice, and neither can what is in it" do
       org = online.org_id
-      refused_by("payout_once") { sql "INSERT INTO payouts (org_id, id, service, outside_id, on_date, amount_cents, left_cents, status) SELECT org_id, 'again', service, outside_id, on_date, amount_cents, 0, status FROM payouts WHERE org_id = $1 AND id = 'po-plain'", org }
+      refused_by("payout_once") { sql "INSERT INTO payouts (org_id, id, service, account_id, outside_id, on_date, amount_cents, left_cents, status) SELECT org_id, 'again', service, account_id, outside_id, on_date, amount_cents, 0, status FROM payouts WHERE org_id = $1 AND id = 'po-plain'", org }
       refused_by("movement_once") { sql "INSERT INTO movements (org_id, id, service, outside_id, kind, on_date, amount_cents, fee_cents, revision) SELECT org_id, 'again', service, outside_id, kind, on_date, amount_cents, 0, 1 FROM movements WHERE org_id = $1 AND id = 'mv-refund'", org }
       refused_by("online_payment_once") { sql "INSERT INTO invoice_payments (org_id, id, invoice_id, on_date, amount_cents, entry_id, service, outside_id) SELECT org_id, 'again', invoice_id, on_date, 1, entry_id, service, outside_id FROM invoice_payments WHERE org_id = $1 AND service = 'square' LIMIT 1", org }
     end

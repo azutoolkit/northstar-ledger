@@ -15,7 +15,10 @@ module Northstar
     # What was done, and has moved money. V is one that was undone later, by a transaction of its own.
     DONE = %w[S V]
 
-    record Row, id : String, code : String, at : Time, amount : Cents, fee : Cents, about : String?, balance : Cents? do
+    # It is on its way to the bank and may still fail.
+    PENDING = "P"
+
+    record Row, id : String, code : String, at : Time, amount : Cents, fee : Cents, about : String?, balance : Cents?, pending : Bool do
       def bank? : Bool
         code.matches?(BANK)
       end
@@ -25,7 +28,10 @@ module Northstar
     @returned : Set(String)
 
     def initialize(details : Array(JSON::Any), @known : Set(String), @now : Time)
-      @rows = details.compact_map { |detail| read(detail["transaction_info"]) }.uniq! { |row| {row.id, row.code} }.sort_by!(&.at)
+      rows = details.compact_map { |detail| read(detail["transaction_info"]) }.uniq! { |row| {row.id, row.code} }.sort_by!(&.at)
+      waiting, @rows = rows.partition(&.pending)
+      # What stays after a withdrawal is known only when all before it are certain.
+      @certain_until = {waiting.first?.try(&.at), @now - COMPLETE_AFTER}.to_a.compact.min.as(Time)
       @returned = @rows.select(&.code.==(RETURNED)).compact_map(&.about).to_set
     end
 
@@ -36,7 +42,7 @@ module Northstar
 
     private def payouts : Array(ServiceNews::Sent)
       # One that never was in the books and came back is as if it had not happened.
-      ends = @rows.select { |row| row.bank? && row.at < @now - COMPLETE_AFTER && (@known.includes?(row.id) || !@returned.includes?(row.id)) }
+      ends = @rows.select { |row| row.bank? && (@known.includes?(row.id) || (row.at < @certain_until && !@returned.includes?(row.id))) }
       before = nil
       ends.map do |row|
         sent(row, before).tap { before = row }
@@ -75,9 +81,11 @@ module Northstar
     # Nil for what was refused or is not done yet, and for other currencies, which have balances of their own.
     private def read(info : JSON::Any) : Row?
       amount = info["transaction_amount"]
-      return unless info["transaction_status"].as_s.in?(DONE) && amount["currency_code"].as_s == "USD"
+      code = info["transaction_event_code"].as_s
+      pending = info["transaction_status"].as_s == PENDING && code.matches?(BANK)
+      return unless (pending || info["transaction_status"].as_s.in?(DONE)) && amount["currency_code"].as_s == "USD"
       Row.new(
-        id: info["transaction_id"].as_s, code: info["transaction_event_code"].as_s, at: Time::Format::ISO_8601_DATE_TIME.parse(info["transaction_initiation_date"].as_s),
+        id: info["transaction_id"].as_s, code: code, pending: pending, at: Time::Format::ISO_8601_DATE_TIME.parse(info["transaction_initiation_date"].as_s),
         amount: PayPal.cents(amount), fee: info["fee_amount"]?.try { |fee| -PayPal.cents(fee) } || 0_i64,
         about: info["paypal_reference_id"]?.try(&.as_s?), balance: info["ending_balance"]?.try { |balance| PayPal.cents(balance) if balance["value"]?.try(&.as_s?).presence },
       )

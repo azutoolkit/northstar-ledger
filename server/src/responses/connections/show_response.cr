@@ -11,7 +11,7 @@ module Northstar
       end
       new(
         service: service, offered: offered, sandbox: sandbox, status: found.status, account: found.account_name,
-        place: found.places.find { |place| place.id == found.place_id }.try(&.name), places: (found.places if found.status.choosing?),
+        place: (found.places.find { |place| place.id == found.place_id }.try(&.name) unless found.status.choosing?), places: (found.places if found.status.choosing?),
         problem: found.problem, by: books.people.find { |person| person.id == found.connected_by }.try(&.name),
         connected_at: found.connected_at, worked_at: found.worked_at, revision: found.revision,
       )

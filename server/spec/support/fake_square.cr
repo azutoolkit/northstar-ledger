@@ -8,7 +8,9 @@ module Northstar::Specs
 
     # The tokens that work now.
     getter tokens = [] of String
-    getter merchant = "M-#{Random::Secure.hex(4)}"
+    property merchant = "M-1"
+    # Which ways to close a page do nothing, although Square says they worked.
+    property stubborn = [] of String
     # What the seller has: id, currency and what it can do.
     property places = [{"L-1", "USD", "CREDIT_CARD_PROCESSING"}]
     # Pages to pay on by their order, payments by their name, and what else happened. Everything is as Square writes it.
@@ -27,6 +29,7 @@ module Northstar::Specs
       [links, payments, entries, @keys].each(&.clear)
       [refunds, payouts, asked].each(&.clear)
       @closed.clear
+      stubborn.clear
     end
 
     # A customer pays what the last page asks for. The fee comes when it is told to.
@@ -121,11 +124,12 @@ module Northstar::Specs
       return close(rest) if asked.method == "DELETE" && id == "payment-links"
       found = payments[id]? if kind == "payments"
       return say(200, {payment: found}) if found
+      return cancel(id, asked.json) if asked.method == "PUT" && kind == "orders"
       return list("payout_entries", entries[id], asked) if rest == "payout-entries"
       return say(404, {errors: [{code: "NOT_FOUND"}]}) unless kind == "orders" && links[id]?
       # Square writes the payments of an order as its tenders.
       tenders = payments.values.select(&.["order_id"].==(id)).map { |payment| {id: payment["id"], type: "CARD"} }
-      say(200, {order: {id: id, state: @closed.includes?(id) ? "CANCELED" : "OPEN", tenders: (tenders unless tenders.empty?)}})
+      say(200, {order: {id: id, location_id: "L-1", version: 4, state: @closed.includes?(id) ? "CANCELED" : "OPEN", tenders: (tenders unless tenders.empty?)}})
     end
 
     # The same key gets the same page.
@@ -140,8 +144,14 @@ module Northstar::Specs
     private def close(link : String) : {Int32, JSON::Any}
       order = link.lchop("link-")
       # What was paid stays paid.
-      @closed << order unless payments.values.any?(&.["order_id"].==(order))
+      @closed << order unless payments.values.any?(&.["order_id"].==(order)) || stubborn.includes?("page")
       say(200, {id: link, cancelled_order_id: order})
+    end
+
+    private def cancel(id : String, asked : JSON::Any) : {Int32, JSON::Any}
+      return say(400, {errors: [{code: "VERSION_MISMATCH"}]}) unless asked["order"] == {"location_id" => "L-1", "version" => 4, "state" => "CANCELED"}
+      @closed << id unless stubborn.includes?("order")
+      say(200, {order: {id: id}})
     end
 
     private def list(name : String, found : Array(JSON::Any), asked : Asked) : {Int32, JSON::Any}

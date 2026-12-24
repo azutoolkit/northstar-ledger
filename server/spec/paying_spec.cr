@@ -106,6 +106,37 @@ module Northstar::Specs
       {SQUARE.closed?(first), SQUARE.closed?}.should eq({true, false})
     end
 
+    it "believes that a page is closed only when its order is over" do
+      shop = Shop.new
+      shop.pay
+      SQUARE.stubborn = ["page"]
+      shop.visitor.command("/v1/invoices/i1/void", {revision: 1})[0].should eq 200
+      shop.watch.compact.should be_empty
+      SQUARE.closed?.should be_true
+
+      shop.add_invoice("i2")
+      shop.pay(shop.link("i2"))
+      SQUARE.stubborn = ["page", "order"]
+      shop.visitor.command("/v1/invoices/i2/void", {revision: 1})[0].should eq 200
+      shop.watch.compact.should_not be_empty
+      # It holds up nothing else.
+      shop.sync.should eq [1.hour]
+      SQUARE.pay
+      shop.watch.compact.should be_empty
+      shop.movements.map { |one| {one.kind, one.amount, one.invoice_id} }.should eq [{MovementKind::PAYMENT, 3000, "i2"}]
+    end
+
+    it "offers no return for giving back a payment that never counted" do
+      shop = Shop.new
+      id = shop.paid
+      shop.visitor.command("/v1/invoices/i1/void", {revision: 1})[0].should eq 200
+      shop.watch
+      SQUARE.refund(id, 3000)
+      shop.sync
+      shop.movements.map { |one| {one.kind, one.amount, one.invoice_id} }.should eq [{MovementKind::PAYMENT, 3000, "i1"}, {MovementKind::REFUND, -3000, nil}]
+      shop.visitor.command("/v1/movements/#{shop.movements.last.id}/post", {revision: 1, how: {kind: "return"}})[0].should eq 422
+    end
+
     it "leaves a payment that came too late to a person" do
       shop = Shop.new
       shop.paid
@@ -282,6 +313,56 @@ module Northstar::Specs
       {shop.invoice.due, SQUARE.closed?, shop.invoice("i2").due}.should eq({0, true, 3000})
       shop.watch.compact.should be_empty
       shop.sync.compact.should be_empty
+    end
+
+    it "finds what was paid while nobody could ask" do
+      shop = Shop.new
+      shop.pay
+      SQUARE.failures = 5
+      answer = shop.visitor.send("/v1/connections/square", method: "DELETE")[1]
+      {answer["unfinished"], answer["revoked"]}.should eq({1, false})
+      SQUARE.failures = 0
+      id = SQUARE.pay
+      shop.watch.compact.should be_empty
+      SQUARE.pay_out([charge(id, 3000, 117)])
+      shop.connect
+      shop.sync
+      {shop.invoice.due, shop.payout.amount, shop.movements.size, shop.problems}.should eq({0, 2883, 0, [] of String})
+    end
+
+    it "is not cut off when another company of the same seller disconnects" do
+      first, second = Shop.new, Shop.new
+      answer = first.visitor.send("/v1/connections/square", method: "DELETE")[1]
+      {answer["revoked"], answer["shared"]}.should eq({false, true})
+      second.sync.should eq [1.hour]
+      answer = second.visitor.send("/v1/connections/square", method: "DELETE")[1]
+      {answer["revoked"], answer["shared"]}.should eq({true, false})
+    end
+
+    it "goes on with another seller, whatever is left of the one before" do
+      shop = Shop.new
+      shop.paid
+      shop.watch
+      shop.visitor.send("/v1/connections/square", method: "DELETE")
+      SQUARE.clear
+      SQUARE.merchant = "M-other"
+      shop.connect
+      shop.sync.last.should eq 1.hour
+      shop.connection.live?.should be_true
+    end
+
+    it "takes the money at one service only" do
+      shop = Shop.new
+      shop.visitor.send("/v1/connections/paypal", {clientId: FakePayPal::ID, secret: FakePayPal::SECRET})[0].should eq 200
+      PAYPAL.clear
+      Visitor.new.send("/v1/shared-invoices/pay", {token: shop.token, service: "paypal"})[0].should eq 200
+      shop.paid
+      PAYPAL.agree
+      shop.confirm["paper"]["due"].should eq 0
+      shop.watch
+      {PAYPAL.history.size, shop.movements.size, shop.invoice.payments.size}.should eq({0, 0, 1})
+    ensure
+      PAYPAL.clear
     end
 
     it "dates a payment today when its month is locked" do

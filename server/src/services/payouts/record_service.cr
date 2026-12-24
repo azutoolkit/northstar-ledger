@@ -13,12 +13,13 @@ module Northstar
       add_movement(payment.service, ServiceNews::Move.new(payment.outside_id, MovementKind::PAYMENT, day(payment.on), payment.amount, payment.fee || 0_i64, payment.outside_id), invoice_id)
     end
 
-    def call(service : String, news : ServiceNews) : Nil
+    # `account_id` is whose news it is. Another account that was connected before has a balance of its own.
+    def call(service : String, account_id : String, news : ServiceNews) : Nil
       news.fees.each do |payment_id, fee|
         @books.payment_waiting(service, payment_id).try { |payment| @books.save_fee(payment, fee) if payment.fee != fee }
       end
       news.moves.each { |move| expect(service, move) }
-      news.payouts.each { |sent| record(service, sent) }
+      news.payouts.each { |sent| record(service, account_id, sent) }
       BankMatching.ask(@books) unless news.payouts.empty?
     end
 
@@ -49,44 +50,58 @@ module Northstar
     end
 
     private def add_movement(service : String, move : ServiceNews::Move, invoice_id : String? = nil, payout : Payout? = nil) : Nil
+      # Giving back a payment that never counted for its invoice is no return of what was sold.
+      invoice_id ||= move.payment_id.try { |id| @books.invoice_settled_by(service, id) }
       movement = Movement.new(
-        id: UUID.random.to_s, service: service, kind: move.kind, on: move.on, amount: move.amount, fee: move.fee,
-        invoice_id: invoice_id || move.payment_id.try { |id| @books.invoice_paid_by(service, id) }, payout_id: payout.try(&.id), revision: 1,
+        id: UUID.random.to_s, service: service, kind: move.kind, on: day(move.on), amount: move.amount, fee: move.fee,
+        invoice_id: invoice_id, payout_id: payout.try(&.id), revision: 1,
       )
       @books.add_movement(movement, outside_id: move.outside_id)
     end
 
-    private def record(service : String, sent : ServiceNews::Sent) : Nil
+    private def record(service : String, account_id : String, sent : ServiceNews::Sent) : Nil
       if known = @books.payout_called(service, sent.outside_id)
         fail(known) if sent.status.failed? && known.status.sent? && known.bank_line_id.nil?
         return
       end
       # The bank never shows it, so nothing could ever settle it.
       return Outbox::Log.warn { "#{service} made a payout of nothing: #{sent.outside_id}" } if sent.amount == 0
-      previous = @books.payout_with_rest(service) if sent.status.sent?
-      carried, returned = previous.try(&.left) || 0_i64, returned(service, sent)
-      left = sent.left || carried + returned.sum(0_i64) { |one| worth(one) } + sent.moves.sum(0_i64) { |move| move.amount - move.fee } +
-                          late(service, sent).sum(0_i64) { |move| move.amount - move.fee } - sent.amount
+      # Where payouts take along what the one before left, all of them are linked, so that one that fails finds the others.
+      previous = @books.last_payout(service, account_id) if sent.status.sent? && sent.left.nil?
+      carried, returned = previous.try(&.left) || 0_i64, returned(service, account_id, sent)
+      left = sent.left || left(service, sent, carried, returned)
       payout = Payout.new(
         id: UUID.random.to_s, service: service, on: sent.on, amount: sent.amount, left: left, previous_id: previous.try(&.id), status: sent.status,
       )
-      @books.add_payout(payout, outside_id: sent.outside_id)
+      @books.add_payout(payout, outside_id: sent.outside_id, account_id: account_id)
       explained = carried + returned.sum(0_i64) { |one| take_over(one, payout) }
       add_rest(service, payout, sent, fill(service, payout, sent.moves + late(service, sent), explained))
     end
 
-    # The bank sent it back. If another one has taken along its rest already, that one had all of this as well.
+    # Nobody can take out more than there is. If it seems so, money came in that Northstar does not know, and it is left
+    # to a person like everything else without a name.
+    private def left(service : String, sent : ServiceNews::Sent, carried : Cents, returned : Array(Payout)) : Cents
+      left = carried + returned.sum(0_i64) { |one| worth(one) } + sent.moves.sum(0_i64) { |move| move.amount - move.fee } +
+             late(service, sent).sum(0_i64) { |move| move.amount - move.fee } - sent.amount
+      {left, 0_i64}.max
+    end
+
+    # The bank sent it back. If another one followed already, that one had all of this as well, and every one after it left
+    # that much more. None of them is matched, because they are matched in order.
     private def fail(payout : Payout) : Nil
       following = @books.payout_after(payout)
       @books.fail_payout(payout)
       return unless following
       take_over(payout, following)
       @books.save_rest(following.copy_with(previous_id: payout.previous_id, left: following.left + payout.amount))
+      while following = @books.payout_after(following)
+        @books.save_rest(following.copy_with(left: following.left + payout.amount))
+      end
     end
 
     # What came back from the bank goes out again, with everything that was in it.
-    private def returned(service : String, sent : ServiceNews::Sent) : Array(Payout)
-      waiting = @books.payouts_returned(service)
+    private def returned(service : String, account_id : String, sent : ServiceNews::Sent) : Array(Payout)
+      waiting = @books.payouts_returned(service, account_id)
       sent.returned.compact_map do |amount|
         waiting.index { |one| one.amount == amount }.try { |index| waiting.delete_at(index) }
       end

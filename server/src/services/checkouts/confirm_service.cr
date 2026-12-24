@@ -24,7 +24,8 @@ module Northstar
       return settled(checkout) unless connection && connection.live? && checkout.outside_id
       return settled(checkout) unless checkout.status.open? || checkout.status.pending? || (checkout.status.ended? && ending)
       provider = Connections.open(@org_id, connection)
-      look = ask(provider, checkout, wanted: owed && !ending)
+      # What is no longer owed is not collected, and its page is closed. A payment that came just before still counts.
+      look = owed && !ending ? provider.collect(checkout, -> { still_owed?(checkout) }) : provider.close(checkout)
       Books.change(@org_id) { |books| write_down(books, id, look) }
       look.standing
     end
@@ -43,12 +44,24 @@ module Northstar
       end
     end
 
-    # What is no longer owed is not collected, and its page is closed. A payment that came just before still counts.
-    private def ask(provider : Connections::Provider, checkout : Checkout, wanted : Bool) : Connections::Provider::Look
-      return provider.collect(checkout) if wanted
-      provider.close(checkout)
-      look = provider.look(checkout)
-      look.standing.open? ? look.copy_with(standing: Standing::ENDED) : look
+    # Asked just before money is taken. Somebody may have paid at another service, and nobody has asked there since.
+    private def still_owed?(checkout : Checkout) : Bool
+      others = Books.view(@org_id) do |books|
+        books.open_checkouts(checkout.invoice_id).reject(&.id.==(checkout.id)).map { |other| {other, books.connection(other.service)} }
+      end
+      return false if others.any? { |other, connection| paid_there?(other, connection) }
+      Books.view(@org_id) { |books| read(books, checkout.id)[2] }
+    end
+
+    # Only looks: asked to collect, it would ask here in turn.
+    private def paid_there?(other : Checkout, connection : Connection?) : Bool
+      return false unless connection && connection.live? && other.outside_id
+      look = Connections.open(@org_id, connection).look(other)
+      Books.change(@org_id) { |books| write_down(books, other.id, look) }
+      look.standing.paid? || look.standing.pending?
+    rescue Connections::Provider::Locked
+      # Its own watching finds out, and tells the owners.
+      false
     end
 
     private def status(standing : Standing) : CheckoutStatus

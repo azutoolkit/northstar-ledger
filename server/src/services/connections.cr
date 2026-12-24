@@ -38,6 +38,14 @@ module Northstar
       raise Provider::Locked.new(SECRET_CHANGED)
     end
 
+    # Whether any company here still uses an account. One seller may keep books for each location, and giving back the access
+    # of one would end it for all.
+    def used?(service : String, account_id : String) : Bool
+      DATABASE.with_connection(&.query_one(<<-SQL, service, account_id, as: Bool))
+        SELECT EXISTS (SELECT 1 FROM connections WHERE service = $1 AND account_id = $2 AND status <> 'DISCONNECTED')
+        SQL
+    end
+
     # New keys for old ones, sealed.
     def renewed(org_id : Int64, connection : Connection) : String
       sealed = connection.sealed_keys || raise Provider::Locked.new("It is not connected.")

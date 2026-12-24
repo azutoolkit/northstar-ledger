@@ -67,9 +67,9 @@ function Card({ connection, isOwner, connections, put }: CardProps) {
   };
   const disconnect = async () => {
     const went = await ask(async () => {
-      const { connection: left, revoked } = await connections.disconnect(service);
+      const { connection: left, ...end } = await connections.disconnect(service);
       put(left);
-      show({ text: revoked ? `${name} is disconnected` : `${name} is disconnected here. Also remove Northstar in your ${name} account.` });
+      show({ text: afterLeaving(name, end) });
     });
     if (went) setOpen(null);
   };
@@ -196,4 +196,12 @@ function PayPalKeys({ busy, sandbox, onCancel, onSend }: KeysProps) {
       </div>
     </form>
   );
+}
+
+/** What is left to do at the service itself. */
+function afterLeaving(name: string, { revoked, shared, unfinished }: { readonly revoked: boolean; readonly shared: boolean; readonly unfinished: number }): string {
+  if (unfinished > 0) return `${name} is disconnected, but ${unfinished === 1 ? "a customer" : `${unfinished} customers`} may still pay on a page that is open. Look for payments at ${name} in the next days.`;
+  if (revoked) return `${name} is disconnected`;
+  if (shared) return `${name} is disconnected here. Another company still uses the same account.`;
+  return `${name} is disconnected here. Also remove Northstar in your ${name} account.`;
 }

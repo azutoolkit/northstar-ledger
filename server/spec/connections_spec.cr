@@ -78,12 +78,25 @@ module Northstar::Specs
       {chosen["status"], chosen["place"], chosen["places"]?}.should eq({"CONNECTED", "Shop L-2", nil})
       # The same account again keeps its location.
       owner.send("/v1/connections/finish", {state: begun(owner), code: SQUARE.allow})[1]["place"].should eq "Shop L-2"
+      # Unless it was disconnected, which is how to change it.
+      owner.send("/v1/connections/square", method: "DELETE").first.should eq 200
+      again = owner.send("/v1/connections/finish", {state: begun(owner), code: SQUARE.allow})[1]
+      {again["status"], again["place"]?}.should eq({"CHOOSING", nil})
+      owner.send("/v1/connections/square/place", {placeId: "L-1", revision: again["revision"]})[1]["place"].should eq "Shop L-1"
 
       SQUARE.places = [{"L-3", "CAD", "CREDIT_CARD_PROCESSING"}]
       other = signed_in(Office.new.email)
       refusal(other.send("/v1/connections/finish", {state: begun(other), code: SQUARE.allow}))[1].should contain("no location that takes card payments in US dollars")
     ensure
       SQUARE.places = [{"L-1", "USD", "CREDIT_CARD_PROCESSING"}]
+    end
+
+    it "gives back at once what it is not going to use" do
+      owner = signed_in(Office.new.email)
+      owner.send("/v1/connections/finish", {state: begun(owner), code: SQUARE.allow}).first.should eq 200
+      kept, SQUARE.merchant = SQUARE.tokens.size, "M-another"
+      refusal(owner.send("/v1/connections/finish", {state: begun(owner), code: SQUARE.allow}))[1].should contain("another account")
+      SQUARE.tokens.size.should eq kept
     end
 
     it "deletes the keys when it ends, and gives them back at Square" do

@@ -9,6 +9,10 @@ module Northstar
     class Locked < Exception
     end
 
+    # Its page is still open although it was asked to close it. Somebody may still pay there.
+    class StillOpen < Silent
+    end
+
     # `places` is nil for a service that has none.
     record Account, id : String, name : String, places : Array(Place)?
 
@@ -33,13 +37,14 @@ module Northstar
     # What became of it.
     abstract def look(checkout : Checkout) : Look
 
-    # Takes the money of a customer who agreed, where that is a step of its own.
-    def collect(checkout : Checkout) : Look
+    # Takes the money of a customer who agreed, where that is a step of its own. Just before, `owed` says if it still may.
+    def collect(checkout : Checkout, owed : Proc(Bool)) : Look
       look(checkout)
     end
 
-    # Makes sure nobody can pay it any more, if they have not yet.
-    abstract def close(checkout : Checkout) : Nil
+    # Makes sure nobody can pay it any more, and answers what became of it: somebody may have paid just before. Raises
+    # `StillOpen` if they still can.
+    abstract def close(checkout : Checkout) : Look
 
     # How long a page can be handed out again.
     abstract def lasting : Time::Span

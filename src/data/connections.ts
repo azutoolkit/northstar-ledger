@@ -36,6 +36,6 @@ export const connectionsOf = (personId: string) => {
     finish: (state: string, code: string) => answer<Connection>("POST", "/finish", { state, code }),
     connectPayPal: (clientId: string, secret: string) => answer<Connection>("POST", "/paypal", { clientId, secret }),
     choosePlace: ({ service, revision }: Connection, placeId: string) => answer<Connection>("POST", `/${service}/place`, { placeId, revision }),
-    disconnect: (service: Service) => answer<{ readonly connection: Connection; readonly revoked: boolean }>("DELETE", `/${service}`),
+    disconnect: (service: Service) => answer<{ readonly connection: Connection; readonly revoked: boolean; readonly shared: boolean; readonly unfinished: number }>("DELETE", `/${service}`),
   };
 };
