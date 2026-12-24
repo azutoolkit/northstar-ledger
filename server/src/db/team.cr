@@ -1,4 +1,3 @@
-require "./accounts"
 require "./companies"
 
 module Northstar

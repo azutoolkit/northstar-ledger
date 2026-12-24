@@ -1,5 +1,4 @@
 require "../db/team"
-require "./session_endpoints"
 
 module Northstar::Http
   struct InviteRequest

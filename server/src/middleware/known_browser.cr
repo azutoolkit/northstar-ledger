@@ -1,4 +1,3 @@
-require "../db/sealed"
 require "./session_cookie"
 
 module Northstar

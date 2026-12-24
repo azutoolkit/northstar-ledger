@@ -1,5 +1,4 @@
 require "azu/mail"
-require "../db/accounts"
 require "./invoice_letter"
 require "./reminders"
 

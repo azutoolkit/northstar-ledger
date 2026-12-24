@@ -1,5 +1,4 @@
 require "crypto/bcrypt/password"
-require "../ledger/refusal"
 
 module Northstar
   module Passwords

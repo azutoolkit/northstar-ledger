@@ -1,4 +1,3 @@
-require "../db/accounts"
 require "./mailing"
 require "./reminders"
 

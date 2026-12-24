@@ -1,5 +1,4 @@
 require "../db/sample_company"
-require "./session_endpoints"
 
 module Northstar::Http
   # Lets a visitor into a new sample company, where they play everybody. Real books never have such a door: it is

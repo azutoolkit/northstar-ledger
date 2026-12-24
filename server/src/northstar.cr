@@ -13,6 +13,7 @@ require "./models/concerns/*"
 require "./models/**"
 require "./ledger/*"
 require "./services/concerns/*"
+require "./services/security/*"
 require "./services/**"
 require "./db/*"
 require "./work/*"
@@ -33,7 +34,7 @@ module Northstar
     app = Azu::App.default
     app.config.api_defaults!
     configure_auth(app.config)
-    Http::ShowDoorEndpoint.sample = sample
+    Doors::ShowEndpoint.sample = sample
     app.routes { post "/v1/sample", Http::StartSampleEndpoint } if sample
     app
   end

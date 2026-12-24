@@ -1,14 +1,13 @@
 require "digest/sha256"
-require "./access"
 
 module Northstar
-  value LinkRow, org_id : Int64, person_id : String, kind : LinkKind, expires_at : Time
-
   # Links that arrive by email and let somebody choose a password. The database keeps their SHA-256.
   module Links
     extend self
 
     LASTING = {LinkKind::INVITATION => 7.days, LinkKind::RESET => 1.hour}
+
+    GONE = "This link has been used or has expired. Ask for a new one."
 
     # Any earlier link of this person stops working. Somebody who has never chosen a password is invited again.
     def issue(org_id : Int64, person_id : String) : {LinkKind, String}

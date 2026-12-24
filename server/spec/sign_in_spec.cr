@@ -43,7 +43,7 @@ module Northstar::Specs
 
     it "slows guessing down, for one email and for one address" do
       office = Office.new
-      Accounts::TRIES_PER_EMAIL.times { Visitor.new.sign_in(office.email, "not the password").first.should eq(401) }
+      Sessions::CreateService::TRIES_PER_EMAIL.times { Visitor.new.sign_in(office.email, "not the password").first.should eq(401) }
       response = Visitor.new.client.post("/v1/session", json: {email: office.email, password: PASSWORD}, headers: {"X-Requested-With" => "northstar"})
       response.status_code.should eq(429)
       response.headers["Retry-After"].to_i.should be_close(900, 10)
@@ -53,22 +53,22 @@ module Northstar::Specs
 
     it "lets nobody keep somebody else out by guessing" do
       office = Office.new
-      Accounts::TRIES_PER_EMAIL.times { expect_raises(Refusal) { Accounts.sign_in(office.email, "not the password", nil, "stranger") } }
-      expect_raises(Attempts::TooMany) { Accounts.sign_in(office.email, PASSWORD, nil, "stranger") }
-      Accounts.sign_in(office.email, PASSWORD, nil, "home").should_not be_empty
+      Sessions::CreateService::TRIES_PER_EMAIL.times { expect_raises(Refusal) { Sessions::CreateService.new.call(office.email, "not the password", nil, "stranger") } }
+      expect_raises(Attempts::TooMany) { Sessions::CreateService.new.call(office.email, PASSWORD, nil, "stranger") }
+      Sessions::CreateService.new.call(office.email, PASSWORD, nil, "home").should_not be_empty
     end
 
     it "limits guessing from everywhere together" do
       office = Office.new
-      Accounts::TRIES_FROM_ANYWHERE.times { |i| expect_raises(Refusal) { Accounts.sign_in(office.email, "not the password", nil, "stranger-#{i}") } }
-      expect_raises(Attempts::TooMany) { Accounts.sign_in(office.email, PASSWORD, nil, "home") }
+      Sessions::CreateService::TRIES_FROM_ANYWHERE.times { |i| expect_raises(Refusal) { Sessions::CreateService.new.call(office.email, "not the password", nil, "stranger-#{i}") } }
+      expect_raises(Attempts::TooMany) { Sessions::CreateService.new.call(office.email, PASSWORD, nil, "home") }
     end
 
     it "counts a larger IPv6 network too" do
       office = Office.new
-      Accounts::TRIES_PER_NETWORK.times { |i| expect_raises(Refusal) { Accounts.sign_in(office.email, "not the password", nil, "stranger-#{i}", "2001:db8:1::/48") } }
-      expect_raises(Attempts::TooMany) { Accounts.sign_in(office.email, PASSWORD, nil, "stranger", "2001:db8:1::/48") }
-      Accounts.sign_in(office.email, PASSWORD, nil, "home", "2001:db8:2::/48").should_not be_empty
+      Sessions::CreateService::TRIES_PER_NETWORK.times { |i| expect_raises(Refusal) { Sessions::CreateService.new.call(office.email, "not the password", nil, "stranger-#{i}", "2001:db8:1::/48") } }
+      expect_raises(Attempts::TooMany) { Sessions::CreateService.new.call(office.email, PASSWORD, nil, "stranger", "2001:db8:1::/48") }
+      Sessions::CreateService.new.call(office.email, PASSWORD, nil, "home", "2001:db8:2::/48").should_not be_empty
       from = ->(address : String) do
         request = HTTP::Request.new("POST", "/v1/session", HTTP::Headers{"X-Requested-With" => "northstar", "Content-Type" => "application/json"}, {email: office.email, password: "x"}.to_json)
         request.remote_address = Socket::IPAddress.new(address, 1)
@@ -76,7 +76,7 @@ module Northstar::Specs
         APP.router.process(HTTP::Server::Context.new(request, response))
         response.status_code
       end
-      (0...Accounts::TRIES_PER_NETWORK).map { |i| from.call("2001:db8:7:#{i.to_s(16)}::1") }.uniq!.should eq([401])
+      (0...Sessions::CreateService::TRIES_PER_NETWORK).map { |i| from.call("2001:db8:7:#{i.to_s(16)}::1") }.uniq!.should eq([401])
       from.call("2001:db8:7:ff::1").should eq(429)
       from.call("2001:db8:8::1").should eq(401)
     end
@@ -85,44 +85,44 @@ module Northstar::Specs
       office, home = Office.new, Visitor.new
       home.sign_in(office.email).first.should eq(204)
       home.send("/v1/session", method: "DELETE").first.should eq(204)
-      Accounts::TRIES_FROM_ANYWHERE.times { |i| expect_raises(Refusal) { Accounts.sign_in(office.email, "not the password", nil, "stranger-#{i}") } }
-      Accounts::MAILS_FROM_ANYWHERE.times { |i| Accounts.forgot(office.email, "stranger-#{i}") }
+      Sessions::CreateService::TRIES_FROM_ANYWHERE.times { |i| expect_raises(Refusal) { Sessions::CreateService.new.call(office.email, "not the password", nil, "stranger-#{i}") } }
+      PasswordResets::CreateService::MAILS_FROM_ANYWHERE.times { |i| PasswordResets::CreateService.new.call(office.email, "stranger-#{i}") }
       Visitor.new.sign_in(office.email).first.should eq(429)
       home.send("/v1/password-resets", {email: office.email}).first.should eq(204)
       home.sign_in(office.email).first.should eq(204)
       # It is no way around the limit, and says nothing about anybody else.
       home.send("/v1/session", method: "DELETE").first.should eq(204)
-      Accounts::TRIES_PER_EMAIL.times { home.sign_in(office.email, "not the password").first.should eq(401) }
+      Sessions::CreateService::TRIES_PER_EMAIL.times { home.sign_in(office.email, "not the password").first.should eq(401) }
       home.sign_in(office.email).first.should eq(429)
       other = Office.new
-      Accounts::TRIES_FROM_ANYWHERE.times { |i| expect_raises(Refusal) { Accounts.sign_in(other.email, "not the password", nil, "stranger-#{i}") } }
+      Sessions::CreateService::TRIES_FROM_ANYWHERE.times { |i| expect_raises(Refusal) { Sessions::CreateService.new.call(other.email, "not the password", nil, "stranger-#{i}") } }
       home.sign_in(other.email).first.should eq(429)
     end
 
     it "limits how often a password is confirmed, also with the right one" do
       office = Office.new
-      member = office.member(Accounts.sign_in(office.email, PASSWORD, nil, "home"))
-      Accounts::CONFIRMATIONS.times { expect_raises(Refusal) { Accounts.change_password(member, PASSWORD, "short") } }
-      expect_raises(Attempts::TooMany) { Accounts.change_password(member, PASSWORD, "short") }
+      member = office.member(Sessions::CreateService.new.call(office.email, PASSWORD, nil, "home"))
+      Passwords::Confirming::CONFIRMATIONS.times { expect_raises(Refusal) { Passwords::UpdateService.new.call(member, PASSWORD, "short") } }
+      expect_raises(Attempts::TooMany) { Passwords::UpdateService.new.call(member, PASSWORD, "short") }
     end
 
     it "limits guesses of a code, wherever they come from" do
       office = Office.new
-      member = office.member(Accounts.sign_in(office.email, PASSWORD, nil, "home"))
+      member = office.member(Sessions::CreateService.new.call(office.email, PASSWORD, nil, "home"))
       secret = OneTimeCodes.new_secret
       code = OneTimeCodes.code_for(OneTimeCodes.decode(secret), OneTimeCodes.step_at(Time.utc))
-      Accounts.turn_on(member, PASSWORD, secret, code)
-      Accounts::TRIES_PER_EMAIL.times { |i| expect_raises(Refusal) { Accounts.sign_in(office.email, PASSWORD, "wrong", "stranger-#{i}") } }
-      expect_raises(Attempts::TooMany) { Accounts.sign_in(office.email, PASSWORD, "wrong", "stranger") }
+      TwoSteps::CreateService.new.call(member, PASSWORD, secret, code)
+      Sessions::CreateService::TRIES_PER_EMAIL.times { |i| expect_raises(Refusal) { Sessions::CreateService.new.call(office.email, PASSWORD, "wrong", "stranger-#{i}") } }
+      expect_raises(Attempts::TooMany) { Sessions::CreateService.new.call(office.email, PASSWORD, "wrong", "stranger") }
     end
 
     it "gives nothing for a password that is replaced while it is checked" do
       office = Office.new
-      member = office.member(Accounts.sign_in(office.email, PASSWORD, nil, "home"))
+      member = office.member(Sessions::CreateService.new.call(office.email, PASSWORD, nil, "home"))
       tries = [
-        -> { Accounts.sign_in(office.email, PASSWORD, nil, "thief"); nil },
-        -> { Accounts.change_password(member, PASSWORD, "what the thief wants") },
-        -> { Accounts.turn_off(member, PASSWORD) },
+        -> { Sessions::CreateService.new.call(office.email, PASSWORD, nil, "thief"); nil },
+        -> { Passwords::UpdateService.new.call(member, PASSWORD, "what the thief wants") },
+        -> { TwoSteps::DestroyService.new.call(member, PASSWORD) },
       ]
       tries.each do |try|
         held, done = Channel(Nil).new, Channel(String).new
@@ -330,9 +330,9 @@ module Northstar::Specs
       now = OneTimeCodes.step_at(Time.utc)
       code = ->(step : Int64) { OneTimeCodes.code_for(OneTimeCodes.decode(secret), step) }
       member = office.member(visitor.cookie)
-      expect_raises(Refusal, /not right/) { Accounts.turn_on(member, "not the password", secret, code.call(now)) }
-      expect_raises(Refusal, /clock/) { Accounts.turn_on(member, PASSWORD, secret, "000000") }
-      recovery = Accounts.turn_on(member, PASSWORD, secret, code.call(now - 1))
+      expect_raises(Refusal, /not right/) { TwoSteps::CreateService.new.call(member, "not the password", secret, code.call(now)) }
+      expect_raises(Refusal, /clock/) { TwoSteps::CreateService.new.call(member, PASSWORD, secret, "000000") }
+      recovery = TwoSteps::CreateService.new.call(member, PASSWORD, secret, code.call(now - 1))
       recovery.uniq.size.should eq(10)
       visitor.get("/v1/session")[1]["twoStep"].as_bool.should be_true
       other.get("/v1/session").first.should eq(401)
@@ -351,7 +351,7 @@ module Northstar::Specs
       office, visitor = Office.new, Visitor.new
       visitor.sign_in(office.email)
       secret = OneTimeCodes.new_secret
-      Accounts.turn_on(office.member(visitor.cookie), PASSWORD, secret, OneTimeCodes.code_for(OneTimeCodes.decode(secret), OneTimeCodes.step_at(Time.utc)))
+      TwoSteps::CreateService.new.call(office.member(visitor.cookie), PASSWORD, secret, OneTimeCodes.code_for(OneTimeCodes.decode(secret), OneTimeCodes.step_at(Time.utc)))
       Accounts.login(office.org_id, office.person_id).to_json.should_not contain(secret)
       stranger = Visitor.new
       stranger.send("/v1/links/use", {token: office.link, password: "another long password"}).first.should eq(200)

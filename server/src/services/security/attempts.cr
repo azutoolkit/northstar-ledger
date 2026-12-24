@@ -1,5 +1,4 @@
 require "digest/sha256"
-require "./schema"
 
 module Northstar
   # Counts what may only be tried so often. PostgreSQL keeps the counts, so every server process sees the same ones.
