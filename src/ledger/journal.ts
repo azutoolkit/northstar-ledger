@@ -101,9 +101,9 @@ export const reversedLines = (lines: readonly JournalLine[]): readonly JournalLi
 export const findReversal = (journal: readonly JournalEntry[], entryId: string): JournalEntry | undefined =>
   journal.find((entry) => entry.reversesId === entryId);
 
-/** Every entry a document has posted, oldest first. */
-export const entriesOf = (journal: readonly JournalEntry[], sourceId: string): readonly JournalEntry[] =>
-  journal.filter((entry) => entry.source.id === sourceId);
+/** Every entry a document has posted, oldest first. An old one came in with the opening balances. */
+export const entriesOf = (journal: readonly JournalEntry[], document: { readonly id: string; readonly entryId?: string }): readonly JournalEntry[] =>
+  journal.filter((entry) => entry.source.id === document.id || entry.id === document.entryId);
 
 /** What several entries come to together. An account that ends where it began is left out. */
 export function combinedLines(entries: readonly Pick<JournalEntry, "lines">[]): readonly JournalLine[] {

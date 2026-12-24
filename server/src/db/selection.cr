@@ -82,11 +82,13 @@ module Northstar
       add List::Bills, "id = ANY($2)", ids
       add List::BillPayments, "bill_id = ANY($2) AND #{STANDS}", ids
       add_posted ids
+      add List::Journal, "id IN (SELECT entry_id FROM bills WHERE org_id = $1 AND id = ANY($2))", ids
     end
 
     private def add_invoices(ids : Array(String)) : Nil
       add List::Invoices, "id = ANY($2)", ids
       add_posted ids
+      add List::Journal, "id IN (SELECT entry_id FROM invoices WHERE org_id = $1 AND id = ANY($2))", ids
     end
 
     # With what they settled.
@@ -110,7 +112,7 @@ module Northstar
       chosen[List::Bills].concat ids_from(<<-SQL, ids)
         SELECT recent.id FROM (SELECT DISTINCT vendor_id FROM proposals WHERE org_id = $1 AND id = ANY($2)) AS judged
         CROSS JOIN LATERAL (
-          SELECT id FROM bills WHERE org_id = $1 AND vendor_id = judged.vendor_id AND NOT voided ORDER BY #{NEWEST_BILL} LIMIT #{Books::RECENT_BILLS}
+          SELECT id FROM bills WHERE org_id = $1 AND vendor_id = judged.vendor_id AND NOT voided AND opening IS NULL ORDER BY #{NEWEST_BILL} LIMIT #{Books::RECENT_BILLS}
         ) AS recent
         SQL
       chosen[List::Bills].concat ids_from(<<-SQL, ids)

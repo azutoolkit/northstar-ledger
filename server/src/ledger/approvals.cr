@@ -155,7 +155,7 @@ module Northstar
     private def reverse_bill(entry : JournalEntry) : JournalEntry
       bill = reversible_bill(entry)
       reversal = @journal.reverse(entry, bill.id)
-      @books.void_bill(bill.id)
+      @books.void_bill(bill)
       reversal
     end
 
@@ -165,6 +165,8 @@ module Northstar
         Northstar.refuse("not_reversible", "Correct this from its invoice.")
       when .settlement?, .bank?
         Northstar.refuse("not_reversible", "Undo this match under Bank.")
+      when .opening?
+        Northstar.refuse("not_reversible", "Opening balances are taken back as a whole, under Settings.")
       when .bill_payment?
         Northstar.refuse("not_reversible", "Take this payment back from its bill.")
       when .bill?

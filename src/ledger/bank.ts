@@ -1,6 +1,7 @@
 import type { AccountCode } from "./accounts";
 import { type Books, customerName, vendorName } from "./books";
 import type { IsoDate } from "./calendar";
+import { invoiceNumber } from "./invoices";
 import { type JournalLine, balanceOf, credit, debit } from "./journal";
 import { type Cents, ZERO, cents, subtract, sumBy } from "./money";
 
@@ -72,7 +73,7 @@ export interface ClearingItem {
 export function clearingItems(books: Books): readonly ClearingItem[] {
   const payments = books.invoices.flatMap((invoice) =>
     invoice.payments.map(({ id, on, amount, entryId, bankLineId }): ClearingItem => ({
-      id, side: "in", name: customerName(books, invoice.customerId), detail: `Invoice ${invoice.number}`, on, amount, fee: ZERO, entryId, bankLineId,
+      id, side: "in", name: customerName(books, invoice.customerId), detail: `Invoice ${invoiceNumber(invoice)}`, on, amount, fee: ZERO, entryId, bankLineId,
     })),
   );
   const cards = books.cardBatches.map(({ id, on, amount, fee, entryId, bankLineId }): ClearingItem => ({

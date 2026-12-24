@@ -1,7 +1,7 @@
 import { type BankLine, type BankMatch, type ClearingItem, itemLabel, netOf, sideOf, sizeOf, waitingItems } from "./bank";
 import { type Books, amountDue, customerName, vendorName } from "./books";
 import type { IsoDate } from "./calendar";
-import { invoiceDue } from "./invoices";
+import { invoiceDue, invoiceNumber } from "./invoices";
 import { type Cents, cents, formatMoney, subtract, sumBy } from "./money";
 import { newestFirst, placeOfLine } from "./order";
 
@@ -62,7 +62,7 @@ export interface OpenDocument {
 
 const openInvoices = (books: Books): readonly OpenDocument[] =>
   books.invoices.map((invoice) => ({
-    id: invoice.id, party: customerName(books, invoice.customerId), number: String(invoice.number), on: invoice.issueDate, dueDate: invoice.dueDate, due: invoiceDue(invoice),
+    id: invoice.id, party: customerName(books, invoice.customerId), number: invoiceNumber(invoice), on: invoice.issueDate, dueDate: invoice.dueDate, due: invoiceDue(invoice),
   }));
 
 const openBills = (books: Books): readonly OpenDocument[] =>

@@ -16,7 +16,7 @@ module Northstar
       Selection::List::Bills => {"bills row JOIN vendors party ON (party.org_id, party.id) = (row.org_id, row.vendor_id)",
                                  "TRUE", {"party.name", "row.number"}, "row.bill_date DESC"},
       Selection::List::Invoices => {"invoices row JOIN customers party ON (party.org_id, party.id) = (row.org_id, row.customer_id)",
-                                    "NOT (row.state = 'VOID' AND row.number IS NULL)", {"party.name", "COALESCE('Invoice ' || row.number, 'Draft invoice')"},
+                                    "NOT (row.state = 'VOID' AND row.number IS NULL AND row.reference IS NULL)", {"party.name", "COALESCE('Invoice ' || row.reference, 'Invoice ' || row.number, 'Draft invoice')"},
                                     "row.issue_date DESC, COALESCE(row.number, 2147483647) DESC"},
       Selection::List::BankLines => {"bank_lines row", "TRUE", {"row.description", "to_char(abs(row.amount_cents) / 100.0, 'FM999,999,999,999,999,990.00')"},
                                      "row.on_date DESC"},

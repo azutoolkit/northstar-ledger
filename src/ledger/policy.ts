@@ -44,9 +44,12 @@ export const RECENT_BILLS = 12;
 
 const billsOf = (books: Pick<Books, "bills">, vendorId: string): readonly Bill[] => books.bills.filter((bill) => bill.vendorId === vendorId && !bill.voided);
 
-/** A vendor's last bills that count, the newest first. */
+/**
+ * A vendor's last bills that count, the newest first. One from the opening balances may be the rest of a larger bill, so it
+ * says nothing about what is usual.
+ */
 export const recentBills = (books: Pick<Books, "bills">, vendorId: string): readonly Bill[] =>
-  newestFirst(billsOf(books, vendorId), placeOfBill).slice(0, RECENT_BILLS);
+  newestFirst(billsOf(books, vendorId).filter((bill) => !bill.opening), placeOfBill).slice(0, RECENT_BILLS);
 
 const isAnother = (bill: Bill, proposal: Proposal): boolean => bill.proposalId !== proposal.id;
 

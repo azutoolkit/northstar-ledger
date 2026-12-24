@@ -21,7 +21,7 @@ module Northstar
       DATABASE.transaction do
         org_id = DATABASE.insert.into(:organizations).values(
           name: name, auto_limit_cents: AUTO_LIMIT, min_confidence: MIN_CONFIDENCE, dual_approval_above_cents: DUAL_APPROVAL_ABOVE,
-          sales_tax_bps: 0, bank_opening_cents: 0_i64, bank_balance_cents: 0_i64, auto_post: false, auto_match: false, send_reminders: false,
+          sales_tax_bps: 0, bank_opening_cents: 0_i64, bank_balance_cents: 0_i64, invoices_before: 0, auto_post: false, auto_match: false, send_reminders: false,
         ).last_insert_id
         add_chart(org_id)
         AGENTS.each do |agent|

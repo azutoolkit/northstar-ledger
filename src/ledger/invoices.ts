@@ -46,6 +46,8 @@ export interface Invoice extends InvoiceTerms {
   readonly id: string;
   /** Given when it is finalized, so the sequence has no gaps. */
   readonly number: number | null;
+  /** The number it had in the books kept before. It came with the opening balances. */
+  readonly reference?: string;
   readonly state: "DRAFT" | "ISSUED" | "VOID" | "WRITTEN_OFF";
   readonly preparedBy: string;
   /** Why an agent drafted it. */
@@ -98,7 +100,12 @@ export function creditLines(invoice: Invoice, amount: Cents): readonly JournalLi
 
 export const writeOffLines = (amount: Cents): readonly JournalLine[] => [debit("1025", amount), credit("1020", amount)];
 
-export const invoiceLabel = (invoice: Pick<Invoice, "number">): string => (invoice.number === null ? "Draft invoice" : `Invoice ${invoice.number}`);
+/** What it is called. */
+export const invoiceNumber = ({ number, reference }: Pick<Invoice, "number" | "reference">): string => reference ?? String(number);
+
+export const invoiceLabel = (invoice: Pick<Invoice, "number" | "reference">): string =>
+  invoice.number === null && invoice.reference === undefined ? "Draft invoice" : `Invoice ${invoiceNumber(invoice)}`;
 
 /** A draft that was thrown away. It never reached the ledger, so no list mentions it. */
-export const isDiscarded = (invoice: Pick<Invoice, "state" | "number">): boolean => invoice.state === "VOID" && invoice.number === null;
+export const isDiscarded = (invoice: Pick<Invoice, "state" | "number" | "reference">): boolean =>
+  invoice.state === "VOID" && invoice.number === null && invoice.reference === undefined;

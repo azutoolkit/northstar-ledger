@@ -1,6 +1,7 @@
 import type { Books, Slice } from "@/ledger/books";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
+import type { ListedDocument, OpeningState } from "@/ledger/opening";
 import type { LedgerErrorCode } from "@/ledger/result";
 import { EMPTY, type Ref } from "@/ledger/working-set";
 import { OURS, SignedOut, errorIn } from "./server";
@@ -110,7 +111,7 @@ const CODES = {
 } as const satisfies Record<LedgerErrorCode, true>;
 
 /** What only the server can refuse, in words meant for people. */
-const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement"]);
+const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement", "not_a_list"]);
 
 const isCode = (code: unknown): code is LedgerErrorCode => typeof code === "string" && Object.hasOwn(CODES, code);
 
@@ -138,6 +139,11 @@ export class HttpLedgerClient implements LedgerClient {
     decideOnDocument: async ({ key, actorId, documentId, what }) => void (await this.command(actorId, key, "POST", `/v1/documents/${segment(documentId)}/${what}`, {})),
     importStatement: async ({ key, actorId, name, content }) =>
       (await (await this.command(actorId, key, "POST", "/v1/bank-lines/import", { name, content })).json()) as StatementImported,
+    opening: async (readerId) => (await this.read(readerId, "/v1/opening")) as OpeningState,
+    postOpening: async ({ key, actorId, opening }) => (await (await this.command(actorId, key, "POST", "/v1/opening", { opening })).json()) as OpeningState,
+    takeBackOpening: async ({ key, actorId }) => (await (await this.command(actorId, key, "POST", "/v1/opening/take-back", {})).json()) as OpeningState,
+    readDocumentList: async ({ key, actorId, content }) =>
+      (await (await this.command(actorId, key, "POST", "/v1/opening/list", { content })).json()) as readonly ListedDocument[],
   };
 
   constructor(private readonly options: HttpOptions) {}

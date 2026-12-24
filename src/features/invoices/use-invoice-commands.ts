@@ -3,7 +3,7 @@
 import { useCallback, useMemo } from "react";
 import { useLedger } from "@/data/use-ledger";
 import { type Books, customerName } from "@/ledger/books";
-import { type Invoice, invoiceTotal } from "@/ledger/invoices";
+import { type Invoice, invoiceLabel, invoiceTotal } from "@/ledger/invoices";
 import type { InvoiceCommand, InvoiceOutcome } from "@/ledger/invoicing";
 import { formatMoney } from "@/ledger/money";
 import { useToasts } from "@/ui/toast";
@@ -18,13 +18,13 @@ function sentence(books: Books, { did, invoice }: InvoiceOutcome): string {
     case "record_payment":
       return `Recorded ${formatMoney(invoice.payments.at(-1)?.amount ?? invoiceTotal(invoice))} from ${name}`;
     case "reverse_payment":
-      return `Payment taken back. Invoice ${invoice.number} is owed again.`;
+      return `Payment taken back. ${invoiceLabel(invoice)} is owed again.`;
     case "credit_invoice":
       return `Credited ${formatMoney(invoice.credits.at(-1)?.amount ?? invoiceTotal(invoice))} to ${name}`;
     case "void_invoice":
       return invoice.number === null ? "Draft discarded" : `Invoice ${invoice.number} voided`;
     case "write_off_invoice":
-      return `Invoice ${invoice.number} written off`;
+      return `${invoiceLabel(invoice)} written off`;
   }
 }
 

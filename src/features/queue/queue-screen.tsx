@@ -22,6 +22,8 @@ import { QueueRow } from "./queue-row";
 import { useDecisions } from "./use-decisions";
 import { useIncomingBills } from "./use-incoming-bills";
 
+const BUTTON_LINK = "inline-flex h-9 items-center rounded-lg border border-line-strong bg-surface px-3 font-medium transition hover:bg-selected";
+
 export function QueueScreen() {
   const incoming = useIncomingBills();
   return (
@@ -37,7 +39,8 @@ export function QueueScreen() {
 }
 
 function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpecting: boolean }) {
-  const { actor } = useSession();
+  const { actor, client } = useSession();
+  const mayBringBalances = actor.access === "OWNER" && client.work !== undefined;
   const { mayChange } = useLedger();
   const { approve, refuse } = useDecisions();
   const { id: openId, open, close } = useOpenItem("proposal");
@@ -113,18 +116,22 @@ function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpec
 
   return (
     <>
-      {stopped.length + yours.length === 0 && !isExpecting && (
+      {stopped.length + yours.length === 0 && !isExpecting && (books.lastEntry === 0 && mayBringBalances ? (
+        <EmptyState title="Your books are empty" action={<Link href="/opening" className={BUTTON_LINK}>Bring opening balances</Link>}>
+          Start with what the company has and owes. Or add a bill, and it appears here.
+        </EmptyState>
+      ) : (
         <EmptyState
           title="All caught up"
           action={
-            <Link href="/ledger" className="inline-flex h-9 items-center rounded-lg border border-line-strong bg-surface px-3 font-medium transition hover:bg-selected">
+            <Link href="/ledger" className={BUTTON_LINK}>
               See what was posted
             </Link>
           }
         >
           Nothing needs a decision. New bills appear here when the agent is not sure enough to post them.
         </EmptyState>
-      )}
+      ))}
       <Group title="Stopped" items={stopped} row={row} />
       <Group title="Needs your decision" items={yours} row={row} />
       <Group title="Waiting for someone else" items={waiting} row={row} />

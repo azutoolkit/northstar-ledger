@@ -156,7 +156,9 @@ module Northstar
     end
 
     private def check_voidable(invoice : Invoice) : Nil
-      if invoice.state.void? || invoice.state.written_off?
+      if invoice.reference
+        Northstar.refuse("wrong_state", "This invoice came with the opening balances. Credit it instead.")
+      elsif invoice.state.void? || invoice.state.written_off?
         Northstar.refuse("wrong_state", "This invoice is already closed.")
       elsif !invoice.payments.empty?
         Northstar.refuse("wrong_state", "An invoice with a payment cannot be voided. Credit what is left.")
@@ -197,7 +199,7 @@ module Northstar
     end
 
     private def label(invoice : Invoice) : String
-      "#{@books.customer(invoice.customer_id).try(&.name) || "Unknown customer"}, invoice #{invoice.number}"
+      "#{@books.customer(invoice.customer_id).try(&.name) || "Unknown customer"}, invoice #{invoice.called}"
     end
 
     private def next_number : Int32

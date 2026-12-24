@@ -66,6 +66,11 @@ module Northstar
       found.concat ids(MISKEPT, org_id).map { |code| "The kept balance of #{Chart.find(code).name} is not the sum of its lines" }
       kept = amount("SELECT bank_balance_cents - bank_opening_cents FROM organizations WHERE id = $1", org_id)
       found << "The kept bank balance is not the sum of the bank's lines" unless kept == amount("SELECT SUM(amount_cents) FROM bank_lines WHERE org_id = $1", org_id)
+      if opening = Books.view(org_id, &.opening)
+        cash = opening.lines.select { |line| line.account == "1010" }.sum { |line| line.debit - line.credit }
+        started = amount("SELECT bank_opening_cents FROM organizations WHERE id = $1", org_id)
+        found << "The opening balances put #{Money.format(cash)} in the bank, and it started with #{Money.format(started)}" unless cash == started
+      end
       found
     end
 

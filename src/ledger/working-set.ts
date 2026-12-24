@@ -41,12 +41,20 @@ class Selection {
     this.add("journal", this.books.journal.filter((entry) => ids.has(entry.source.id)));
   }
 
+  /** The entry a document came in with, which for an old one is the opening balances. */
+  private addOrigins(documents: readonly { readonly entryId?: string }[]): void {
+    const ids = new Set(documents.map((document) => document.entryId));
+    this.add("journal", this.books.journal.filter((entry) => ids.has(entry.id)));
+  }
+
   addInFull({ journal = [], bills = [], invoices = [], bankLines = [], proposals = [] }: Roots): void {
     this.addEntries(new Set(journal));
     this.add("bills", this.books.bills.filter((bill) => bills.includes(bill.id)));
     this.add("billPayments", this.books.billPayments.filter((payment) => bills.includes(payment.billId)));
     this.add("invoices", this.books.invoices.filter((invoice) => invoices.includes(invoice.id)));
     this.addPosted(new Set([...bills, ...invoices]));
+    this.addOrigins(this.books.bills.filter((bill) => bills.includes(bill.id)));
+    this.addOrigins(this.books.invoices.filter((invoice) => invoices.includes(invoice.id)));
     this.addBankLines(new Set(bankLines));
     this.addProposals(this.books.proposals.filter((proposal) => proposals.includes(proposal.id)));
   }

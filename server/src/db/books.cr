@@ -187,10 +187,11 @@ module Northstar
     # How far back a vendor's bills say anything about the next one.
     RECENT_BILLS = 12
 
-    # A vendor's last bills that count, the newest first.
+    # A vendor's last bills that count, the newest first. One from the opening balances may be the rest of a larger bill,
+    # so it says nothing about what is usual.
     def recent_bills(vendor_id : String) : Array(Bill)
       ids = ids_from(<<-SQL, vendor_id)
-        SELECT id FROM bills WHERE org_id = $1 AND vendor_id = $2 AND NOT voided ORDER BY bill_date DESC, id COLLATE "C" DESC LIMIT #{RECENT_BILLS}
+        SELECT id FROM bills WHERE org_id = $1 AND vendor_id = $2 AND NOT voided AND opening IS NULL ORDER BY bill_date DESC, id COLLATE "C" DESC LIMIT #{RECENT_BILLS}
         SQL
       ids.compact_map { |id| bill(id) }
     end
@@ -203,11 +204,16 @@ module Northstar
         SQL
     end
 
+    # A bill of this vendor that counts and has this number.
+    def bill_numbered(vendor_id : String, number : String) : Bill?
+      rows(:bills).where(vendor_id: vendor_id, voided: false).where("lower(number) = lower(?)", number).first(as: Bill)
+    end
+
     def add_bill(bill : Bill) : Nil
       DATABASE.insert.into(:bills).values(
         org_id: org_id, id: bill.id, vendor_id: bill.vendor_id, number: bill.number, bill_date: bill.bill_date,
         due_date: bill.due_date, amount_cents: bill.amount, paid_cents: bill.paid, account: bill.account,
-        voided: bill.voided, entry_id: bill.entry_id, proposal_id: bill.proposal_id, revision: bill.revision,
+        voided: bill.voided, entry_id: bill.entry_id, proposal_id: bill.proposal_id, revision: bill.revision, opening: bill.opening,
       ).commit
     end
 
@@ -221,8 +227,8 @@ module Northstar
       ordered(:bills).where(voided: false).where("paid_cents < amount_cents").all(as: Bill).sort_by!(&.due_date)
     end
 
-    def void_bill(id : String) : Nil
-      update(:bills, id).set(voided: true).commit
+    def void_bill(bill : Bill) : Nil
+      update(:bills, bill.id).set(voided: true, revision: bill.revision + 1).commit
     end
 
     def proposal(id : String) : Proposal?
@@ -292,12 +298,14 @@ module Northstar
     end
 
     def last_invoice_number : Int32?
-      rows(:invoices).select(:number).where_not_null(:number).order(number: :desc).limit(1).first(as: Int32)
+      last = rows(:invoices).select(:number).where_not_null(:number).order(number: :desc).limit(1).first(as: Int32) || 0
+      last = {last, DATABASE.query.from(:organizations).select(:invoices_before).where(id: org_id).first!(as: Int32)}.max
+      last if last > 0
     end
 
     def add_invoice(invoice : Invoice) : Nil
       DATABASE.insert.into(:invoices).values(
-        org_id: org_id, id: invoice.id, number: invoice.number, state: invoice.state.to_s,
+        org_id: org_id, id: invoice.id, number: invoice.number, reference: invoice.reference, state: invoice.state.to_s,
         customer_id: invoice.customer_id, issue_date: invoice.issue_date, due_date: invoice.due_date,
         items: json(invoice.items), tax_bps: invoice.tax_bps, prepared_by: invoice.prepared_by, note: invoice.note,
         entry_id: invoice.entry_id, total_cents: invoice.total, paid_cents: invoice.paid,
@@ -422,7 +430,7 @@ module Northstar
       paid = payments.group_by(&.invoice_id)
       invoices.flat_map do |invoice|
         paid[invoice.id].map do |row|
-          WaitingItem.new(row.id, true, customer(invoice.customer_id).try(&.name) || "", "Invoice #{invoice.number}", row.on, row.amount, 0_i64)
+          WaitingItem.new(row.id, true, customer(invoice.customer_id).try(&.name) || "", "Invoice #{invoice.called}", row.on, row.amount, 0_i64)
         end
       end
     end
@@ -469,6 +477,62 @@ module Northstar
         current = invoice(id) || raise "Invoice #{id} is missing"
         save_invoice(current.copy_with(revision: current.revision + 1))
       end
+    end
+
+    # --- Opening balances
+
+    # The entry they were posted with, unless it was taken back.
+    def opening : JournalEntry?
+      ids = ids_from(<<-SQL)
+        SELECT id FROM journal_entries opening WHERE org_id = $1 AND source_type = 'OPENING'
+          AND NOT EXISTS (SELECT 1 FROM journal_entries WHERE org_id = opening.org_id AND reverses_id = opening.id)
+        ORDER BY number DESC LIMIT 1
+        SQL
+      ids.first?.try { |id| entry(id) }
+    end
+
+    # The first day anything is dated, leaving out opening balances that were taken back.
+    def first_day : Day?
+      DATABASE.with_connection(&.query_one(<<-SQL, org_id, as: Time?))
+        SELECT min(day)::date FROM (
+          SELECT min(on_date) AS day FROM bank_lines WHERE org_id = $1
+          UNION ALL
+          SELECT min(posting_date) FROM journal_entries entry WHERE org_id = $1
+            AND NOT (source_type = 'OPENING' AND EXISTS (SELECT 1 FROM journal_entries WHERE org_id = $1 AND reverses_id = entry.id))
+            AND NOT EXISTS (SELECT 1 FROM journal_entries WHERE org_id = $1 AND id = entry.reverses_id AND source_type = 'OPENING')
+        ) AS days
+        SQL
+    end
+
+    # Makes this the first month: adds the ones that are missing from it on, and drops empty ones before it.
+    def start_with(start : Day) : Nil
+      first = periods.first?.try(&.start) || now.at_beginning_of_month.shift(years: 1)
+      while first > start
+        last = first - 1.day
+        first = last.at_beginning_of_month
+        DATABASE.insert.into(:accounting_periods)
+          .values(org_id: org_id, start_date: first, end_date: last, status: PeriodStatus::OPEN.to_s).commit
+      end
+      DATABASE.with_connection(&.exec(<<-SQL, org_id, start))
+        DELETE FROM accounting_periods period WHERE org_id = $1 AND end_date < $2::date AND status = 'OPEN'
+          AND NOT EXISTS (SELECT 1 FROM journal_entries WHERE org_id = $1 AND posting_date BETWEEN period.start_date AND period.end_date)
+        SQL
+    end
+
+    # What the bank held at the start, and the last invoice number of the old books.
+    def bring_forward(bank : Cents, last_invoice : Int32) : Nil
+      DATABASE.with_connection(&.exec(<<-SQL, org_id, bank, last_invoice))
+        UPDATE organizations SET bank_balance_cents = bank_balance_cents - bank_opening_cents + $2, bank_opening_cents = $2, invoices_before = $3
+        WHERE id = $1
+        SQL
+    end
+
+    def bills_of(entry : JournalEntry) : Array(Bill)
+      ordered(:bills).where(entry_id: entry.id).all(as: Bill)
+    end
+
+    def invoices_of(entry : JournalEntry) : Array(Invoice)
+      ordered(:invoices).select(:id).where(entry_id: entry.id).all(as: String).compact_map { |id| invoice(id) }
     end
 
     # --- Commands already done

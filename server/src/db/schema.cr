@@ -12,6 +12,7 @@ module Northstar
       integer :sales_tax_bps
       bigint :bank_opening_cents
       bigint :bank_balance_cents
+      integer :invoices_before
       timestamptz :fixed_now, null: true
       boolean :auto_post
       boolean :auto_match
@@ -149,6 +150,7 @@ module Northstar
       text :entry_id
       text :proposal_id, null: true
       integer :revision
+      boolean :opening, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end
@@ -229,6 +231,7 @@ module Northstar
       bigint :org_id
       text :id
       integer :number, null: true
+      text :reference, null: true
       text :state
       text :customer_id
       date :issue_date

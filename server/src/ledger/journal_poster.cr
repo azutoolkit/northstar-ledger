@@ -23,10 +23,10 @@ module Northstar
       append(draft)
     end
 
-    # Posts the opposite of an entry, dated today. The original stays as it was.
-    def reverse(entry : JournalEntry, source_id : String) : JournalEntry
+    # Posts the opposite of an entry, dated today unless told otherwise. The original stays as it was.
+    def reverse(entry : JournalEntry, source_id : String, on : Day = Dates.of(@now)) : JournalEntry
       post EntryDraft.new(
-        posting_date: Dates.of(@now),
+        posting_date: on,
         source: Source.new(type: SourceType::REVERSAL, id: source_id),
         description: "Reversal of #{entry.description}",
         lines: entry.lines.map(&.reversed),

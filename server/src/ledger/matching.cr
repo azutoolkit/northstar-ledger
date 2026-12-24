@@ -86,7 +86,7 @@ module Northstar
     private def open_documents(line : BankLine) : Array(OpenDocument)
       if line.inward?
         @books.open_invoices.select { |invoice| invoice.issue_date <= line.on }.map do |invoice|
-          OpenDocument.new(invoice.id, @books.customer(invoice.customer_id).try(&.name) || "", invoice.number.to_s, invoice.due)
+          OpenDocument.new(invoice.id, @books.customer(invoice.customer_id).try(&.name) || "", invoice.called, invoice.due)
         end
       else
         @books.open_bills.select { |bill| bill.bill_date <= line.on }.map do |bill|

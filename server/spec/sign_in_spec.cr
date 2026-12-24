@@ -144,7 +144,8 @@ module Northstar::Specs
         next if method.in?("HEAD", "OPTIONS") || path == "/v1/session"
         next if path.starts_with?("/v1/two-step") || path == "/v1/password" # Their own account.
         status, _ = method == "GET" ? visitor.get(path) : visitor.send(path, method: method)
-        {route.path, status == 403}.should eq({route.path, method != "GET"})
+        # Opening balances are an owner's, to see as well.
+        {route.path, status == 403}.should eq({route.path, method != "GET" || path == "/v1/opening"})
       end
     end
 

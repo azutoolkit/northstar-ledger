@@ -40,7 +40,7 @@ module Northstar
     # A draft that was thrown away never reached the ledger, so no list mentions it. Drafts stand before the invoices of
     # their day.
     def self.invoices : History
-      new(:invoices, "invoices", {"issue_date", "COALESCE(number, 2147483647)"}, "NOT (state = 'VOID' AND number IS NULL)")
+      new(:invoices, "invoices", {"issue_date", "COALESCE(number, 2147483647)"}, "NOT (state = 'VOID' AND number IS NULL AND reference IS NULL)")
     end
 
     def self.bank_lines : History

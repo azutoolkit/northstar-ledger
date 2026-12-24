@@ -147,7 +147,9 @@ module Northstar
   # --- Bills
 
   value Bill, id : String, vendor_id : String, number : String, bill_date : Day, due_date : Day, amount : Cents,
-    paid : Cents, account : String, voided : Bool, entry_id : String, proposal_id : String?, revision : Int32 do
+    paid : Cents, account : String, voided : Bool, entry_id : String, proposal_id : String?, revision : Int32,
+    opening : Bool? = nil do
+    # `opening` when it came with the opening balances: its amount is what was left of it then.
     def due : Cents
       voided ? 0_i64 : amount - paid
     end
@@ -200,7 +202,12 @@ module Northstar
   value Invoice, id : String, number : Int32?, state : InvoiceState, customer_id : String, issue_date : Day,
     due_date : Day, items : Array(InvoiceItem), tax_bps : Int32, prepared_by : String, note : String?,
     payments : Array(InvoicePayment) = [] of Northstar::InvoicePayment, credits : Array(CreditNote) = [] of Northstar::CreditNote,
-    entry_id : String?, revision : Int32 do
+    entry_id : String?, revision : Int32, reference : String? = nil do
+    # What it is called. One that came with the opening balances keeps the number it had, as `reference`.
+    def called : String
+      reference || number.to_s
+    end
+
     def subtotal : Cents
       items.sum(&.total)
     end
@@ -229,6 +236,23 @@ module Northstar
       due > 0 && due_date < today
     end
   end
+
+  # --- Opening balances: what a company brings along from the books it kept before
+
+  value OpeningInvoice, customer : String, email : String?, number : String, issue_date : Day, due_date : Day, due : Cents
+  value OpeningBill, vendor : String, number : String, bill_date : Day, due_date : Day, due : Cents
+  # On the account's normal side. Below zero is on the other one.
+  value OpeningBalance, account : String, amount : Cents
+
+  # Everything as it was at the start of the first day.
+  value OpeningBalances, start : Day, bank : Cents, invoices : Array(OpeningInvoice), bills : Array(OpeningBill),
+    balances : Array(OpeningBalance), next_invoice : Int32?
+
+  # What the form starts from. `kept` is the reason they can no longer be taken back.
+  value OpeningState, entry : JournalEntry?, kept : String?, months : Array(String), next_invoice : Int32
+
+  # A row of a list from the old books, as far as it could be read. A person fills in the rest.
+  value ListedDocument, party : String, email : String?, number : String, issued : String?, due_date : String?, due : Cents?
 
   # --- The bank
 

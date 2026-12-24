@@ -7,7 +7,7 @@ import { Refused, type WorkClient } from "./client";
 import { useSession } from "./session";
 import { BOOKS_KEY } from "./use-ledger";
 
-type Asking<T> = (work: WorkClient, by: { readonly key: string; readonly actorId: string }) => Promise<T>;
+export type Asking<T> = (work: WorkClient, by: { readonly key: string; readonly actorId: string }) => Promise<T>;
 
 /** Asks the server for work that shows its result later. Null when nobody would do it, or this person may not ask. */
 export function useWork() {

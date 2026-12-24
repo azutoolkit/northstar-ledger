@@ -21,11 +21,19 @@ module Northstar::Http
     def call : Azu::Response::Json(StatementImported)
       input = import_statement_request
       kept = {name: Work::BillAnswer.clean(input.name), digest: Digest::SHA256.hexdigest(input.content)}
+      # Before the books are held for this company: nobody should wait for a file to be read.
+      lines = read(input.content)
       perform(kept, StatementImported) do |books, _actor, now|
-        imported = StatementImport.new(books, now).add(Statement.read(input.content))
+        imported = StatementImport.new(books, now).add(lines)
         Work::BankMatching.ask(books) if imported.added > 0
         imported
       end
+    end
+
+    private def read(content : String) : Array(Statement::Line)
+      Statement.read(content)
+    rescue ex : Refusal
+      raise Http.error(ex)
     end
   end
 end

@@ -104,6 +104,13 @@ with a row that cannot be read changes nothing. Lines the books already have are
 safe. With `organizations.auto_match` on, the worker then matches new lines that have exactly one exact answer. It never
 matches a line again that a person has undone.
 
+**Opening balances.** `POST /v1/opening` is for owners. It takes what the company had and owed at the start of one of the
+last 13 months: the bank balance, the open invoices, the unpaid bills and every other account. They are posted as one
+entry of the type `OPENING`, which must balance. Old invoices keep their number as `reference`, and old bills count for
+finding duplicates but not as evidence for automatic posting. `POST /v1/opening/take-back` reverses all of it on the same
+day, until the month is locked or one of the documents was paid or credited. `POST /v1/opening/list` reads a CSV list of
+invoices or bills and posts nothing.
+
 **Closing a month.** `POST /v1/periods/:start/lock` is for owners, one month after the other, once the month is over. It
 is refused while the ledger and its documents disagree, and it cannot be taken back: corrections go into a later month.
 

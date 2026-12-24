@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { useLedger, useOpened } from "@/data/use-ledger";
 import { type Books, findById, personName } from "@/ledger/books";
 import { reversibleBill } from "@/ledger/commands";
+import { invoiceNumber } from "@/ledger/invoices";
 import { type JournalEntry, type SourceType, findReversal, totalDebit } from "@/ledger/journal";
 import { Facts, Section } from "@/features/shared/facts";
 import { dateTime, longDate } from "@/features/shared/format";
@@ -70,7 +71,7 @@ function Entry({ books, entry, onOpen }: { readonly books: Books; readonly entry
     ["Recorded", dateTime(entry.postedAt)],
   ];
   if (bill) facts.push(["Bill", <Link key="bill" href={`/bills?bill=${bill.id}`} className={linkStyle}>{bill.number}</Link>]);
-  if (invoice) facts.push(["Invoice", <Link key="invoice" href={`/invoices?invoice=${invoice.id}`} className={linkStyle}>{invoice.number}</Link>]);
+  if (invoice) facts.push(["Invoice", <Link key="invoice" href={`/invoices?invoice=${invoice.id}`} className={linkStyle}>{invoiceNumber(invoice)}</Link>]);
   if (line) facts.push(["Bank line", <Link key="line" href={`/bank?line=${line.id}`} className={linkStyle}>{line.description}</Link>]);
   if (original) facts.push(["Reverses", entryLink(original)]);
   if (reversal) facts.push(["Reversed by", entryLink(reversal)]);

@@ -37,6 +37,8 @@ export interface Bill {
   readonly entryId: string;
   readonly proposalId?: string;
   readonly revision: number;
+  /** It came with the opening balances: its amount is what was left of it then. */
+  readonly opening?: true;
 }
 
 /** The parts of a proposal a reviewer may correct. */

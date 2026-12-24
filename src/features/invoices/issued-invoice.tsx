@@ -104,7 +104,7 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
       <Items invoice={invoice} />
       <EntryHistory
         books={books}
-        entries={entriesOf(books.journal, invoice.id)}
+        entries={entriesOf(books.journal, invoice)}
         action={(entry) => {
           const payment = invoice.payments.find((candidate) => candidate.entryId === entry.id);
           if (payment?.bankLineId) return <Link href={`/bank?line=${payment.bankLineId}`} className={linkStyle}>In the bank</Link>;

@@ -2,7 +2,7 @@ import { type Books, customerName, findById } from "./books";
 import { type IsoDate, dateOf } from "./calendar";
 import type { Applied, Context } from "./commands";
 import {
-  type Invoice, type InvoiceTerms, amountCredited, creditLines, invoiceDue, invoiceStatus, issueLines, paymentLines, writeOffLines,
+  type Invoice, type InvoiceTerms, amountCredited, creditLines, invoiceDue, invoiceNumber, invoiceStatus, issueLines, paymentLines, writeOffLines,
 } from "./invoices";
 import { type EntryDraft, type JournalEntry, post, reversedLines } from "./journal";
 import { type Cents, formatMoney } from "./money";
@@ -88,7 +88,7 @@ function draftWith(books: Books, command: OnInvoice & { readonly terms: InvoiceT
   return ok({ ...found.value, ...terms, revision: found.value.revision + 1 });
 }
 
-const labelOf = (books: Books, invoice: Invoice): string => `${customerName(books, invoice.customerId)}, invoice ${invoice.number}`;
+const labelOf = (books: Books, invoice: Invoice): string => `${customerName(books, invoice.customerId)}, invoice ${invoiceNumber(invoice)}`;
 
 function postFor(
   books: Books,
@@ -197,6 +197,7 @@ function creditInvoice(books: Books, command: Extract<InvoiceCommand, { type: "c
 
 /** Whether an invoice can be voided, and if not, why. */
 export function voidable(invoice: Invoice): Result<Invoice> {
+  if (invoice.reference !== undefined) return fail("wrong_state", "This invoice came with the opening balances. Credit it instead.");
   if (invoice.state === "VOID" || invoice.state === "WRITTEN_OFF") return fail("wrong_state", "This invoice is already closed.");
   if (invoice.payments.length > 0) return fail("wrong_state", "An invoice with a payment cannot be voided. Credit what is left.");
   if (amountCredited(invoice) > 0) return fail("wrong_state", "An invoice with a credit note cannot be voided. Credit what is left.");

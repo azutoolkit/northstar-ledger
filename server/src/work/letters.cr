@@ -34,10 +34,10 @@ module Northstar::Work
       return unless customer && (email = customer.email)
       late = (Dates.of(@books.now) - invoice.due_date).days
       reply_to = @books.people.find { |person| person.id == invoice.prepared_by }.try(&.email)
-      message email, "Invoice #{invoice.number} from #{company} is #{late} days late", <<-TEXT, reply_to
+      message email, "Invoice #{invoice.called} from #{company} is #{late} days late", <<-TEXT, reply_to
         Hello #{customer.name},
 
-        Invoice #{invoice.number} was due on #{long(invoice.due_date)}. #{Money.format(invoice.due)} US dollars are still open.
+        Invoice #{invoice.called} was due on #{long(invoice.due_date)}. #{Money.format(invoice.due)} US dollars are still open.
 
         If you have paid in the last few days, thank you, and please ignore this. If something about the invoice is not
         right, reply to this email.

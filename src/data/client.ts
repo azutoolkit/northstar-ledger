@@ -1,6 +1,7 @@
 import type { Books, Slice } from "@/ledger/books";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
+import type { ListedDocument, OpeningBalances, OpeningState } from "@/ledger/opening";
 import type { LedgerError } from "@/ledger/result";
 import type { Ref } from "@/ledger/working-set";
 
@@ -44,6 +45,11 @@ export interface WorkClient {
   decideOnDocument(request: Asked & { readonly documentId: string; readonly what: "retry" | "dismiss" }): Promise<void>;
   /** `content` is the text of a CSV file. */
   importStatement(request: Asked & { readonly name: string; readonly content: string }): Promise<StatementImported>;
+  opening(readerId: string): Promise<OpeningState>;
+  postOpening(request: Asked & { readonly opening: OpeningBalances }): Promise<OpeningState>;
+  takeBackOpening(request: Asked): Promise<OpeningState>;
+  /** Reads a list of open invoices or unpaid bills from the text of a CSV file. Posts nothing. */
+  readDocumentList(request: Asked & { readonly content: string }): Promise<readonly ListedDocument[]>;
 }
 
 /** Everything the interface needs from whoever keeps the books. */

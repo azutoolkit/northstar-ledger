@@ -26,9 +26,12 @@ export interface BankOutcome {
   readonly entries: readonly JournalEntry[];
 }
 
-/** Where a bank line without a document may go. Control accounts are left out: they must agree with their documents. */
+/**
+ * Where a bank line without a document may go: what is owed besides bills is paid straight from the bank. Control accounts are
+ * left out, because they must agree with their documents.
+ */
 export const DIRECT_ACCOUNTS: readonly Account[] = ACCOUNTS.filter(
-  ({ code, category }) => category === "Expense" || code === "4010" || code === "3010",
+  ({ code, category }) => category === "Expense" || ["4010", "3010", "2030", "2100", "2200", "2500"].includes(code),
 );
 
 interface Settled {

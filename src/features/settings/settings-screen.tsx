@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { ON_SERVER, useSession } from "@/data/session";
+import { linkStyle } from "@/features/shared/link-style";
 import { Page } from "@/features/shared/page";
 import { Automation, Limits } from "./policy-settings";
 import { People } from "./people";
@@ -21,6 +23,13 @@ export function SettingsScreen() {
             <>
               <People isOwner={isOwner} />
               <Security />
+              {isOwner && (
+                <Group title="Opening balances">
+                  <p className="px-3 text-pretty text-muted">
+                    What the company had and owed when these books began. <Link href="/opening" className={`text-ink ${linkStyle}`}>See opening balances</Link>
+                  </p>
+                </Group>
+              )}
             </>
           ) : (
             <Group title="People and security">

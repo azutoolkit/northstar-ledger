@@ -39,6 +39,8 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - What separates the bank balance from Cash is always exactly the lines not matched yet. Undoing a match posts the
   opposite entries.
 - Months are locked for good, in order, by an owner, once they are over and while the ledger agrees with its documents.
+- Books may begin with what the company had and owed before: an owner brings it along under **Settings**, on the server only.
+  Money that was on its way then stays an open invoice or an unpaid bill until it reaches the bank.
 - Owners decide who is in the company, its limits, and what may happen without a person. Bookkeepers do the daily work.
   Viewers only look.
 - The score comes from the evidence in the books, never from the agent's own claim.

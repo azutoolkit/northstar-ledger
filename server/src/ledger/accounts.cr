@@ -15,11 +15,17 @@ module Northstar
       Account.new("1025", "Allowance for Bad Debt", "Asset", contra: true),
       Account.new("1030", "AR Clearing", "Asset"),
       Account.new("1040", "Inventory", "Asset"),
+      Account.new("1050", "Prepaid Expenses", "Asset"),
       Account.new("1510", "Equipment", "Asset"),
+      Account.new("1520", "Accumulated Depreciation", "Asset", contra: true),
       Account.new("2010", "Accounts Payable", "Liability"),
       Account.new("2020", "AP Clearing", "Liability"),
+      Account.new("2030", "Credit Cards", "Liability"),
       Account.new("2100", "Sales Tax Payable", "Liability"),
+      Account.new("2200", "Payroll Liabilities", "Liability"),
+      Account.new("2500", "Loans", "Liability"),
       Account.new("3010", "Owner's Equity", "Equity"),
+      Account.new("3020", "Retained Earnings", "Equity"),
       Account.new("4010", "Sales Revenue", "Revenue"),
       Account.new("4020", "Sales Returns", "Revenue", contra: true),
       Account.new("5010", "Software", "Expense"),
@@ -45,9 +51,14 @@ module Northstar
       find(code).category == "Expense" || code.in?("1040", "1510")
     end
 
-    # Where a bank line without a document may go.
+    # What only its documents may move.
+    def self.control?(code : String) : Bool
+      code.in?("1010", "1020", "1030", "2010", "2020")
+    end
+
+    # Where a bank line without a document may go: what is owed besides bills is paid straight from the bank.
     def self.direct?(code : String) : Bool
-      find(code).category == "Expense" || code.in?("4010", "3010")
+      find(code).category == "Expense" || code.in?("4010", "3010", "2030", "2100", "2200", "2500")
     end
   end
 end

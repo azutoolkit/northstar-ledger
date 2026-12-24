@@ -76,7 +76,7 @@ export function BillDetails({ books, bill }: { readonly books: Books; readonly b
         items={[
           ["Bill date", longDate(bill.billDate)],
           ["Due date", longDate(bill.dueDate)],
-          ["Account", accountOf(bill.account).name],
+          ["Account", bill.opening ? "In the opening balances" : accountOf(bill.account).name],
           ["Amount", <Money key="amount" amount={bill.amount} />],
           ["Paid", <Money key="paid" amount={bill.paid} />],
           ...(bill.proposalId && !bill.voided
@@ -86,7 +86,7 @@ export function BillDetails({ books, bill }: { readonly books: Books; readonly b
       />
       <EntryHistory
         books={books}
-        entries={entriesOf(books.journal, bill.id)}
+        entries={entriesOf(books.journal, bill)}
         action={(entry) => {
           const payment = books.billPayments.find((candidate) => candidate.entryId === entry.id);
           if (payment?.bankLineId) return <Link href={`/bank?line=${payment.bankLineId}`} className={linkStyle}>In the bank</Link>;
