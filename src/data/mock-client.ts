@@ -1,10 +1,11 @@
+import { type MonthActivity, activityOf } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import { type Outcome, applyCommand } from "@/ledger/commands";
 import { type History, type HistoryPage, pageOf } from "@/ledger/history";
 import { searchBooks } from "@/ledger/search";
 import { type Ref, closureOf, workingSet } from "@/ledger/working-set";
 import { Refused, type Request, type SampleClient, Unreachable } from "./client";
-import { NOW } from "./clock";
+import { NOW, TODAY } from "./clock";
 import { sampleBooks } from "./seed";
 
 /** The number goes up when the shape of the books changes, so an older save is left alone instead of misread. */
@@ -54,6 +55,11 @@ export class MockLedgerClient implements SampleClient {
   async open(_readerId: string, { list, id }: Ref): Promise<Slice> {
     await this.arrive();
     return closureOf(this.read().books, { [list]: [id] });
+  }
+
+  async activity(): Promise<readonly MonthActivity[]> {
+    await this.arrive();
+    return activityOf(this.read().books.journal, TODAY);
   }
 
   async search(_readerId: string, text: string): Promise<Slice> {

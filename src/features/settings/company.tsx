@@ -8,7 +8,7 @@ import { useAsking } from "@/features/account/use-asking";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { useToasts } from "@/ui/toast";
-import { Group } from "./group";
+import { Group } from "@/features/shared/group";
 
 export function Company({ isOwner }: { readonly isOwner: boolean }) {
   const { actor, company, refresh } = useSession();

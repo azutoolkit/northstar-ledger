@@ -7,7 +7,7 @@ import { formatMoney, parseMoney } from "@/ledger/money";
 import { Button } from "@/ui/button";
 import { Field, Switch } from "@/ui/field";
 import { useToasts } from "@/ui/toast";
-import { Group } from "./group";
+import { Group } from "@/features/shared/group";
 
 interface PolicyProps {
   readonly policy: PolicySettings;
@@ -20,7 +20,15 @@ const SWITCHES = [
   { name: "sendReminders", label: "Send reminders", detail: "To customers 3, 14 and 30 days after an invoice was due, and to approvers about bills that have waited two days." },
 ] as const satisfies readonly { name: keyof PolicySettings; label: string; detail: string }[];
 
-export function Automation({ policy, isOwner }: PolicyProps) {
+type SwitchName = (typeof SWITCHES)[number]["name"];
+
+interface SwitchesProps extends PolicyProps {
+  /** What to say under each, when it is not what the switch is for. */
+  readonly details?: Readonly<Record<SwitchName, string>>;
+}
+
+/** What may happen without a person. */
+export function Switches({ policy, isOwner, details }: SwitchesProps) {
   const { run } = useLedger();
   const { show } = useToasts();
   const id = useId();
@@ -29,7 +37,7 @@ export function Automation({ policy, isOwner }: PolicyProps) {
     if (!result.ok) show({ text: result.error.message, tone: "problem" });
   };
   return (
-    <Group title="Without asking anyone">
+    <>
       <ul>
         {SWITCHES.map(({ name, label, detail }) => (
           <li key={name} className="border-b py-2.5 last:border-b-0">
@@ -41,11 +49,19 @@ export function Automation({ policy, isOwner }: PolicyProps) {
               onChange={(event) => turn({ [name]: event.target.checked })}
               className="px-3"
             />
-            <p id={`${id}-${name}`} className="max-w-xl px-3 pb-1 text-pretty text-muted">{detail}</p>
+            <p id={`${id}-${name}`} className="max-w-xl px-3 pb-1 text-pretty text-muted">{details?.[name] ?? detail}</p>
           </li>
         ))}
       </ul>
       {!isOwner && <p className="mt-3 px-3 text-muted">Only an owner can change these.</p>}
+    </>
+  );
+}
+
+export function Automation(props: PolicyProps) {
+  return (
+    <Group title="Without asking anyone">
+      <Switches {...props} />
     </Group>
   );
 }

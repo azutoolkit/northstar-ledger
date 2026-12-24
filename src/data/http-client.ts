@@ -1,3 +1,4 @@
+import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
@@ -168,6 +169,10 @@ export class HttpLedgerClient implements LedgerClient {
         throw error;
       },
     );
+  }
+
+  async activity(readerId: string): Promise<readonly MonthActivity[]> {
+    return (await this.read(readerId, "/v1/activity")) as readonly MonthActivity[];
   }
 
   async search(readerId: string, text: string): Promise<Slice> {

@@ -68,6 +68,7 @@ module Northstar::Specs
       end
       after.should be_nil
     end
+    JSON.parse(company.get("/v1/activity").body).should eq reading["activity"]
     reading["opened"].as_a.each do |one|
       path = one["path"].as_s
       {path, ids_in(JSON.parse(company.get(path).body), whole)}.should eq({path, one["rows"]})

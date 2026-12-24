@@ -20,6 +20,19 @@ module Northstar::Specs
       seen.size.should eq company.books["journal"].as_a.size - 1 - History::PAGE_SIZE
     end
 
+    it "adds up six months, with an entry in the month of its posting date" do
+      company = Company.new
+      activity = -> { JSON.parse(company.get("/v1/activity", actor: "elena").body).as_a }
+      before = activity.call
+      before.map(&.["start"].as_s).should eq %w[2026-07-01 2026-08-01 2026-09-01 2026-10-01 2026-11-01 2026-12-01]
+      before.first["net"].as_h.should be_empty
+      company.send("/v1/proposals/p-meridian/approve", {revision: 1}).status_code.should eq 200
+      after = activity.call
+      after[...-1].should eq before[...-1]
+      (after.last["net"]["5080"].as_i64 - (before.last["net"]["5080"]?.try(&.as_i64) || 0)).should eq 128_450
+      after.flat_map(&.["net"].as_h.keys).uniq!.all?(&.in?(Chart::RESULT)).should be_true
+    end
+
     it "refuses places, accounts and filters that do not exist" do
       company = Company.new
       ["after=", "after=x", "after=2026-12-01", "after=2026-13-01~1~x", "after=2026-12-01~-1~x", "after=2026-12-01~1~%00", "account=9999", "account=%00"].each do |query|
@@ -38,7 +51,7 @@ module Northstar::Specs
     end
 
     it "is closed to strangers, and shows a company nothing of another one" do
-      paths = %w[/v1/entries /v1/bills /v1/invoices /v1/bank-lines /v1/entries/je-1 /v1/proposals/p-meridian /v1/books]
+      paths = %w[/v1/entries /v1/bills /v1/invoices /v1/bank-lines /v1/entries/je-1 /v1/proposals/p-meridian /v1/books /v1/activity]
       paths.each { |path| {path, Visitor.new.get(path).first}.should eq({path, 401}) }
       Visitor.new.send("/v1/search", {q: "meridian"}).first.should eq 401
 
@@ -47,6 +60,7 @@ module Northstar::Specs
       visitor.sign_in(office.email)
       visitor.get("/v1/entries/je-1").first.should eq 404
       visitor.get("/v1/proposals/p-meridian").first.should eq 404
+      visitor.get("/v1/activity")[1].as_a.all?(&.["net"].as_h.empty?).should be_true
       visitor.get("/v1/entries")[1]["rows"]["journal"].as_a.should be_empty
       visitor.send("/v1/search", {q: "meridian"})[1]["proposals"].as_a.should be_empty
     end

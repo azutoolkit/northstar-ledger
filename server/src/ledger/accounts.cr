@@ -41,6 +41,8 @@ module Northstar
     ]
 
     BY_CODE = ACCOUNTS.index_by(&.code)
+    # What a month's result is made of.
+    RESULT = ACCOUNTS.select(&.category.in?("Revenue", "Expense")).map(&.code)
 
     def self.find(code : String) : Account
       BY_CODE[code]? || Northstar.refuse("invalid_input", "There is no account #{code}.")

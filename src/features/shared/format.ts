@@ -1,5 +1,6 @@
 import { now, today } from "@/data/clock";
 import { type IsoDate, dateOf, daysBetween } from "@/ledger/calendar";
+import type { Cents } from "@/ledger/money";
 
 const format = (options: Intl.DateTimeFormatOptions) => {
   const formatter = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...options });
@@ -8,6 +9,8 @@ const format = (options: Intl.DateTimeFormatOptions) => {
 
 export const shortDate = format({ month: "short", day: "numeric" });
 export const longDate = format({ month: "long", day: "numeric", year: "numeric" });
+export const shortMonth = format({ month: "short" });
+export const fullMonth = format({ month: "long" });
 export const dateTime = format({ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 export function age(instant: string): string {
@@ -37,3 +40,10 @@ export const isToday = (instant: string): boolean => dateOf(instant) === today()
 
 /** Shows only the end of an account number, the way banks do. */
 export const maskedAccount = (last4: string): string => `••${last4}`;
+
+export const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
+
+const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+/** "12.4K", where there is no room for more. The exact amount is always somewhere near. */
+export const compactMoney = (amount: Cents): string => COMPACT.format(amount / 100);

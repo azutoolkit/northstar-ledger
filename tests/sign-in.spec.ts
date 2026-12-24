@@ -13,7 +13,7 @@ async function signIn(page: Page, email: string, password = PASSWORD): Promise<v
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-const atHome = (page: Page) => expect(page.getByRole("heading", { level: 1, name: "Queue" })).toBeVisible({ timeout: 15_000 });
+const startsOn = (page: Page, name: "Overview" | "Queue") => expect(page.getByRole("heading", { level: 1, name })).toBeVisible({ timeout: 15_000 });
 
 test("an owner joins with a link, signs out and comes back to where they were going", async ({ page, browser }) => {
   const office = openOffice();
@@ -23,7 +23,7 @@ test("an owner joins with a link, signs out and comes back to where they were go
   expect(page.url()).not.toContain("#");
   await page.getByLabel(/^Password/).fill(PASSWORD);
   await page.getByRole("button", { name: "Join" }).click();
-  await atHome(page);
+  await startsOn(page, "Overview");
   await page.getByRole("button", { name: /Ada Marsh/ }).click();
   await expect(page.getByText("Acting as")).toHaveCount(0);
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -41,12 +41,47 @@ test("an owner joins with a link, signs out and comes back to where they were go
   await expect(stranger.getByRole("heading", { name: "This link no longer works" })).toBeVisible();
 });
 
+test("an owner starts on the overview, a bookkeeper on the queue, and a link leads where it says", async ({ page, browser }) => {
+  const office = openOffice();
+  await page.goto(linkFor(office.email));
+  await page.getByLabel(/^Password/).fill(PASSWORD);
+  await page.getByRole("button", { name: "Join" }).click();
+  await startsOn(page, "Overview");
+  const email = `tom-${crypto.randomUUID()}@office.example`;
+  const invited = await page.request.post("/v1/people", {
+    data: { name: "Tom Lind", email, access: "BOOKKEEPER" },
+    headers: { "X-Requested-With": "northstar", "Idempotency-Key": crypto.randomUUID() },
+  });
+  expect(invited.ok()).toBe(true);
+
+  await page.context().clearCookies();
+  await page.goto("/");
+  await expect(page).toHaveURL("/sign-in");
+  await signIn(page, office.email);
+  await startsOn(page, "Overview");
+  await page.context().clearCookies();
+  await page.goto("/?proposal=p-1");
+  await expect(page).toHaveURL(/\/sign-in\?next=/);
+  await signIn(page, office.email);
+  await expect(page).toHaveURL("/?proposal=p-1");
+
+  const tom = await browser.newPage();
+  await tom.goto(linkFor(email));
+  await tom.getByLabel(/^Password/).fill(PASSWORD);
+  await tom.getByRole("button", { name: "Join" }).click();
+  await startsOn(tom, "Queue");
+  await tom.context().clearCookies();
+  await tom.goto("/sign-in");
+  await signIn(tom, email);
+  await startsOn(tom, "Queue");
+});
+
 test("a new password signs everybody out", async ({ page, browser }) => {
   const office = openOffice();
   await page.goto(linkFor(office.email));
   await page.getByLabel(/^Password/).fill(PASSWORD);
   await page.getByRole("button", { name: "Join" }).click();
-  await atHome(page);
+  await startsOn(page, "Overview");
 
   const elsewhere = await browser.newPage();
   await elsewhere.goto("/forgot-password");
@@ -56,7 +91,7 @@ test("a new password signs everybody out", async ({ page, browser }) => {
   await elsewhere.goto(linkFor(office.email));
   await elsewhere.getByLabel(/^Password/).fill("another long password");
   await elsewhere.getByRole("button", { name: "Change password" }).click();
-  await atHome(elsewhere);
+  await startsOn(elsewhere, "Overview");
 
   await page.reload();
   await expect(page).toHaveURL(/\/sign-in/);
@@ -65,7 +100,7 @@ test("a new password signs everybody out", async ({ page, browser }) => {
 test("the sample is one press away and never leads off the site", async ({ page }) => {
   await page.goto("/sign-in?next=https://evil.example/");
   await page.getByRole("button", { name: "Try the sample company" }).click();
-  await atHome(page);
+  await startsOn(page, "Queue");
   await expect(page).toHaveURL("/");
 });
 
@@ -89,7 +124,7 @@ test("going back after signing out shows no books", async ({ page }) => {
   await page.goto(linkFor(office.email));
   await page.getByLabel(/^Password/).fill(PASSWORD);
   await page.getByRole("button", { name: "Join" }).click();
-  await atHome(page);
+  await startsOn(page, "Overview");
   // What a browser does that kept the page as it was.
   await page.context().clearCookies();
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));

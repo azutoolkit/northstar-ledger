@@ -7,6 +7,7 @@ const settle = async (page: Page) => {
 };
 
 const VIEWS: readonly { readonly name: string; readonly path: string; readonly keys?: string }[] = [
+  { name: "overview", path: "/overview" },
   { name: "queue", path: "/" },
   { name: "ledger", path: "/ledger" },
   { name: "bills", path: "/bills" },
@@ -50,7 +51,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 for (const width of [320, 390, 768, 2560]) {
   test(`nothing scrolls sideways at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ["/", "/ledger", "/bills", "/invoices", "/bank", "/bank?line=line-41", "/?proposal=p-cascadia", "/invoices?invoice=new", "/invoices?invoice=inv-bluebird-2026-11-20"]) {
+    for (const path of ["/", "/overview", "/ledger", "/bills", "/invoices", "/bank", "/bank?line=line-41", "/?proposal=p-cascadia", "/invoices?invoice=new", "/invoices?invoice=inv-bluebird-2026-11-20"]) {
       await enterSample(page);
       await page.goto(path);
       await settle(page);

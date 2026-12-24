@@ -11,7 +11,7 @@ async function join(page: Page): Promise<void> {
   await page.goto(linkFor(openOffice().email));
   await page.getByLabel(/^Password/).fill("a long enough password");
   await page.getByRole("button", { name: "Join" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Queue" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible({ timeout: 15_000 });
 }
 
 test("a browser that keeps the books itself offers no opening balances", async ({ page }) => {

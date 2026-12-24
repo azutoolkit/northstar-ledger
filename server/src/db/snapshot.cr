@@ -1,3 +1,4 @@
+require "./activity"
 require "./books"
 require "./history"
 require "./incoming_documents"
@@ -60,6 +61,10 @@ module Northstar
         Search.find(org_id, text, into: selection)
         slice(org_id, selection)
       end
+    end
+
+    def activity(org_id : Int64) : Array(MonthActivity)
+      consistently { Activity.read(org_id, Books.view(org_id, &.now)) }
     end
 
     private def consistently(& : -> T) : T forall T

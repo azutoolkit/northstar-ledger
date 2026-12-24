@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AccountRefused, type LinkShown, accounts } from "@/data/accounts";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
+import { landingPage } from "./landing";
 import { Intro, QuietLink, SHORTEST_PASSWORD, Trouble } from "./parts";
 import { useAsking } from "./use-asking";
 
@@ -36,7 +37,7 @@ export function ChoosePasswordForm() {
     event.preventDefault();
     const password = String(new FormData(event.currentTarget).get("password") ?? "");
     await ask(async () => {
-      if (await accounts.useLink(token.current, password)) location.replace("/");
+      if (await accounts.useLink(token.current, password)) location.replace(await landingPage());
       else setNeedsSignIn(true);
     });
   };

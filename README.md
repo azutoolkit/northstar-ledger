@@ -32,6 +32,11 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
   a known one only in being an LLC or an Inc. never posts by itself. The screen says why.
 - In the sample, up to 1,000.00 with a score of 90 or more is posted automatically, and above 10,000.00 two people must
   approve. **Settings** changes both, and what a customer has agreed to: days to pay, and the email for reminders.
+- **Overview** shows where the company stands: cash, what is owed, what needs attention, the next 30 days, the last months, and
+  the switches for what happens without a person. The cash ahead assumes that everybody pays on the day it is due, and leaves
+  out late invoices and undecided bills. What is left over in a month is no profit: stock is an asset here, and using it is
+  never posted.
+- After signing in, owners start on the overview and everybody else on the queue, unless a link led somewhere.
 - Whoever adds bills of one vendor cannot approve them alone once they pass that limit together within 30 days.
 - Without a bill behind it, only an owner may go above the limit: a credit note, a write-off, voiding an invoice, a bank fee
   or a bank line put straight on an account. A write-off counts what was credited before.
@@ -57,7 +62,7 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 ## Keys
 
 `J` `K` move, `Enter` opens, `A` approves, `E` edits, `R` rejects, `Z` undoes. On an invoice, `P` records a payment and `C`
-credits it; `N` starts a new one. `M` matches a bank line. `1` to `7` change screen, `Cmd` or `Ctrl` + `K` searches, `?` lists them all.
+credits it; `N` starts a new one. `M` matches a bank line. `0` to `7` change screen, `Cmd` or `Ctrl` + `K` searches, `?` lists them all.
 
 ## Structure
 

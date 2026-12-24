@@ -5,20 +5,22 @@ import { accounts } from "@/data/accounts";
 import { ON_SERVER } from "@/data/session";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
+import { landingPage } from "./landing";
 import { Intro, QuietLink, Trouble } from "./parts";
 import { useAsking } from "./use-asking";
 
 /**
- * Where they were going. Only ever a page of this site, whatever the address says. It stays a whole address: the path of
+ * Where they were going, if anywhere. Only ever a page of this site, whatever the address says. It stays a whole address: the path of
  * "/.//evil.example" alone is "//evil.example", which is another site.
  */
-function destination(): string {
-  const next = URL.parse(new URLSearchParams(location.search).get("next") ?? "/", location.origin);
-  return next?.origin === location.origin ? next.href : "/";
+function askedFor(): string | null {
+  const next = new URLSearchParams(location.search).get("next");
+  const url = next === null ? null : URL.parse(next, location.origin);
+  return url?.origin === location.origin ? url.href : null;
 }
 
 /** Loads the page anew, so nothing of whoever was here before is left in memory. */
-const enter = () => location.replace(destination());
+const enter = (start = "/") => location.replace(askedFor() ?? start);
 
 export function SignInForm() {
   const { busy, problem, ask } = useAsking();
@@ -36,7 +38,7 @@ export function SignInForm() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "");
-    if (await ask(() => accounts.signIn(text("email"), text("password"), text("code")))) enter();
+    if (await ask(() => accounts.signIn(text("email"), text("password"), text("code")))) enter(await landingPage());
   };
   const trySample = async () => {
     if (await ask(accounts.startSample)) enter();
