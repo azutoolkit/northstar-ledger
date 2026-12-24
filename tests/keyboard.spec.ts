@@ -46,6 +46,21 @@ test("keys act on the bill in the drawer when it was opened by a link", async ({
   await expect(page.getByText("Choose a bill first")).toHaveCount(0);
 });
 
+test("Enter and then A, as fast as keys can go, acts in the drawer and not on the list", async ({ page }) => {
+  await visit(page);
+  await row(page, "Northline").focus();
+  await page.evaluate(async () => {
+    const button = document.activeElement;
+    if (!(button instanceof HTMLElement)) throw new Error("No row has focus");
+    button.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    button.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByText("Posted 1,642.18 to Northline Power & Gas")).toBeVisible();
+  await expect(drawer(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+});
+
 test("the palette finds a bill and opens it", async ({ page }) => {
   await visit(page);
   await page.keyboard.press("ControlOrMeta+k");

@@ -33,7 +33,7 @@ export function JournalPreview({ lines, caption }: JournalPreviewProps) {
           return (
             <tr key={`${code}-${line.debit > 0 ? "debit" : "credit"}`}>
               <th scope="row" className="py-2 pr-3 text-left font-normal">
-                <span className="figures mr-2 text-muted">{code}</span>
+                <span className="figures mr-2 hidden text-muted sm:inline">{code}</span>
                 {name}
               </th>
               <td className="py-2 text-right">{line.debit > 0 && <Money amount={line.debit} />}</td>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Modal } from "@/ui/sheet";
+import { useCommandKey } from "@/ui/use-command-key";
 import { useActionRegistry } from "./actions";
 
 interface ShortcutSheetProps {
@@ -20,8 +21,9 @@ export function ShortcutSheet({ open, onClose, returnFocus }: ShortcutSheetProps
 
 function Shortcuts() {
   const registry = useActionRegistry();
+  const commandKey = useCommandKey();
   const [actions] = useState(() => registry.current().filter((action) => action.shortcut));
-  const rows = [...actions.map((action) => [action.label, action.shortcut ?? ""] as const), ["Open the chosen row", "Enter"], ["Search and commands", "⌘ K"]] as const;
+  const rows = [...actions.map((action) => [action.label, action.shortcut ?? ""] as const), ["Open the chosen row", "Enter"], ["Search and commands", `${commandKey}K`]] as const;
   return (
     <dl className="grid max-h-[55vh] gap-x-10 overflow-y-auto p-5 pt-3 sm:grid-cols-2">
       {rows.map(([label, keys]) => (

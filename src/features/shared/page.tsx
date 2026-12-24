@@ -25,7 +25,7 @@ export function Page({ title, aside, children }: PageProps) {
         children(books)
       ) : unreachable ? (
         <EmptyState title="The ledger could not be reached" action={<Button onClick={reload}>Try again</Button>}>
-          Nothing was lost. Your books are safe where they are kept.
+          Your books are unchanged. Check your connection, then try again.
         </EmptyState>
       ) : (
         <SkeletonRows label={`Loading ${title.toLowerCase()}`} />

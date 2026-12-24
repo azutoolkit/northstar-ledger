@@ -57,8 +57,8 @@ export function weighEvidence(books: Books, proposal: Proposal): readonly Signal
   return [
     {
       id: "history",
-      label: "Known vendor",
-      detail: prior.length === 0 ? "First bill from this vendor" : `${prior.length} earlier ${prior.length === 1 ? "bill" : "bills"}`,
+      label: "Regular vendor",
+      detail: prior.length === 0 ? "First bill from this vendor" : `${prior.length < FAMILIAR_BILLS ? "Only " : ""}${prior.length} earlier ${prior.length === 1 ? "bill" : "bills"}`,
       weight: 25,
       passed: prior.length >= FAMILIAR_BILLS,
     },

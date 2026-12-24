@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, createContext, useContext, useEffect, useId, useState } from "react";
+import { type ReactNode, createContext, useContext, useEffect, useId, useLayoutEffect, useState } from "react";
 
 export interface Action {
   readonly id: string;
@@ -46,7 +46,8 @@ export function useActionRegistry(): ActionRegistry {
 export function useActions(actions: readonly Action[]): void {
   const registry = useActionRegistry();
   const owner = useId();
-  useEffect(() => registry.offer(owner, actions), [registry, owner, actions]);
+  // Before the paint: a key must never reach the actions of a screen that is no longer the one on show.
+  useLayoutEffect(() => registry.offer(owner, actions), [registry, owner, actions]);
 }
 
 const isTyping = (target: EventTarget | null): boolean =>

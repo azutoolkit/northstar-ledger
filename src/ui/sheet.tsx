@@ -120,7 +120,7 @@ export function Modal({ title, titleHidden = false, children, ...overlay }: Moda
     <Frame
       {...overlay}
       from={{ y: -8, scale: 0.98, opacity: 0 }}
-      className="fixed inset-x-4 top-[14vh] z-50 mx-auto max-h-[70vh] max-w-xl overflow-hidden rounded-xl border border-line-strong bg-raised"
+      className="fixed inset-x-4 top-[14vh] z-50 mx-auto max-h-[70vh] max-w-xl overflow-hidden rounded-xl border border-line-strong bg-raised outline-none"
     >
       <Dialog.Title className={cx(titleHidden ? "sr-only" : "px-5 pt-5 text-base font-semibold tracking-tight")}>{title}</Dialog.Title>
       {children}

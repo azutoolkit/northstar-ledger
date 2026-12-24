@@ -14,6 +14,7 @@ import { decisionsWaiting } from "@/features/queue/groups";
 import { cx } from "@/ui/cx";
 import { SPRING } from "@/ui/motion";
 import { Popover } from "@/ui/popover";
+import { useCommandKey } from "@/ui/use-command-key";
 import { useTheme } from "@/ui/theme";
 import { ToastProvider, useToasts } from "@/ui/toast";
 import { SampleMenu } from "./sample-menu";
@@ -128,6 +129,7 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
   const pathname = usePathname();
   const waiting = useWaitingCount();
   const { actor } = useSampleSession();
+  const commandKey = useCommandKey();
   return (
     <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col border-r px-3 pt-5 pb-3 md:flex">
       <p className="flex items-center gap-2 px-2.5 text-base font-semibold tracking-tight">
@@ -137,7 +139,7 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
       <button type="button" onClick={onSearch} className="mt-6 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-muted transition hover:bg-hover hover:text-ink">
         <Search aria-hidden className="size-4" />
         Search
-        <span aria-hidden className="ml-auto text-xs">⌘K</span>
+        <span aria-hidden className="ml-auto text-xs">{commandKey}K</span>
       </button>
       <nav aria-label="Main" className="mt-1 space-y-0.5">
         {PLACES.map(({ href, label, icon: Icon }) => {
