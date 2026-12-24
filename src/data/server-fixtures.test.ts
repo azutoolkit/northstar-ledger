@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readSpan } from "@/ledger/spans";
+import { totalsOf } from "@/ledger/statements";
 import { activityOf } from "@/ledger/activity";
 import { type Books, GROWING, type Slice } from "@/ledger/books";
 import { applyCommand } from "@/ledger/commands";
@@ -57,6 +59,7 @@ const idsIn = (slice: Slice) => Object.fromEntries(GROWING.map((list) => [list, 
 const HISTORIES: readonly History[] = [
   { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" },
 ];
+const SPANS = ["2026-09", "2026-12", "2026-Q4", "2026", "2027", "2026-10-10_2026-11-17"].flatMap((key) => readSpan(key) ?? []);
 const SEARCHES = ["a", "INV", "10", " northline ", "card", "18.00", "draft invoice", "reversal of", "%", "gas_", "1,2"];
 
 /** What can be read of the books besides the part that matters now. */
@@ -78,6 +81,7 @@ function reading(books: Books) {
       books[list].filter((_, index) => index % 9 === 4).map(({ id }) => ({ path: pathTo({ list, id }), rows: idsIn(closureOf(books, { [list]: [id] })) })),
     ),
     activity: activityOf(books.journal, TODAY),
+    totals: SPANS.map(({ from, to }) => totalsOf(books.journal, from, to)),
     searches: SEARCHES.map((text) => ({ text, rows: idsIn(searchBooks(books, text)) })),
   };
 }

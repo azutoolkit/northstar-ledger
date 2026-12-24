@@ -12,6 +12,8 @@ module Northstar
     SQL = <<-SQL
       SELECT date_trunc('month', posting_date)::date, account, SUM(debit_cents - credit_cents)::bigint FROM journal_lines
       WHERE org_id = $1 AND account = ANY(string_to_array($2, ',')) AND posting_date >= $3::text::date AND posting_date < $4::text::date
+        AND NOT EXISTS (SELECT 1 FROM journal_entries entry LEFT JOIN journal_entries posted ON posted.org_id = $1 AND posted.id = entry.reverses_id
+          WHERE entry.org_id = $1 AND entry.id = journal_lines.entry_id AND (entry.source_type = 'OPENING' OR posted.source_type = 'OPENING'))
       GROUP BY 1, 2
       SQL
 

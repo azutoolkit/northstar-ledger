@@ -1,9 +1,11 @@
 import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
+import type { IsoDate } from "@/ledger/calendar";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
 import type { ListedDocument, OpeningBalances, OpeningState } from "@/ledger/opening";
 import type { LedgerError } from "@/ledger/result";
+import type { SpanTotals } from "@/ledger/statements";
 import type { Ref } from "@/ledger/working-set";
 
 /** The ledger looked at the request and said no. Trying again unchanged gives the same answer. */
@@ -65,6 +67,8 @@ export interface LedgerClient {
   open(readerId: string, ref: Ref): Promise<Slice>;
   /** What went through the revenue and expense accounts, month by month. */
   activity(readerId: string): Promise<readonly MonthActivity[]>;
+  /** What went through every account in a span of days, for the statements. */
+  totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals>;
   /** The newest few of everything that mentions a text. */
   search(readerId: string, text: string): Promise<Slice>;
   execute(request: Request): Promise<Outcome>;

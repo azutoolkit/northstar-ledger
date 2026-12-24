@@ -40,7 +40,10 @@ export function AccountMenu({ onDone }: { readonly onDone: () => void }) {
         <p className="mb-1.5 px-1 text-muted">Theme</p>
         <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        <Link href="/reports" onClick={onDone} className={`md:hidden ${placeStyle}`}>
+          Reports
+        </Link>
         <Link href="/close" onClick={onDone} className={`md:hidden ${placeStyle}`}>
           Close a month
         </Link>

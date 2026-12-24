@@ -111,6 +111,12 @@ export const reversedLines = (lines: readonly JournalLine[]): readonly JournalLi
 export const findReversal = (journal: readonly JournalEntry[], entryId: string): JournalEntry | undefined =>
   journal.find((entry) => entry.reversesId === entryId);
 
+/** Opening balances, and what took them back. */
+export function openingIds(journal: readonly JournalEntry[]): ReadonlySet<string> {
+  const posted = new Set(journal.filter(({ source }) => source.type === "OPENING").map(({ id }) => id));
+  return new Set([...posted, ...journal.filter(({ reversesId }) => reversesId !== undefined && posted.has(reversesId)).map(({ id }) => id)]);
+}
+
 /** Every entry a document has posted, oldest first. An old one came in with the opening balances. */
 export const entriesOf = (journal: readonly JournalEntry[], document: { readonly id: string; readonly entryId?: string }): readonly JournalEntry[] =>
   journal.filter((entry) => entry.source.id === document.id || entry.id === document.entryId);

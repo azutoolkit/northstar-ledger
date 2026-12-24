@@ -358,6 +358,10 @@ module Northstar
   # What went through each revenue and expense account in one month: debits less credits.
   value MonthActivity, start : Day, net : Hash(String, Cents)
 
+  # What went through every account from one day to another: debits less credits. `brought` was there before.
+  # `earlier` is the revenue and spending of the years before the one `to` is in.
+  value SpanTotals, from : Day, to : Day, brought : Hash(String, Cents), moved : Hash(String, Cents), earlier : Cents
+
   # The totals are of everything. The lists that never stop growing hold only what matters now.
   value Snapshot, company : String, people : Array(Person), vendors : Array(Vendor), periods : Array(Period),
     policy : Policy, journal : Array(JournalEntry), balances : Hash(String, Cents), last_entry : Int64,

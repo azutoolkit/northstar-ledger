@@ -1,8 +1,10 @@
 import { type MonthActivity, activityOf } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
+import type { IsoDate } from "@/ledger/calendar";
 import { type Outcome, applyCommand } from "@/ledger/commands";
 import { type History, type HistoryPage, pageOf } from "@/ledger/history";
 import { searchBooks } from "@/ledger/search";
+import { type SpanTotals, totalsOf } from "@/ledger/statements";
 import { type Ref, closureOf, workingSet } from "@/ledger/working-set";
 import { Refused, type Request, type SampleClient, Unreachable } from "./client";
 import { NOW, TODAY } from "./clock";
@@ -60,6 +62,11 @@ export class MockLedgerClient implements SampleClient {
   async activity(): Promise<readonly MonthActivity[]> {
     await this.arrive();
     return activityOf(this.read().books.journal, TODAY);
+  }
+
+  async totals(_readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals> {
+    await this.arrive();
+    return totalsOf(this.read().books.journal, from, to);
   }
 
   async search(_readerId: string, text: string): Promise<Slice> {

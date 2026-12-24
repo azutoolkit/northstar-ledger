@@ -1,9 +1,11 @@
 import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
+import type { IsoDate } from "@/ledger/calendar";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
 import type { ListedDocument, OpeningState } from "@/ledger/opening";
 import type { LedgerErrorCode } from "@/ledger/result";
+import type { SpanTotals } from "@/ledger/statements";
 import { EMPTY, type Ref } from "@/ledger/working-set";
 import { OURS, SignedOut, errorIn } from "./server";
 import { type LedgerClient, Refused, type Request, type StatementImported, Unreachable, type WorkClient } from "./client";
@@ -173,6 +175,10 @@ export class HttpLedgerClient implements LedgerClient {
 
   async activity(readerId: string): Promise<readonly MonthActivity[]> {
     return (await this.read(readerId, "/v1/activity")) as readonly MonthActivity[];
+  }
+
+  async totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals> {
+    return (await this.read(readerId, `/v1/totals?${new URLSearchParams({ from, to })}`)) as SpanTotals;
   }
 
   async search(readerId: string, text: string): Promise<Slice> {

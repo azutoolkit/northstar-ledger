@@ -25,25 +25,32 @@
   --spent: #f47230;
 }
 
-[data-theme="dark"] {
-  color-scheme: dark;
-  --canvas: var(--color-zinc-950);
-  --surface: var(--color-zinc-900);
-  --raised: var(--color-zinc-800);
-  --hover: rgb(255 255 255 / 0.045);
-  --selected: rgb(255 255 255 / 0.09);
-  --ink: var(--color-zinc-50);
-  --ink-muted: var(--color-zinc-400);
-  --line: rgb(255 255 255 / 0.1);
-  --line-strong: rgb(255 255 255 / 0.22);
-  --accent: oklch(0.8 0.13 158);
-  --accent-hover: oklch(0.86 0.12 158);
-  --on-accent: var(--color-zinc-950);
-  --stop: oklch(0.76 0.14 25);
-  --stop-wash: oklch(0.76 0.14 25 / 0.09);
-  --veil: rgb(0 0 0 / 0.55);
-  --earned: #338ced;
-  --spent: #e76624;
+/* Paper is always light. */
+@media screen {
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: var(--color-zinc-950);
+    --surface: var(--color-zinc-900);
+    --raised: var(--color-zinc-800);
+    --hover: rgb(255 255 255 / 0.045);
+    --selected: rgb(255 255 255 / 0.09);
+    --ink: var(--color-zinc-50);
+    --ink-muted: var(--color-zinc-400);
+    --line: rgb(255 255 255 / 0.1);
+    --line-strong: rgb(255 255 255 / 0.22);
+    --accent: oklch(0.8 0.13 158);
+    --accent-hover: oklch(0.86 0.12 158);
+    --on-accent: var(--color-zinc-950);
+    --stop: oklch(0.76 0.14 25);
+    --stop-wash: oklch(0.76 0.14 25 / 0.09);
+    --veil: rgb(0 0 0 / 0.55);
+    --earned: #338ced;
+    --spent: #e76624;
+  }
+}
+
+@page {
+  margin: 16mm 14mm;
 }
 
 @theme inline {

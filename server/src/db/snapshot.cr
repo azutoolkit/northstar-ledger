@@ -3,6 +3,7 @@ require "./books"
 require "./history"
 require "./incoming_documents"
 require "./search"
+require "./totals"
 
 module Northstar
   value LineRow, entry_id : String, account : String, debit : Cents, credit : Cents
@@ -65,6 +66,10 @@ module Northstar
 
     def activity(org_id : Int64) : Array(MonthActivity)
       consistently { Activity.read(org_id, Books.view(org_id, &.now)) }
+    end
+
+    def totals(org_id : Int64, from : Day, to : Day) : SpanTotals
+      consistently { Totals.read(org_id, from, to) }
     end
 
     private def consistently(& : -> T) : T forall T

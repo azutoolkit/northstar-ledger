@@ -40,6 +40,34 @@ module Northstar::Http
     end
   end
 
+  struct TotalsRequest
+    include Azu::Request
+    getter from : String = ""
+    getter to : String = ""
+  end
+
+  struct ShowTotalsEndpoint
+    include Azu::Endpoint(TotalsRequest, Azu::Response::Json(SpanTotals))
+    include ReadingEndpoint
+    summary "What went through every account from one day to another, and what was there before. The statements are made of it"
+    get "/v1/totals"
+
+    def call : Azu::Response::Json(SpanTotals)
+      input = totals_request
+      read do |org_id|
+        from, to = day(input.from), day(input.to)
+        Northstar.refuse("invalid_input", "The first day is after the last.") if from > to
+        SnapshotReader.totals(org_id, from, to)
+      end
+    end
+
+    private def day(text : String) : Day
+      Dates::WIRE.parse(text).tap { |day| raise ArgumentError.new unless Dates::WIRE.format(day) == text && day.year >= 1900 }
+    rescue Time::Format::Error | ArgumentError
+      Northstar.refuse("invalid_input", "Give two days, written like 2026-12-24.")
+    end
+  end
+
   # A page of a list. `after` is the `next` of the page before.
   struct ListRequest
     include Azu::Request
