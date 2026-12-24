@@ -1,9 +1,11 @@
 import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
+import type { IsoDate } from "@/ledger/calendar";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
 import type { ListedDocument, OpeningBalances, OpeningState } from "@/ledger/opening";
 import type { LedgerError } from "@/ledger/result";
+import type { SpanTotals } from "@/ledger/statements";
 import type { Ref } from "@/ledger/working-set";
 
 /** The ledger looked at the request and said no. Trying again unchanged gives the same answer. */
@@ -39,6 +41,26 @@ export interface StatementImported {
   readonly known: number;
 }
 
+export interface InvoiceMail {
+  readonly id: string;
+  readonly email: string;
+  readonly message?: string;
+  readonly sentBy: string;
+  readonly askedAt: string;
+  /** Waiting until a mail server took it. Refused when none will. */
+  readonly status: "WAITING" | "SENT" | "REFUSED";
+}
+
+/** How an invoice reached its customer. */
+export interface Delivery {
+  /** Whoever has it sees the invoice, without an account. */
+  readonly link?: string;
+  /** The newest first. */
+  readonly mails: readonly InvoiceMail[];
+  /** False for a sample company, whose customers are made up. */
+  readonly canMail: boolean;
+}
+
 /** Work the server does in its own time. Its results arrive with the books. */
 export interface WorkClient {
   /** `content` is the file in Base64. */
@@ -51,6 +73,11 @@ export interface WorkClient {
   takeBackOpening(request: Asked): Promise<OpeningState>;
   /** Reads a list of open invoices or unpaid bills from the text of a CSV file. Posts nothing. */
   readDocumentList(request: Asked & { readonly content: string }): Promise<readonly ListedDocument[]>;
+  delivery(readerId: string, invoiceId: string): Promise<Delivery>;
+  sendInvoice(request: Asked & { readonly invoiceId: string; readonly email: string; readonly message: string }): Promise<Delivery>;
+  /** Makes a link. An earlier one stops working. */
+  renewLink(request: Asked & { readonly invoiceId: string }): Promise<Delivery>;
+  invoicePdf(readerId: string, invoiceId: string): Promise<Blob>;
 }
 
 /** Everything the interface needs from whoever keeps the books. */
@@ -65,6 +92,8 @@ export interface LedgerClient {
   open(readerId: string, ref: Ref): Promise<Slice>;
   /** What went through the revenue and expense accounts, month by month. */
   activity(readerId: string): Promise<readonly MonthActivity[]>;
+  /** What went through every account in a span of days, for the statements. */
+  totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals>;
   /** The newest few of everything that mentions a text. */
   search(readerId: string, text: string): Promise<Slice>;
   execute(request: Request): Promise<Outcome>;

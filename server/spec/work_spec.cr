@@ -5,7 +5,7 @@ module Northstar::Specs
   CLAUDE = FakeClaude.new
   WORKER = WorkerProcess.new(CLAUDE)
   # The web side only asks whether there is a reader.
-  Work::BillReader.current = Work::ClaudeReader.new("spec-only", "spec-model", URI.parse(CLAUDE.url))
+  Documents::BillReader.current = Documents::ClaudeReader.new("spec-only", "spec-model", URI.parse(CLAUDE.url))
 
   private def self.add(company : Company, bytes : Bytes, name : String = "bill.pdf") : JSON::Any
     response = company.send("/v1/documents", {name: name, content: Base64.strict_encode(bytes)})
@@ -58,7 +58,7 @@ module Northstar::Specs
       company = Company.new
       expect_raises(Exception, "no") do
         Books.change(company.org_id) do |books|
-          Work::Outbox.add(books.org_id, "spec", "undone")
+          Outbox.add(books.org_id, "spec", "undone")
           raise "no"
         end
       end
@@ -67,19 +67,19 @@ module Northstar::Specs
 
     it "takes the same work once" do
       company = Company.new
-      Work::Outbox.add(company.org_id, "spec", "same").should be_true
-      Work::Outbox.add(company.org_id, "spec", "same").should be_false
+      Outbox.add(company.org_id, "spec", "same").should be_true
+      Outbox.add(company.org_id, "spec", "same").should be_false
     end
 
     it "keeps a row open when its work fails, and closes it with the work" do
       company = Company.new
-      Work::Outbox.add(company.org_id, "spec", "fails")
+      Outbox.add(company.org_id, "spec", "fails")
       id = DATABASE.with_connection(&.query_one("SELECT id FROM job_outbox WHERE org_id = $1", company.org_id, as: Int64))
-      expect_raises(Exception, "broken") { Work::Outbox.perform(id) { raise "broken" } }
+      expect_raises(Exception, "broken") { Outbox.perform(id) { raise "broken" } }
       open_work(company).should eq(1)
-      Work::Outbox.perform(id) { }.should be_true
+      Outbox.perform(id) { }.should be_true
       open_work(company).should eq(0)
-      Work::Outbox.perform(id) { raise "never again" }.should be_false
+      Outbox.perform(id) { raise "never again" }.should be_false
     end
   end
 
@@ -90,12 +90,12 @@ module Northstar::Specs
 
     it "leaves each row free for whoever does the work" do
       company = Company.new
-      Work::Outbox.add(company.org_id, "spec", "free")
+      Outbox.add(company.org_id, "spec", "free")
       done = false
-      Work::Outbox.hand_over do |item|
+      Outbox.hand_over do |item|
         next unless item.org_id == company.org_id
         finished = Channel(Bool).new
-        spawn { finished.send(Work::Outbox.perform(item.id) { }) }
+        spawn { finished.send(Outbox.perform(item.id) { }) }
         done = finished.receive
       end
       done.should be_true
@@ -103,9 +103,9 @@ module Northstar::Specs
 
     it "is not held up by work that fails" do
       company = Company.new
-      %w[bad good].each { |key| Work::Outbox.add(company.org_id, "spec", key) }
+      %w[bad good].each { |key| Outbox.add(company.org_id, "spec", key) }
       seen = [] of String
-      Work::Outbox.hand_over do |item|
+      Outbox.hand_over do |item|
         next unless item.org_id == company.org_id
         raise "broken" if item.key == "bad"
         seen << item.key
@@ -130,10 +130,10 @@ module Northstar::Specs
     end
 
     it "says so when reading is not set up" do
-      reader, Work::BillReader.current = Work::BillReader.current, nil
+      reader, Documents::BillReader.current = Documents::BillReader.current, nil
       Company.new.send("/v1/documents", {name: "bill.pdf", content: Base64.strict_encode("%PDF-1")}).body.should contain("reading_not_set_up")
     ensure
-      Work::BillReader.current = reader
+      Documents::BillReader.current = reader
     end
 
     it "keeps the same file once" do
@@ -157,13 +157,13 @@ module Northstar::Specs
   describe "Reading an answer" do
     it "moves digits instead of rounding" do
       {"0.1" => 10, "1234.56" => 123_456, "-0.05" => -5, "-12" => -1200, "99999999999.99" => 9_999_999_999_999}.each do |text, cents|
-        Work::BillAnswer.cents(text).should eq(cents)
+        Documents::BillAnswer.cents(text).should eq(cents)
       end
-      ["1,234.56", "$5", "1.234", "", "1e5", "NaN", "123456789012"].each { |text| Work::BillAnswer.cents(text).should be_nil }
+      ["1,234.56", "$5", "1.234", "", "1e5", "NaN", "123456789012"].each { |text| Documents::BillAnswer.cents(text).should be_nil }
     end
 
     it "asks for an answer whose form it can check, with the file and nothing else" do
-      facts = there(Work::BillReader.current).read(there(IncomingDocuments::Content.of(FakeClaude.pdf(FakeClaude.answer))))
+      facts = there(Documents::BillReader.current).read(there(IncomingDocuments::Content.of(FakeClaude.pdf(FakeClaude.answer))))
       facts.amount.should eq(41_250)
       sent = CLAUDE.requests.last
       sent["output_config"]["format"]["type"].should eq("json_schema")
@@ -219,7 +219,7 @@ module Northstar::Specs
         proposal.approvals.should be_empty
         entry = there(Books.change(company.org_id) { |books| books.entry(there(books.bill(there(proposal.bill_id))).entry_id) })
         entry.actor_id.should eq("agent-payables")
-        LedgerCheck.problems(company.org_id).should be_empty
+        Books::CheckService.problems(company.org_id).should be_empty
         company.send("/v1/proposals/#{proposal.id}/undo", {revision: proposal.revision}).status_code.should eq(200)
       end
 
@@ -270,9 +270,9 @@ module Northstar::Specs
       # Nothing a reader answers is like this, so nobody has thought of it.
       sql "UPDATE documents SET bill = '{\"vendor\": 1}' WHERE org_id = $1 AND id = $2", company.org_id, document.id
       work = DATABASE.with_connection(&.query_one("SELECT max(id) FROM job_outbox WHERE org_id = $1", company.org_id, as: Int64))
-      input = Work::BillIntake::Input.new(company.org_id, document.id, work)
-      expect_raises(Exception) { Work::BillIntake::Read.new.finish(input, last_try: false) }
-      Work::BillIntake::Read.new.finish(input, last_try: true).should be_false
+      input = BillIntake::Input.new(company.org_id, document.id, work)
+      expect_raises(Exception) { BillIntake::Read.new.finish(input, last_try: false) }
+      BillIntake::Read.new.finish(input, last_try: true).should be_false
       Books.change(company.org_id) { |books| IncomingDocuments.new(books).find!(document.id) }.status.failed?.should be_true
     end
 
@@ -319,7 +319,7 @@ module Northstar::Specs
         document = settled(company, id)
         document.status.should eq(DocumentStatus::PROPOSED)
         company.books["proposals"].as_a.count { |proposal| proposal["document"]["fileId"]? == id }.should eq(1)
-        LedgerCheck.problems(company.org_id).should be_empty
+        Books::CheckService.problems(company.org_id).should be_empty
       end
     end
 

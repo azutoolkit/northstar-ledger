@@ -29,7 +29,7 @@ describe("the months", () => {
   });
 
   it("leave out what is no revenue or expense, and what is older or later", () => {
-    const [template] = books.journal;
+    const template = books.journal.find(({ source }) => source.type === "BILL");
     if (!template) throw new Error("The sample has no entries");
     const lines = [debit("5020", cents(500)), credit("1010", cents(500))];
     const months = activityOf([{ ...template, lines, postingDate: "2026-06-30" }, { ...template, lines, postingDate: "2027-01-01" }, { ...template, lines, postingDate: "2026-12-31" }], TODAY);

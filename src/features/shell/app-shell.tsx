@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CalendarCheck, ChevronsUpDown, FileText, Gauge, Inbox, Landmark, Receipt, Search, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, ChartNoAxesColumn, ChevronsUpDown, FileText, Gauge, Inbox, Landmark, Receipt, Search, Settings, type LucideIcon } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -32,7 +32,7 @@ interface Place {
   readonly isInMenu?: true;
 }
 
-/** Their keys are 0 to 7, in this order. */
+/** Their keys are 0 to 8, in this order. */
 const PLACES: readonly Place[] = [
   { href: "/overview", label: "Overview", icon: Gauge },
   { href: "/", label: "Queue", icon: Inbox },
@@ -41,6 +41,7 @@ const PLACES: readonly Place[] = [
   { href: "/invoices", label: "Invoices", icon: FileText },
   { href: "/bank", label: "Bank", icon: Landmark },
   { href: "/close", label: "Close", icon: CalendarCheck, isInMenu: true },
+  { href: "/reports", label: "Reports", icon: ChartNoAxesColumn, isInMenu: true },
   { href: "/settings", label: "Settings", icon: Settings, isInMenu: true },
 ];
 
@@ -146,7 +147,7 @@ function Frame({ children }: { readonly children: ReactNode }) {
   useEffect(() => dismiss, [pathname, dismiss]);
 
   return (
-    <div className="min-h-dvh md:pl-56">
+    <div className="min-h-dvh md:pl-56 print:pl-0">
       <a href="#main" className="sr-only z-50 rounded-lg bg-raised px-3 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
         Skip to content
       </a>
@@ -175,7 +176,7 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
   const { actor, company, sample } = useSession();
   const commandKey = useCommandKey();
   return (
-    <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col border-r px-3 pt-5 pb-3 md:flex">
+    <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col border-r px-3 pt-5 pb-3 md:flex print:hidden">
       <p className="flex items-center gap-2 px-2.5 text-base font-semibold tracking-tight">
         <Mark />
         Northstar
@@ -236,7 +237,7 @@ function TabBar() {
   const pathname = usePathname();
   const counts = useWaitingCounts();
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-surface px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-surface px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden print:hidden">
       {PLACES.filter((place) => !place.isInMenu).map(({ href, label, icon: Icon }) => {
         const isHere = pathname === href;
         const waiting = counts[href] ?? 0;
@@ -258,7 +259,7 @@ function TabBar() {
 function TopBar({ onSearch }: { readonly onSearch: () => void }) {
   const { actor, sample } = useSession();
   return (
-    <div className="flex items-center justify-between px-7 pt-4 md:hidden sm:px-11">
+    <div className="flex items-center justify-between px-7 pt-4 md:hidden sm:px-11 print:hidden">
       <p className="flex items-center gap-2 font-semibold tracking-tight">
         <Mark />
         Northstar

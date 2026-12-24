@@ -37,10 +37,10 @@ const VENDORS = [
 ] as const satisfies readonly Vendor[];
 
 const CUSTOMERS = [
-  { id: "juniper", name: "Juniper Hotels", termsDays: 30 },
+  { id: "juniper", name: "Juniper Hotels", termsDays: 30, address: "Accounts payable\n1200 Harbor Avenue\nPortland, OR 97209" },
   { id: "parallel", name: "Parallel Cafe", termsDays: 30 },
   { id: "oakline", name: "Oakline Grocers", termsDays: 30 },
-  { id: "bluebird", name: "Bluebird Market", termsDays: 14 },
+  { id: "bluebird", name: "Bluebird Market", termsDays: 14, address: "18 Orchard Street\nHood River, OR 97031" },
   { id: "halcyon", name: "Halcyon Offices", termsDays: 14 },
 ] as const satisfies readonly Customer[];
 
@@ -386,6 +386,11 @@ export function sampleBooks(): Books {
     vendors: VENDORS,
     periods: OPEN_WHILE_SEEDING,
     policy: { autoLimit: cents(100000), minConfidence: 90, dualApprovalAbove: cents(1000000), salesTaxBps: SALES_TAX_BPS, autoPost: true, autoMatch: true, sendReminders: false },
+    letterhead: {
+      color: "#0f766e",
+      address: "410 Fern Street\nPortland, OR 97214",
+      instructions: "Pay by bank transfer to Fernhill Coffee.\nPlease write the invoice number on your payment.",
+    },
     documents: [],
     journal: [],
     balances: {},

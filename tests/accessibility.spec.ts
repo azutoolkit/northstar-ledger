@@ -17,6 +17,8 @@ const VIEWS: readonly { readonly name: string; readonly path: string; readonly k
   { name: "late invoice", path: "/invoices?invoice=inv-bluebird-2026-11-20" },
   { name: "invoice being paid", path: "/invoices?invoice=inv-oakline-2026-12-15", keys: "p" },
   { name: "invoice being credited", path: "/invoices?invoice=inv-oakline-2026-12-15", keys: "c" },
+  { name: "invoice being sent", path: "/invoices?invoice=inv-bluebird-2026-11-20", keys: "s" },
+  { name: "settings", path: "/settings" },
   { name: "bank", path: "/bank" },
   { name: "deposit for two invoices", path: "/bank?line=line-41" },
   { name: "unexplained bank line", path: "/bank?line=line-40" },
@@ -51,7 +53,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 for (const width of [320, 390, 768, 2560]) {
   test(`nothing scrolls sideways at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ["/", "/overview", "/ledger", "/bills", "/invoices", "/bank", "/bank?line=line-41", "/?proposal=p-cascadia", "/invoices?invoice=new", "/invoices?invoice=inv-bluebird-2026-11-20"]) {
+    for (const path of ["/", "/overview", "/ledger", "/bills", "/invoices", "/bank", "/bank?line=line-41", "/?proposal=p-cascadia", "/invoices?invoice=new", "/invoices?invoice=inv-bluebird-2026-11-20", "/settings"]) {
       await enterSample(page);
       await page.goto(path);
       await settle(page);

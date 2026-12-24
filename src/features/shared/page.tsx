@@ -16,8 +16,8 @@ interface PageProps {
 export function Page({ title, aside, children }: PageProps) {
   const { books, unreachable, reload } = useLedger();
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 pt-5 pb-32 sm:px-8 md:pt-14">
-      <header className="mb-7 flex min-h-10 flex-wrap items-center justify-between gap-x-6 gap-y-3 px-3">
+    <div className="mx-auto w-full max-w-4xl px-4 pt-5 pb-32 sm:px-8 md:pt-14 print:p-0">
+      <header className="mb-7 print:hidden flex min-h-10 flex-wrap items-center justify-between gap-x-6 gap-y-3 px-3">
         <h1 className="text-title font-semibold">{title}</h1>
         {books && aside}
       </header>

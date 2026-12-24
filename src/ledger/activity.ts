@@ -1,6 +1,6 @@
 import { type AccountCode, accountOf } from "./accounts";
 import { type IsoDate, monthStart } from "./calendar";
-import type { JournalEntry } from "./journal";
+import { type JournalEntry, openingIds } from "./journal";
 import { type Cents, ZERO, add, subtract, sumBy } from "./money";
 
 /** What went through each revenue and expense account in one month: debits less credits. */
@@ -13,13 +13,14 @@ const MONTHS = 6;
 
 const isResult = (code: AccountCode): boolean => ["Revenue", "Expense"].includes(accountOf(code).category);
 
-/** This month and those before it, the oldest first. A month without entries is there too. */
+/** This month and those before it, the oldest first. A month without entries is there too. Opening balances were earned elsewhere. */
 export function activityOf(journal: readonly JournalEntry[], today: IsoDate): readonly MonthActivity[] {
+  const opening = openingIds(journal);
   return Array.from({ length: MONTHS }, (_, index) => {
     const start = monthStart(today, MONTHS - 1 - index);
     const net: Partial<Record<AccountCode, Cents>> = {};
-    for (const { postingDate, lines } of journal) {
-      if (monthStart(postingDate) !== start) continue;
+    for (const { id, postingDate, lines } of journal) {
+      if (monthStart(postingDate) !== start || opening.has(id)) continue;
       for (const { account, debit, credit } of lines) if (isResult(account)) net[account] = add(net[account] ?? ZERO, subtract(debit, credit));
     }
     return { start, net };

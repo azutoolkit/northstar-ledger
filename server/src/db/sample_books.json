@@ -133,6 +133,11 @@
   "autoMatch": true,
   "sendReminders": false
  },
+ "letterhead": {
+  "color": "#0f766e",
+  "address": "410 Fern Street\nPortland, OR 97214",
+  "instructions": "Pay by bank transfer to Fernhill Coffee.\nPlease write the invoice number on your payment."
+ },
  "documents": [],
  "journal": [
   {
@@ -3924,7 +3929,8 @@
   {
    "id": "juniper",
    "name": "Juniper Hotels",
-   "termsDays": 30
+   "termsDays": 30,
+   "address": "Accounts payable\n1200 Harbor Avenue\nPortland, OR 97209"
   },
   {
    "id": "parallel",
@@ -3939,7 +3945,8 @@
   {
    "id": "bluebird",
    "name": "Bluebird Market",
-   "termsDays": 14
+   "termsDays": 14,
+   "address": "18 Orchard Street\nHood River, OR 97031"
   },
   {
    "id": "halcyon",

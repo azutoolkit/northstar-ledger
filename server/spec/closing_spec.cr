@@ -14,7 +14,7 @@ module Northstar::Specs
   end
 
   # The refusals that depend on the month alone are in the walks.
-  describe Closing do
+  describe Periods::LockService do
     it "locks a month that is over, once, and PostgreSQL then refuses entries in it" do
       company = january(Company.new)
       Books.change(company.org_id, &.open_months_ahead)

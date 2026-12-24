@@ -3,6 +3,7 @@
 import { type FormEvent, useMemo, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
 import type { Customer } from "@/ledger/invoices";
+import { ADDRESS } from "@/ledger/letterhead";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { useToasts } from "@/ui/toast";
@@ -61,7 +62,7 @@ function Row({ customer }: { readonly customer: Customer }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-48 flex-1">
           <h3 className="truncate font-medium">{customer.name}</h3>
-          <p className="wrap-anywhere text-muted">{termsText(customer.termsDays)}, {customer.email ?? "no email, so no reminders"}</p>
+          <p className="wrap-anywhere text-muted">{termsText(customer.termsDays)}, {customer.email ?? "no email"}</p>
         </div>
         {mayChange && !isOpen && <Button aria-label={`Change ${customer.name}`} onClick={() => setIsOpen(true)}>Change</Button>}
       </div>
@@ -74,12 +75,13 @@ function Terms({ customer, onDone }: { readonly customer: Customer; readonly onD
   const { run } = useLedger();
   const { show } = useToasts();
   const [email, setEmail] = useState(customer.email ?? "");
+  const [address, setAddress] = useState(customer.address ?? "");
   const [days, setDays] = useState(String(customer.termsDays));
   const [problem, setProblem] = useState<string | null>(null);
   const save = (event: FormEvent) => {
     event.preventDefault();
     const termsDays = /^\d{1,3}$/.test(days.trim()) ? Number(days) : Number.NaN;
-    const result = run({ type: "change_customer", customerId: customer.id, termsDays, ...(email.trim() ? { email } : {}) });
+    const result = run({ type: "change_customer", customerId: customer.id, termsDays, ...(email.trim() ? { email } : {}), ...(address.trim() ? { address } : {}) });
     if (!result.ok) return setProblem(result.error.message);
     show({ text: `${customer.name} is changed` });
     onDone();
@@ -88,7 +90,7 @@ function Terms({ customer, onDone }: { readonly customer: Customer; readonly onD
     // The rules word what is wrong with an address, so the browser does not.
     <form onSubmit={save} noValidate className="mt-4 max-w-lg space-y-4">
       <div className="grid grid-cols-[1fr_7rem] gap-x-3">
-        <Field label="Email, for reminders">
+        <Field label="Email, for invoices and reminders">
           {(control) => <input {...control} type="email" autoComplete="off" maxLength={254} autoFocus value={email} onChange={(event) => setEmail(event.target.value)} />}
         </Field>
         <Field label="Days to pay">
@@ -97,7 +99,10 @@ function Terms({ customer, onDone }: { readonly customer: Customer; readonly onD
           )}
         </Field>
       </div>
-      <p className="text-pretty text-muted">New invoices use this. Those already written keep their due date.</p>
+      <Field label="Address, for invoices">
+        {({ className, ...control }) => <textarea {...control} rows={3} maxLength={ADDRESS.longest} value={address} onChange={(event) => setAddress(event.target.value)} className={`${className} field-text`} />}
+      </Field>
+      <p className="text-pretty text-muted">New invoices use the days to pay. Those already written keep their due date.</p>
       <p role="alert" className="text-stop empty:hidden">{problem}</p>
       <div className="flex gap-2">
         <Button type="submit" variant="primary">Save</Button>

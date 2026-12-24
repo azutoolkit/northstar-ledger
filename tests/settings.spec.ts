@@ -62,15 +62,15 @@ test("settings are in the sidebar, and a customer's new terms count for the next
   await expect(page.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
   const customer = { id: "juniper", name: "Juniper Hotels" };
   await page.getByRole("button", { name: `Change ${customer.name}` }).click();
-  await page.getByLabel("Email, for reminders").fill("nobody");
+  await page.getByLabel("Email, for invoices and reminders").fill("nobody");
   await page.getByLabel("Days to pay").fill("10");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("listitem").getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("This is not an email address.")).toBeVisible();
   await expectAccessible(page);
-  await page.getByLabel("Email, for reminders").fill("Pay@Desk.example");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByLabel("Email, for invoices and reminders").fill("Pay@Desk.example");
+  await page.getByRole("listitem").getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("10 days to pay, pay@desk.example")).toBeVisible();
-  await expect.poll(async () => (await savedBooks(page))?.customers.find(({ id }) => id === customer.id)).toEqual({ id: customer.id, name: customer.name, termsDays: 10, email: "pay@desk.example" });
+  await expect.poll(async () => (await savedBooks(page))?.customers.find(({ id }) => id === customer.id)).toEqual({ id: customer.id, name: customer.name, termsDays: 10, email: "pay@desk.example", address: "Accounts payable\n1200 Harbor Avenue\nPortland, OR 97209" });
 
   await page.goto("/invoices?invoice=new");
   await drawer(page).getByLabel("Customer").selectOption({ label: customer.name });

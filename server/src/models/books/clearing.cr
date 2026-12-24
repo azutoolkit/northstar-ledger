@@ -1,0 +1,49 @@
+module Northstar
+  # Money on its way to or from the bank.
+  class Books
+    def add_card_batch(batch : CardBatch) : Nil
+      DATABASE.insert.into(:card_batches).values(
+        org_id: org_id, id: batch.id, on_date: batch.on, amount_cents: batch.amount, fee_cents: batch.fee,
+        entry_id: batch.entry_id, bank_line_id: batch.bank_line_id,
+      ).commit
+    end
+
+    # Payments and card sales on their way to or from the bank, by their ids.
+    def clearing_items(ids : Array(String)) : Array(ClearingItem)
+      clearing_items_where(id: ids)
+    end
+
+    def settled_by(line : BankLine) : Array(ClearingItem)
+      clearing_items_where(bank_line_id: line.id)
+    end
+
+    # Money on its way that no bank line has settled.
+    def waiting_items : Array(ClearingItem)
+      clearing_items_where(bank_line_id: nil)
+    end
+
+    private def clearing_items_where(**condition) : Array(ClearingItem)
+      payments = rows(:invoice_payments).where(**condition).where(reversal_id: nil).all(as: InvoicePayment)
+      batches = rows(:card_batches).where(**condition).all(as: CardBatch)
+      bills = rows(:bill_payments).where(**condition).where(reversal_id: nil).all(as: BillPayment)
+      payments.map { |item| ClearingItem.new(item.id, true, item.amount, 0_i64, item.bank_line_id) } +
+        batches.map { |item| ClearingItem.new(item.id, true, item.amount, item.fee, item.bank_line_id) } +
+        bills.map { |item| ClearingItem.new(item.id, false, item.amount, 0_i64, item.bank_line_id) }
+    end
+
+    # Points clearing items at the bank line that settled them, or frees them again. An invoice whose payment moved
+    # has changed, so its revision goes up.
+    def settle(items : Array(ClearingItem), line : BankLine?) : Nil
+      ids = items.map(&.id)
+      return if ids.empty?
+      {% for table in [:invoice_payments, :card_batches, :bill_payments] %}
+        DATABASE.update.table({{ table }}).set(bank_line_id: line.try(&.id)).where(org_id: org_id, id: ids).commit
+      {% end %}
+      invoices = rows(:invoice_payments).select(:invoice_id).where(id: ids).all(as: String).uniq!
+      invoices.each do |id|
+        current = invoice(id) || raise "Invoice #{id} is missing"
+        save_invoice(current.copy_with(revision: current.revision + 1))
+      end
+    end
+  end
+end

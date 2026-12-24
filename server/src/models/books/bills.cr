@@ -1,0 +1,90 @@
+module Northstar
+  # Bills, and what was paid of them.
+  class Books
+    def bill(id : String) : Bill?
+      rows(:bills).where(id: id).first(as: Bill)
+    end
+
+    # How far back a vendor's bills say anything about the next one.
+    RECENT_BILLS = 12
+
+    # A vendor's last bills that count, the newest first. One from the opening balances may be the rest of a larger bill,
+    # so it says nothing about what is usual.
+    def recent_bills(vendor_id : String) : Array(Bill)
+      ids = ids_from(<<-SQL, vendor_id)
+        SELECT id FROM bills WHERE org_id = $1 AND vendor_id = $2 AND NOT voided AND opening IS NULL ORDER BY bill_date DESC, id COLLATE "C" DESC LIMIT #{RECENT_BILLS}
+        SQL
+      ids.compact_map { |id| bill(id) }
+    end
+
+    # Another bill of this vendor with the same number.
+    def duplicate_of(proposal : Proposal) : Bill?
+      ids_from(<<-SQL, proposal.vendor_id, proposal.bill_number, proposal.id).first?.try { |id| bill(id) }
+        SELECT id FROM bills
+        WHERE org_id = $1 AND vendor_id = $2 AND lower(number) = lower($3) AND NOT voided AND proposal_id IS DISTINCT FROM $4
+        SQL
+    end
+
+    # The same number written another way, or the same amount on the same day under another number. `one` and `other` are
+    # tables or their names in the query.
+    def self.similar(one : String, other : String, other_number : String) : String
+      <<-SQL
+        ((plain_number(#{one}.bill_number) <> '' AND plain_number(#{one}.bill_number) = plain_number(#{other}.#{other_number}))
+          OR (#{one}.amount_cents = #{other}.amount_cents AND #{one}.bill_date = #{other}.bill_date))
+        SQL
+    end
+
+    # Whether another bill of this vendor may be the same one again.
+    def similar_bill?(proposal : Proposal) : Bool
+      any?(<<-SQL, *on_paper(proposal))
+        SELECT 1 FROM bills other, #{ON_PAPER} AS one
+        WHERE other.org_id = $1 AND other.vendor_id = $2 AND NOT other.voided AND other.proposal_id IS DISTINCT FROM $3
+          AND #{Books.similar("one", "other", "number")} LIMIT 1
+        SQL
+    end
+
+    ON_PAPER = "(SELECT $4::text AS bill_number, $5::bigint AS amount_cents, $6::date AS bill_date)"
+
+    private def on_paper(proposal : Proposal)
+      {proposal.vendor_id, proposal.id, proposal.bill_number, proposal.amount, proposal.bill_date}
+    end
+
+    # A bill of this vendor that counts and has this number.
+    def bill_numbered(vendor_id : String, number : String) : Bill?
+      rows(:bills).where(vendor_id: vendor_id, voided: false).where("lower(number) = lower(?)", number).first(as: Bill)
+    end
+
+    def add_bill(bill : Bill) : Nil
+      DATABASE.insert.into(:bills).values(
+        org_id: org_id, id: bill.id, vendor_id: bill.vendor_id, number: bill.number, bill_date: bill.bill_date,
+        due_date: bill.due_date, amount_cents: bill.amount, paid_cents: bill.paid, account: bill.account,
+        voided: bill.voided, entry_id: bill.entry_id, proposal_id: bill.proposal_id, revision: bill.revision, opening: bill.opening,
+      ).commit
+    end
+
+    # Only what has been paid ever changes, and whether the bill still counts.
+    def save_bill(bill : Bill) : Nil
+      update(:bills, bill.id).set(paid_cents: bill.paid, revision: bill.revision).commit
+    end
+
+    def void_bill(bill : Bill) : Nil
+      update(:bills, bill.id).set(voided: true, revision: bill.revision + 1).commit
+    end
+
+    def add_bill_payment(payment : BillPayment) : Nil
+      DATABASE.insert.into(:bill_payments).values(
+        org_id: org_id, id: payment.id, bill_id: payment.bill_id, on_date: payment.on, amount_cents: payment.amount,
+        entry_id: payment.entry_id, bank_line_id: payment.bank_line_id,
+      ).commit
+    end
+
+    # Nil for one that was taken back.
+    def bill_payment(id : String) : BillPayment?
+      rows(:bill_payments).where(id: id, reversal_id: nil).first(as: BillPayment)
+    end
+
+    def take_back_bill_payment(id : String, reversal : JournalEntry) : Nil
+      update(:bill_payments, id).set(reversal_id: reversal.id).commit
+    end
+  end
+end

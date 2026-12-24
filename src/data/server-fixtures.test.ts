@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readSpan } from "@/ledger/spans";
+import { totalsOf } from "@/ledger/statements";
 import { activityOf } from "@/ledger/activity";
 import { type Books, GROWING, type Slice } from "@/ledger/books";
 import { applyCommand } from "@/ledger/commands";
@@ -29,11 +31,12 @@ function changes(from: Books, to: Books) {
   const before = new Map<string, string>();
   for (const list of LISTS) for (const item of from[list]) before.set(`${list}/${item.id}`, JSON.stringify(item));
   const policy = JSON.stringify(from.policy) === JSON.stringify(to.policy) ? {} : { policy: to.policy };
+  const letterhead = JSON.stringify(from.letterhead) === JSON.stringify(to.letterhead) ? {} : { letterhead: to.letterhead };
   // Only a payment to a vendor that was taken back ever leaves.
   const kept = new Set(to.billPayments.map(({ id }) => id));
   const gone = from.billPayments.map(({ id }) => id).filter((id) => !kept.has(id));
   const { balances, lastEntry, lastInvoice, bankBalance } = to;
-  return { ...policy, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
+  return { ...policy, ...letterhead, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
 }
 const LISTS = ["vendors", "journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "customers"] as const;
 
@@ -57,6 +60,7 @@ const idsIn = (slice: Slice) => Object.fromEntries(GROWING.map((list) => [list, 
 const HISTORIES: readonly History[] = [
   { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" },
 ];
+const SPANS = ["2026-09", "2026-12", "2026-Q4", "2026", "2027", "2026-10-10_2026-11-17"].flatMap((key) => readSpan(key) ?? []);
 const SEARCHES = ["a", "INV", "10", " northline ", "card", "18.00", "draft invoice", "reversal of", "%", "gas_", "1,2"];
 
 /** What can be read of the books besides the part that matters now. */
@@ -78,6 +82,7 @@ function reading(books: Books) {
       books[list].filter((_, index) => index % 9 === 4).map(({ id }) => ({ path: pathTo({ list, id }), rows: idsIn(closureOf(books, { [list]: [id] })) })),
     ),
     activity: activityOf(books.journal, TODAY),
+    totals: SPANS.map(({ from, to }) => totalsOf(books.journal, from, to)),
     searches: SEARCHES.map((text) => ({ text, rows: idsIn(searchBooks(books, text)) })),
   };
 }
@@ -107,7 +112,7 @@ describe("what the server is held to", () => {
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
-      "add_customer", "approve", "change_customer", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_bill_payment", "record_payment", "reject", "reverse", "reverse_bill_payment", "reverse_payment",
+      "add_customer", "approve", "change_customer", "change_letterhead", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_bill_payment", "record_payment", "reject", "reverse", "reverse_bill_payment", "reverse_payment",
       "save_invoice", "undo", "unmatch_bank_line", "void_invoice", "write_off_invoice",
     ]);
     const codes = new Set(steps.flatMap((step) => ("error" in step ? [step.error.code] : [])));

@@ -24,7 +24,7 @@ module Northstar::Specs
   end
 
   private def self.judgements(org_id : Int64) : NamedTuple(proposals: Array(JSON::Any), bankLines: Array(JSON::Any))
-    snapshot = SnapshotReader.read_all(org_id)
+    snapshot = Books::SnapshotReader.read_all(org_id)
     Books.change(org_id) do |books|
       assessor, waiting = Assessor.new(books), books.waiting_items
       proposals = snapshot.proposals.map do |proposal|
@@ -69,6 +69,10 @@ module Northstar::Specs
       after.should be_nil
     end
     JSON.parse(company.get("/v1/activity").body).should eq reading["activity"]
+    reading["totals"].as_a.each do |span|
+      path = "/v1/totals?from=#{span["from"]}&to=#{span["to"]}"
+      {path, JSON.parse(company.get(path).body)}.should eq({path, span})
+    end
     reading["opened"].as_a.each do |one|
       path = one["path"].as_s
       {path, ids_in(JSON.parse(company.get(path).body), whole)}.should eq({path, one["rows"]})
@@ -85,7 +89,7 @@ module Northstar::Specs
 
   describe "The interface and the server" do
     it "start with the same sample company" do
-      Company.new.books.should eq JSON.parse(SampleCompany::BOOKS)
+      Company.new.books.should eq JSON.parse(Samples::CreateService::BOOKS)
     end
 
     WALKS.each do |walk|
@@ -110,11 +114,11 @@ module Northstar::Specs
           {where, part}.should eq({where, judged["part"]})
         end
         books = company.books
-        expected(JSON.parse(SampleCompany::BOOKS), walk["changes"]).as_h.each do |list, items|
+        expected(JSON.parse(Samples::CreateService::BOOKS), walk["changes"]).as_h.each do |list, items|
           {list, books[list]}.should eq({list, items})
         end
         compare_reading(company, walk["reading"])
-        LedgerCheck.problems(company.org_id).should be_empty
+        Books::CheckService.problems(company.org_id).should be_empty
       end
     end
   end

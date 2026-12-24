@@ -1,0 +1,32 @@
+module Northstar
+  # An invoice as its customer sees it, and nothing else of the books. `src/ledger/paper.ts` in the interface makes the same.
+  value Paper, company : String, color : String, address : String?, instructions : String?, customer : String,
+    customer_address : String?, number : String, issue_date : Day, due_date : Day, items : Array(InvoiceItem), tax_bps : Int32,
+    subtotal : Cents, tax : Cents, total : Cents, paid : Cents, credited : Cents, due : Cents, state : InvoiceState do
+    def self.of(books : Books, invoice : Invoice) : self
+      letterhead, customer = books.letterhead, books.customer(invoice.customer_id)
+      new(
+        company: books.organization.name, color: letterhead.color, address: letterhead.address, instructions: letterhead.instructions,
+        customer: customer.try(&.name) || "", customer_address: customer.try(&.address), number: invoice.called,
+        issue_date: invoice.issue_date, due_date: invoice.due_date, items: invoice.items, tax_bps: invoice.tax_bps,
+        subtotal: invoice.subtotal, tax: invoice.tax, total: invoice.total, paid: invoice.paid, credited: invoice.credited,
+        due: invoice.due, state: invoice.state,
+      )
+    end
+
+    # What is left to do about it, in a few words.
+    def standing : String
+      case state
+      when .void?        then "Void. Nothing is to be paid"
+      when .written_off? then "Closed"
+      else                    due > 0 ? "Amount due" : "Paid. Thank you"
+      end
+    end
+
+    # "7.25%"
+    def tax_rate : String
+      whole, rest = tax_bps.divmod(100)
+      "#{whole}#{".#{rest.to_s.rjust(2, '0').rstrip('0')}" if rest > 0}%"
+    end
+  end
+end

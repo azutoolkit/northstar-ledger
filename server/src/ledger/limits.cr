@@ -1,5 +1,3 @@
-require "../db/books"
-
 module Northstar
   # Money that leaves the books with no bill and no second person behind it is for an owner, once it passes the
   # two-person limit.

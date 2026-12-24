@@ -1,0 +1,64 @@
+@AGENTS.md
+
+# Northstar Ledger
+
+The books of small companies: agents prepare, people decide, PostgreSQL guards. The interface (Next.js) is in `src/`, the
+server (Crystal: Azu, CQL, JoobQ) in `server/`. The rules exist twice, in `src/ledger` and in `server/`, and
+`server/spec/fixtures/walks.json` holds both to the same answers: change a rule on both sides, or on neither.
+
+## Where things are in `server/src`
+
+Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>s/<plural>/<action>_<layer>.cr`.
+
+| Layer | Example | File |
+|---|---|---|
+| Endpoint | `Invoices::FinalizeEndpoint` | `endpoints/invoices/finalize_endpoint.cr` |
+| Request | `Invoices::TermsRequest` | `requests/invoices/terms_request.cr` |
+| Service | `Invoices::FinalizeService` | `services/invoices/finalize_service.cr` |
+| Response | `Invoices::ChangeResponse` | `responses/invoices/change_response.cr` |
+| Model | `Invoice` | `models/invoice.cr` |
+
+- Actions are `Index`, `Show`, `Create`, `Update` and `Destroy` where the route is that plain, otherwise the route's own verb.
+- One main type per file. Small types that only make sense together stay together, such as `BankMatch` and its kinds.
+- An endpoint has one request type and one response type. Several routes may share either.
+- A type that several resources use has no plural and lies in the folder of its layer: `RevisionRequest`, `FileResponse`.
+- What the services of one resource share is a module beside them (`Invoices::Changing`). What a whole layer shares is in
+  its `concerns/`.
+- `northstar.cr` loads the layers in order. A file requires another one only if that has to be there first.
+
+| Folder | What it holds |
+|---|---|
+| `ledger/` | Rules that need no database, and the twins of `src/ledger/*.ts` |
+| `models/` | Values, and `Books`: reading and writing one company's books under its lock |
+| `services/security/` | Sessions, links, passwords, codes, sealing, counting attempts |
+| `jobs/` | The outbox and what the worker does; `worker.cr` is the process |
+| `mailers/`, `pdfs/` | Mails, and invoices on paper |
+| `middleware/`, `initializers/` | Cookies; setting up the database, sign-in and the queue |
+| `db/` | Tables, migrations, the rights of the server's role, the sample books |
+| `main.cr`, `safety.cr` | The commands, and what has to be true before anything starts |
+
+## Where this differs from a generated project, on purpose
+
+- **Every change is one command.** An endpoint includes `CommandEndpoint` or `OwnerCommandEndpoint` and calls `perform`, which
+  asks for an `Idempotency-Key`, locks the company, and keeps the answer. The service gets the locked books:
+  `Invoices::VoidService.new(books, actor, now).call(id, revision)`. Commands answer 200, whatever they create.
+- **Models are values, not `ActiveRecord`.** `save!` would work without the lock, the key and the revision. Write through `Books`.
+- **Posted entries are never changed or removed.** A correction is a new entry. Keys and foreign keys start with `org_id`.
+- **Work goes through `Outbox.add`, in the transaction of the change.** Never `enqueue` a job from a request.
+- **Do not run `azu db:migrate` or `azu generate scaffold`, `model` or `migration` here.** The first rewrites `db/schema.cr`
+  and skips `Grants`. Write a migration and its table in `db/schema.cr` by hand, and apply it with `northstar migrate`.
+- **Every route names the least role it takes, and refuses agents.** A `public!` route counts attempts first (`Attempts.count`).
+- **Secrets** come from `Azu::Env` and are stored with `Sealed`, or only as a digest. They are never logged.
+- Nothing requires `azu/dev`.
+
+## Names that outlive a version
+
+Do not rename these with a type: the steps of `BillIntake`, the queue `northstar`, the `kind` and `key` of outbox rows, what
+`Sealed` seals for, the fields of answers (a repeated command gets the stored one), and migrations.
+`spec/moving_spec.cr` holds the steps, stored answers and the guards of every route.
+
+## Before you say it is done
+
+- In `server/`: `shards build`, the specs, `crystal tool format --check src spec`, and Ameba. `server/README.md` has the commands.
+- `azu.contracts.lock` changes only when a promise does. Say so in the pull request, with the names that changed.
+- In the root: `npx vitest run`, `npx tsc --noEmit`, `npx eslint .`, and Playwright both without a server and against one.

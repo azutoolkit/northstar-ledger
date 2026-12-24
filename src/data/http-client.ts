@@ -1,12 +1,14 @@
 import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
+import type { IsoDate } from "@/ledger/calendar";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
 import type { ListedDocument, OpeningState } from "@/ledger/opening";
 import type { LedgerErrorCode } from "@/ledger/result";
+import type { SpanTotals } from "@/ledger/statements";
 import { EMPTY, type Ref } from "@/ledger/working-set";
 import { OURS, SignedOut, errorIn } from "./server";
-import { type LedgerClient, Refused, type Request, type StatementImported, Unreachable, type WorkClient } from "./client";
+import { type Delivery, type LedgerClient, Refused, type Request, type StatementImported, Unreachable, type WorkClient } from "./client";
 
 export interface Call {
   readonly method: "POST" | "PUT";
@@ -40,7 +42,11 @@ export function callFor(command: Command): Call {
     case "add_customer":
       return { method: "POST", path: "/v1/customers", body: command.customer };
     case "change_customer":
-      return { method: "PUT", path: `/v1/customers/${segment(command.customerId)}`, body: { termsDays: command.termsDays, ...(command.email ? { email: command.email } : {}) } };
+      return { method: "PUT", path: `/v1/customers/${segment(command.customerId)}`, body: { termsDays: command.termsDays, ...(command.email ? { email: command.email } : {}), ...(command.address ? { address: command.address } : {}) } };
+    case "change_letterhead":
+      return { method: "PUT", path: "/v1/letterhead", body: command.changes };
+    case "change_logo":
+      return { method: "PUT", path: "/v1/logo", body: { logo: command.logo } };
     case "record_bill_payment":
       return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments`, body: { revision: command.revision, amount: command.amount, on: command.on } };
     case "reverse_bill_payment":
@@ -115,7 +121,7 @@ const CODES = {
 } as const satisfies Record<LedgerErrorCode, true>;
 
 /** What only the server can refuse, in words meant for people. */
-const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement", "not_a_list"]);
+const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement", "not_a_list", "too_many_attempts"]);
 
 const isCode = (code: unknown): code is LedgerErrorCode => typeof code === "string" && Object.hasOwn(CODES, code);
 
@@ -148,6 +154,15 @@ export class HttpLedgerClient implements LedgerClient {
     takeBackOpening: async ({ key, actorId }) => (await (await this.command(actorId, key, "POST", "/v1/opening/take-back", {})).json()) as OpeningState,
     readDocumentList: async ({ key, actorId, content }) =>
       (await (await this.command(actorId, key, "POST", "/v1/opening/list", { content })).json()) as readonly ListedDocument[],
+    delivery: async (readerId, invoiceId) => (await this.read(readerId, `/v1/invoices/${segment(invoiceId)}/delivery`)) as Delivery,
+    sendInvoice: async ({ key, actorId, invoiceId, email, message }) =>
+      (await (await this.command(actorId, key, "POST", `/v1/invoices/${segment(invoiceId)}/send`, { email, message })).json()) as Delivery,
+    renewLink: async ({ key, actorId, invoiceId }) => (await (await this.command(actorId, key, "POST", `/v1/invoices/${segment(invoiceId)}/link`, {})).json()) as Delivery,
+    invoicePdf: async (readerId, invoiceId) => {
+      const response = await this.send(readerId, "GET", `/v1/invoices/${segment(invoiceId)}/pdf`);
+      if (!response.ok) throw await refusalIn(response);
+      return response.blob();
+    },
   };
 
   constructor(private readonly options: HttpOptions) {}
@@ -173,6 +188,10 @@ export class HttpLedgerClient implements LedgerClient {
 
   async activity(readerId: string): Promise<readonly MonthActivity[]> {
     return (await this.read(readerId, "/v1/activity")) as readonly MonthActivity[];
+  }
+
+  async totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals> {
+    return (await this.read(readerId, `/v1/totals?${new URLSearchParams({ from, to })}`)) as SpanTotals;
   }
 
   async search(readerId: string, text: string): Promise<Slice> {

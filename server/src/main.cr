@@ -36,7 +36,7 @@ module Northstar::Main
   end
 
   private def self.create_company(name : String, owner : String, email : String) : Int32
-    org_id, person_id = Companies.create(name, owner, email)
+    org_id, person_id = Companies::CreateService.new.call(name, owner, email)
     Accounts.send_link(org_id, person_id)
     puts "#{name} is ready. `northstar work` sends #{owner} an invitation."
     0
@@ -47,7 +47,7 @@ module Northstar::Main
     person = Accounts.person_at(Accounts.plain(email))
     return 1.tap { STDERR.puts "Nobody has this address." } unless person
     _, token = Links.issue(person.org_id, person.id)
-    puts "#{Work::Letters.address}/choose-password##{token}"
+    puts "#{Letters.address}/choose-password##{token}"
     0
   end
 
@@ -60,8 +60,8 @@ module Northstar::Main
 
   private def self.work : Int32
     Safety.check_worker
-    Work::Worker.configure
-    worker = Work::Worker.new
+    Northstar.configure_jobs
+    worker = Worker.new
     stop = Channel(Nil).new(2)
     {Signal::INT, Signal::TERM}.each &.trap { stop.send(nil) }
     worker.start
@@ -81,8 +81,8 @@ module Northstar::Main
   end
 
   private def self.check : Int32
-    organizations = LedgerCheck.organizations
-    problems = organizations.flat_map { |id| LedgerCheck.problems(id).map { |problem| "Organization #{id}: #{problem}" } }
+    organizations = Books::CheckService.organizations
+    problems = organizations.flat_map { |id| Books::CheckService.problems(id).map { |problem| "Organization #{id}: #{problem}" } }
     problems.each { |problem| STDERR.puts problem }
     puts "#{organizations.size} organizations checked, #{problems.size} problems"
     problems.empty? ? 0 : 1

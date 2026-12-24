@@ -9,6 +9,13 @@ export function cleanName(text: string, longest: number): string | null {
   return name === "" || [...name].length > longest || LINK.test(name) ? null : name;
 }
 
+/** A few lines, like an address: each made plain, without empty ones. Null when it is more than there is room for. */
+export function cleanLines(text: string, most: number, longest: number): string | null {
+  const lines = text.split(/\r\n|\r|\n/).map((line) => line.replace(/[\p{C}\p{Z}]+/gu, " ").trim()).filter(Boolean);
+  const clean = lines.join("\n");
+  return lines.length > most || [...clean].length > longest ? null : clean;
+}
+
 const NOT_IN_A_NUMBER = /[\u0001-\u002f\u003a-\u0040\u005b-\u0060\u007b-\u00bf\u2000-\u206f\u3000]+/g;
 
 /** "INV-2041" and "inv 2041" are one number. */

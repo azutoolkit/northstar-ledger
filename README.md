@@ -36,6 +36,12 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
   the switches for what happens without a person. The cash ahead assumes that everybody pays on the day it is due, and leaves
   out late invoices and undecided bills. What is left over in a month is no profit: stock is an asset here, and using it is
   never posted.
+- **Reports** has the income statement, balance sheet and cash flow for a month, a quarter, a year or days of your own, to
+  print or as CSV. It says itself what is missing from them: stock used and wear are never posted here, so profit is too
+  high for a company that sells stock.
+- A finalized invoice can be sent: by mail with a PDF, or as a private link that opens without an account and can be
+  replaced. **Settings** has the logo, address, color and payment instructions on it, for owners only, because they say
+  where money goes. Sending, links and PDFs need the server.
 - After signing in, owners start on the overview and everybody else on the queue, unless a link led somewhere.
 - Whoever adds bills of one vendor cannot approve them alone once they pass that limit together within 30 days.
 - Without a bill behind it, only an owner may go above the limit: a credit note, a write-off, voiding an invoice, a bank fee
@@ -61,8 +67,8 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 
 ## Keys
 
-`J` `K` move, `Enter` opens, `A` approves, `E` edits, `R` rejects, `Z` undoes. On an invoice, `P` records a payment and `C`
-credits it; `N` starts a new one. `M` matches a bank line. `0` to `7` change screen, `Cmd` or `Ctrl` + `K` searches, `?` lists them all.
+`J` `K` move, `Enter` opens, `A` approves, `E` edits, `R` rejects, `Z` undoes. On an invoice, `P` records a payment, `C`
+credits it and `S` sends it; `N` starts a new one. `M` matches a bank line. `0` to `8` change screen, `Cmd` or `Ctrl` + `K` searches, `?` lists them all.
 
 ## Structure
 
@@ -105,6 +111,6 @@ npm run build && npm run e2e
 ```
 
 The browser tests run against whichever client was built. For the server, build with
-`NEXT_PUBLIC_BOOKS=server`, set `NORTHSTAR_API_URL` for the tests, where `tests/front-door.mjs` stands in for Caddy, and leave the server and its worker running with `TRIES_PER_ADDRESS=2000`, `ANTHROPIC_API_KEY=any` and
+`NEXT_PUBLIC_BOOKS=server`, set `NORTHSTAR_API_URL` for the tests, where `tests/front-door.mjs` stands in for Caddy, and leave the server and its worker running with `TRIES_PER_ADDRESS=2000`, `MAIL_FROM=books@northstar.example`, `ANTHROPIC_API_KEY=any` and
 `ANTHROPIC_BASE_URL=http://127.0.0.1:4180`, where `node tests/stand-in-reader.mjs` answers instead of Claude. The server's
 own checks are in its README.
