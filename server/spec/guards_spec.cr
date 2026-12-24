@@ -135,7 +135,37 @@ module Northstar::Specs
     end
   end
 
+  describe "A payment to a vendor" do
+    it "is taken back once, and never while the bank has it" do
+      company = Company.new
+      bill = company.books["bills"].as_a.find! { |each| each["paid"] == 0 && !each["voided"].as_bool }
+      paid = JSON.parse(company.send("/v1/bills/#{bill["id"]}/payments", {revision: bill["revision"], amount: 100, on: "2026-12-24"}).body)
+      {paid["bill"]["paid"], paid["bill"]["revision"]}.should eq({100, 2})
+      payment = paid["payment"]["id"].as_s
+      LedgerCheck.problems(company.org_id).should be_empty
+      line = company.books["bankLines"].as_a.first["id"].as_s
+      back = JSON.parse(company.send("/v1/bills/#{bill["id"]}/payments/#{payment}/reverse", {revision: 2}).body)
+      back["entry"]["reversesId"].should eq paid["entry"]["id"]
+      refused_by("reversed_bill_payment_not_at_bank") { Specs.sql("UPDATE bill_payments SET bank_line_id = $3 WHERE org_id = $1 AND id = $2", company.org_id, payment, line) }
+      again = company.send("/v1/bills/#{bill["id"]}/payments/#{payment}/reverse", {revision: 3})
+      JSON.parse(again.body)["error"]["code"].should eq "not_found"
+      company.books["bills"].as_a.find!(&.["id"].== bill["id"])["paid"].should eq 0
+      LedgerCheck.problems(company.org_id).should be_empty
+    end
+
+    it "changes nothing else on the bill" do
+      org = Company.new.org_id
+      refused_by("is posted: reverse it instead") { Specs.sql("UPDATE bills SET amount_cents = amount_cents + 1 WHERE org_id = $1", org) }
+    end
+  end
+
   describe LedgerCheck do
+    it "notices when a bill no longer agrees with its payments" do
+      org = Company.new.org_id
+      Specs.sql("UPDATE bill_payments SET reversal_id = entry_id WHERE org_id = $1 AND bank_line_id IS NULL", org)
+      LedgerCheck.problems(org).any?(&.starts_with?("Bill ")).should be_true
+    end
+
     it "notices when a document no longer agrees with the journal" do
       org = Company.new.org_id
       LedgerCheck.problems(org).should be_empty

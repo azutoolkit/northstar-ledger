@@ -1,0 +1,102 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { today } from "@/data/clock";
+import { useLedger } from "@/data/use-ledger";
+import { accountOf } from "@/ledger/accounts";
+import { type Bill, type BillStatus, type Books, amountDue, billStatus, vendorName } from "@/ledger/books";
+import { isIsoDate } from "@/ledger/calendar";
+import { entriesOf } from "@/ledger/journal";
+import { formatMoney } from "@/ledger/money";
+import { billPaymentLines } from "@/ledger/paying";
+import { type Action, useActions } from "@/features/command/actions";
+import { EntryHistory } from "@/features/shared/entry-history";
+import { Facts } from "@/features/shared/facts";
+import { dueLabel, longDate, partlyPaidLabel } from "@/features/shared/format";
+import { JournalPreview } from "@/features/shared/journal-preview";
+import { linkStyle } from "@/features/shared/link-style";
+import { Money } from "@/features/shared/money";
+import { PaymentForm, readAmount } from "@/features/shared/payment-form";
+import { Button } from "@/ui/button";
+import { DrawerLayout } from "@/ui/sheet";
+import { useBillCommands } from "./use-bill-commands";
+
+export function BillStatusText({ bill }: { readonly bill: Bill }) {
+  const status: BillStatus = billStatus(bill, today());
+  return (
+    <span className={status === "Overdue" ? "text-stop" : "text-muted"}>
+      {status === "Paid" || status === "Void" ? status : status === "Partly paid" ? partlyPaidLabel(bill.dueDate) : dueLabel(bill.dueDate)}
+    </span>
+  );
+}
+
+export function BillDetails({ books, bill }: { readonly books: Books; readonly bill: Bill }) {
+  const { mayChange } = useLedger();
+  const { send } = useBillCommands();
+  const due = amountDue(bill);
+  const [isPaying, setPaying] = useState(false);
+  const [amountText, setAmountText] = useState(() => formatMoney(due));
+  const [date, setDate] = useState<string>(today());
+  const amount = readAmount(amountText, due);
+  const canPay = mayChange && due > 0;
+  const on = { billId: bill.id, revision: bill.revision };
+
+  const actions = useMemo<readonly Action[]>(
+    () => (canPay ? [{ id: "record-payment", label: "Record a payment", shortcut: "P", group: "Here", run: () => setPaying(true) }] : []),
+    [canPay],
+  );
+  useActions(actions);
+
+  const footer = isPaying ? (
+    <PaymentForm
+      periods={books.periods} of="bill" dateLabel="Paid on" notBefore={bill.billDate} amountText={amountText} amountError={amount.error} date={date}
+      onAmount={setAmountText} onDate={setDate} onCancel={() => setPaying(false)}
+      onSubmit={() => amount.value && isIsoDate(date) && send({ type: "record_bill_payment", ...on, amount: amount.value, on: date })}
+    />
+  ) : (
+    <div className="flex items-center justify-between gap-4">
+      <p className="text-pretty text-muted">Pay it at your bank, then record it here.</p>
+      <Button variant="primary" shortcut="P" className="shrink-0" onClick={() => setPaying(true)}>Record payment</Button>
+    </div>
+  );
+
+  return (
+    <DrawerLayout title={vendorName(books, bill.vendorId)} subtitle={`Bill ${bill.number}`} footer={canPay && footer}>
+      <div className="mt-2 mb-6">
+        <Money amount={due > 0 ? due : bill.amount} className="text-figure font-medium" />
+        <p className="mt-1"><BillStatusText bill={bill} /></p>
+      </div>
+      {canPay && isPaying && amount.value && (
+        <div className="mb-7">
+          <JournalPreview caption="Journal entry this will post" lines={billPaymentLines(amount.value)} />
+        </div>
+      )}
+      <Facts
+        items={[
+          ["Bill date", longDate(bill.billDate)],
+          ["Due date", longDate(bill.dueDate)],
+          ["Account", accountOf(bill.account).name],
+          ["Amount", <Money key="amount" amount={bill.amount} />],
+          ["Paid", <Money key="paid" amount={bill.paid} />],
+          ...(bill.proposalId && !bill.voided
+            ? ([["Decision", <Link key="proposal" href={`/?proposal=${bill.proposalId}`} className={linkStyle}>See how it was approved</Link>]] as const)
+            : []),
+        ]}
+      />
+      <EntryHistory
+        books={books}
+        entries={entriesOf(books.journal, bill.id)}
+        action={(entry) => {
+          const payment = books.billPayments.find((candidate) => candidate.entryId === entry.id);
+          if (payment?.bankLineId) return <Link href={`/bank?line=${payment.bankLineId}`} className={linkStyle}>In the bank</Link>;
+          return payment && mayChange ? (
+            <Button variant="ghost" className="-mt-2 -mr-3" onClick={() => send({ type: "reverse_bill_payment", ...on, paymentId: payment.id })}>
+              Take back
+            </Button>
+          ) : null;
+        }}
+      />
+    </DrawerLayout>
+  );
+}

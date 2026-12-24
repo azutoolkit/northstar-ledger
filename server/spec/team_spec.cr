@@ -33,6 +33,8 @@ module Northstar::Specs
       id = invited["person"]["id"].as_s
       owner.command("/v1/people/#{id}/invitation").first.should eq(200)
       mails(office).should eq(2)
+      # A worker that sends one of them meanwhile would make a newer link.
+      Specs.sql("UPDATE job_outbox SET done_at = now() WHERE org_id = $1", office.org_id)
 
       Visitor.new.send("/v1/links/use", {token: Links.issue(office.org_id, id)[1], password: PASSWORD}).first.should eq(200)
       _, team = owner.get("/v1/people")

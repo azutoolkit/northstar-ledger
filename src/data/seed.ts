@@ -195,7 +195,7 @@ function billSteps([vendorId, number, billDate, days, amount, account, paidOn]: 
       };
       const { ledger, entry } = must(post(books, draft, at(billDate)));
       const bill: Bill = {
-        id, vendorId, number, billDate, dueDate: addDays(billDate, days), amount: total, paid: ZERO, account, voided: false, entryId: entry.id,
+        id, vendorId, number, billDate, dueDate: addDays(billDate, days), amount: total, paid: ZERO, account, voided: false, entryId: entry.id, revision: 1,
       };
       return { ...books, ...ledger, bills: [...books.bills, bill] };
     },

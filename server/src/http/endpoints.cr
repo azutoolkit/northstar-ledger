@@ -77,6 +77,30 @@ module Northstar::Http
     end
   end
 
+  struct RecordBillPaymentEndpoint
+    include Azu::Endpoint(PaymentRequest, Azu::Response::Json(BillChanged))
+    include CommandEndpoint
+    summary "Write down a payment to a vendor that was made elsewhere"
+    post "/v1/bills/:id/payments"
+
+    def call : Azu::Response::Json(BillChanged)
+      input = payment_request
+      perform(input, BillChanged) { |books, actor, now| Paying.new(books, actor, now).record(params["id"], input.revision, input.amount, input.on) }
+    end
+  end
+
+  struct ReverseBillPaymentEndpoint
+    include Azu::Endpoint(RevisionRequest, Azu::Response::Json(BillChanged))
+    include CommandEndpoint
+    summary "Take back a payment to a vendor that is not matched to the bank"
+    post "/v1/bills/:id/payments/:payment_id/reverse"
+
+    def call : Azu::Response::Json(BillChanged)
+      input = revision_request
+      perform(input, BillChanged) { |books, actor, now| Paying.new(books, actor, now).reverse(params["id"], input.revision, params["payment_id"]) }
+    end
+  end
+
   # --- Invoices
 
   struct SaveInvoiceEndpoint

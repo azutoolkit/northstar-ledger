@@ -207,8 +207,18 @@ module Northstar
       DATABASE.insert.into(:bills).values(
         org_id: org_id, id: bill.id, vendor_id: bill.vendor_id, number: bill.number, bill_date: bill.bill_date,
         due_date: bill.due_date, amount_cents: bill.amount, paid_cents: bill.paid, account: bill.account,
-        voided: bill.voided, entry_id: bill.entry_id, proposal_id: bill.proposal_id,
+        voided: bill.voided, entry_id: bill.entry_id, proposal_id: bill.proposal_id, revision: bill.revision,
       ).commit
+    end
+
+    # Only what has been paid ever changes, and whether the bill still counts.
+    def save_bill(bill : Bill) : Nil
+      update(:bills, bill.id).set(paid_cents: bill.paid, revision: bill.revision).commit
+    end
+
+    # Every bill with something left to pay, the first due first.
+    def open_bills : Array(Bill)
+      ordered(:bills).where(voided: false).where("paid_cents < amount_cents").all(as: Bill).sort_by!(&.due_date)
     end
 
     def void_bill(id : String) : Nil
@@ -372,6 +382,15 @@ module Northstar
       ).commit
     end
 
+    # Nil for one that was taken back.
+    def bill_payment(id : String) : BillPayment?
+      rows(:bill_payments).where(id: id, reversal_id: nil).first(as: BillPayment)
+    end
+
+    def take_back_bill_payment(id : String, reversal : JournalEntry) : Nil
+      update(:bill_payments, id).set(reversal_id: reversal.id).commit
+    end
+
     # Payments and card sales on their way to or from the bank, by their ids.
     def clearing_items(ids : Array(String)) : Array(ClearingItem)
       clearing_items_where(id: ids)
@@ -384,7 +403,7 @@ module Northstar
     private def clearing_items_where(**condition) : Array(ClearingItem)
       payments = rows(:invoice_payments).where(**condition).where(reversal_id: nil).all(as: InvoicePayment)
       batches = rows(:card_batches).where(**condition).all(as: CardBatch)
-      bills = rows(:bill_payments).where(**condition).all(as: BillPayment)
+      bills = rows(:bill_payments).where(**condition).where(reversal_id: nil).all(as: BillPayment)
       payments.map { |item| ClearingItem.new(item.id, true, item.amount, 0_i64, item.bank_line_id) } +
         batches.map { |item| ClearingItem.new(item.id, true, item.amount, item.fee, item.bank_line_id) } +
         bills.map { |item| ClearingItem.new(item.id, false, item.amount, 0_i64, item.bank_line_id) }
@@ -415,7 +434,7 @@ module Northstar
     end
 
     private def waiting_bill_payments : Array(WaitingItem)
-      ordered(:bill_payments).where(bank_line_id: nil).all(as: BillPayment).map do |payment|
+      ordered(:bill_payments).where(bank_line_id: nil, reversal_id: nil).all(as: BillPayment).map do |payment|
         paid = bill(payment.bill_id)
         name = paid.try { |found| vendor(found.vendor_id) }.try(&.name)
         WaitingItem.new(payment.id, false, name || "", "Bill #{paid.try(&.number)}", payment.on, payment.amount, 0_i64)

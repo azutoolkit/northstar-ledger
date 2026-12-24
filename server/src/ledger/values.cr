@@ -147,7 +147,11 @@ module Northstar
   # --- Bills
 
   value Bill, id : String, vendor_id : String, number : String, bill_date : Day, due_date : Day, amount : Cents,
-    paid : Cents, account : String, voided : Bool, entry_id : String, proposal_id : String?
+    paid : Cents, account : String, voided : Bool, entry_id : String, proposal_id : String?, revision : Int32 do
+    def due : Cents
+      voided ? 0_i64 : amount - paid
+    end
+  end
 
   value Decision, by : String, at : Time
   value Rejection, by : String, at : Time, reason : String
@@ -234,6 +238,7 @@ module Northstar
   # A vendor payment that has been sent.
   value BillPayment, id : String, bill_id : String, on : Day, amount : Cents, entry_id : String, bank_line_id : String?
 
+  value BillAllocation, bill_id : String, amount : Cents
   value Allocation, invoice_id : String, amount : Cents
 
   # What a bank line turned out to be.
@@ -241,7 +246,7 @@ module Northstar
     include JSON::Serializable
     extend JsonText
 
-    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, account: AccountMatch}
+    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, bills: BillsMatch, account: AccountMatch}
   end
 
   # Money already in the books that was on its way.
@@ -265,13 +270,23 @@ module Northstar
     end
   end
 
+  # Vendors were paid, and nobody has recorded it yet.
+  struct BillsMatch < BankMatch
+    getter kind : String = "bills"
+    getter allocations : Array(BillAllocation)
+
+    def initialize(@allocations)
+    end
+  end
+
   # Something with no document, such as a bank fee.
   struct AccountMatch < BankMatch
     getter kind : String = "account"
     getter account : String
   end
 
-  value CreatedPayment, invoice_id : String, payment_id : String
+  # Of an invoice or of a bill.
+  value CreatedPayment, invoice_id : String? = nil, bill_id : String? = nil, payment_id : String
 
   # `created_payments` are the ones the match recorded itself, so undoing it takes them back too.
   value MatchMade, how : BankMatch, by : String, at : Time, entry_ids : Array(String), created_payments : Array(CreatedPayment)

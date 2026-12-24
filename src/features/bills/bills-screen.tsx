@@ -1,20 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
-import { today } from "@/data/clock";
 import { useHistory, useOpened } from "@/data/use-ledger";
-import { accountOf } from "@/ledger/accounts";
-import { type Bill, type BillStatus, type Books, amountDue, billStatus, findById, vendorName } from "@/ledger/books";
+import { type Bill, type Books, amountDue, findById, vendorName } from "@/ledger/books";
 import { type History, rowsOf } from "@/ledger/history";
-import { entriesOf } from "@/ledger/journal";
 import { sumBy } from "@/ledger/money";
 import { useActions } from "@/features/command/actions";
 import { DocumentRow } from "@/features/shared/document-row";
-import { EntryHistory } from "@/features/shared/entry-history";
-import { Facts } from "@/features/shared/facts";
-import { dueLabel, longDate, partlyPaidLabel } from "@/features/shared/format";
-import { linkStyle } from "@/features/shared/link-style";
 import { Missing } from "@/features/shared/missing";
 import { Money } from "@/features/shared/money";
 import { More } from "@/features/shared/more";
@@ -22,8 +14,9 @@ import { Page } from "@/features/shared/page";
 import { useOpenItem } from "@/features/shared/use-open-item";
 import { useRowFocus } from "@/features/shared/use-row-focus";
 import { Segmented } from "@/ui/field";
-import { Drawer, DrawerLayout } from "@/ui/sheet";
+import { Drawer } from "@/ui/sheet";
 import { EmptyState } from "@/ui/states";
+import { BillDetails, BillStatusText } from "./bill-details";
 
 type Filter = "unpaid" | "paid" | "all";
 
@@ -84,7 +77,7 @@ function Bills({ books, filter }: { readonly books: Books; readonly filter: Filt
                 title={vendorName(books, bill.vendorId)}
                 detail={`Bill ${bill.number}`}
                 amount={isUnpaid(bill) ? amountDue(bill) : bill.amount}
-                status={<StatusText bill={bill} />}
+                status={<BillStatusText bill={bill} />}
                 voided={bill.voided}
                 isOpen={openId === bill.id}
                 onOpen={() => open(bill.id)}
@@ -96,50 +89,8 @@ function Bills({ books, filter }: { readonly books: Books; readonly filter: Filt
       )}
       <More past={past} />
       <Drawer open={openId !== null} onClose={close} onClosed={restore}>
-        {bill ? <BillDetails books={books} bill={bill} /> : <Missing state={state} title="This bill does not exist" />}
+        {bill ? <BillDetails key={`${bill.id}-${bill.revision}`} books={books} bill={bill} /> : <Missing state={state} title="This bill does not exist" />}
       </Drawer>
     </>
-  );
-}
-
-function StatusText({ bill }: { readonly bill: Bill }) {
-  const status: BillStatus = billStatus(bill, today());
-  return (
-    <span className={status === "Overdue" ? "text-stop" : "text-muted"}>
-      {status === "Paid" || status === "Void" ? status : status === "Partly paid" ? partlyPaidLabel(bill.dueDate) : dueLabel(bill.dueDate)}
-    </span>
-  );
-}
-
-function BillDetails({ books, bill }: { readonly books: Books; readonly bill: Bill }) {
-  return (
-    <DrawerLayout title={vendorName(books, bill.vendorId)} subtitle={`Bill ${bill.number}`}>
-      <div className="mt-2 mb-6">
-        <Money amount={bill.amount} className="text-figure font-medium" />
-        <p className="mt-1">
-          <StatusText bill={bill} />
-        </p>
-      </div>
-      <Facts
-        items={[
-          ["Bill date", longDate(bill.billDate)],
-          ["Due date", longDate(bill.dueDate)],
-          ["Account", accountOf(bill.account).name],
-          ["Paid", <Money key="paid" amount={bill.paid} />],
-          ["Still owed", <Money key="due" amount={amountDue(bill)} />],
-          ...(bill.proposalId && !bill.voided
-            ? ([["Decision", <Link key="proposal" href={`/?proposal=${bill.proposalId}`} className={linkStyle}>See how it was approved</Link>]] as const)
-            : []),
-        ]}
-      />
-      <EntryHistory
-        books={books}
-        entries={entriesOf(books.journal, bill.id)}
-        action={(entry) => {
-          const lineId = books.billPayments.find((payment) => payment.entryId === entry.id)?.bankLineId;
-          return lineId && <Link href={`/bank?line=${lineId}`} className={linkStyle}>In the bank</Link>;
-        }}
-      />
-    </DrawerLayout>
   );
 }

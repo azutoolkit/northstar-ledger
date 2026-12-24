@@ -6,6 +6,7 @@ import { type CompanyCommand, type CompanyOutcome, applyCompanyCommand } from ".
 import { type InvoiceCommand, type InvoiceOutcome, applyInvoiceCommand } from "./invoicing";
 import { type JournalEntry, type SourceType, findReversal, post, reversedLines } from "./journal";
 import { ZERO } from "./money";
+import { type BillCommand, type BillOutcome, applyBillCommand } from "./paying";
 import { assess, billLines } from "./policy";
 import { type BankCommand, type BankOutcome, applyBankCommand } from "./reconciling";
 import { type Result, fail, ok } from "./result";
@@ -23,6 +24,7 @@ export type Command =
   | { readonly type: "undo"; readonly proposalId: string; readonly revision: number }
   | { readonly type: "reverse"; readonly entryId: string }
   | InvoiceCommand
+  | BillCommand
   | BankCommand
   | CloseCommand
   | CompanyCommand;
@@ -34,6 +36,7 @@ export type Outcome =
   | { readonly kind: "reopened"; readonly proposal: Proposal; readonly reversal?: JournalEntry }
   | { readonly kind: "reversed"; readonly reversal: JournalEntry }
   | InvoiceOutcome
+  | BillOutcome
   | BankOutcome
   | CloseOutcome
   | CompanyOutcome;
@@ -42,6 +45,7 @@ export type Outcome =
 export function subjectOf(command: Command): Ref | null {
   if ("proposalId" in command) return { list: "proposals", id: command.proposalId };
   if ("entryId" in command) return { list: "journal", id: command.entryId };
+  if ("billId" in command) return { list: "bills", id: command.billId };
   if ("invoiceId" in command) return { list: "invoices", id: command.invoiceId };
   if ("lineId" in command) return { list: "bankLines", id: command.lineId };
   return null;
@@ -105,6 +109,7 @@ export function postBill(books: Books, proposal: Proposal, context: Context): Re
     voided: false,
     entryId: entry.id,
     proposalId: proposal.id,
+    revision: 1,
   };
   return ok({ books: { ...books, ...ledger, bills: [...books.bills, bill] }, bill, entry });
 }
@@ -184,11 +189,12 @@ const FROM_INVOICES: ReadonlySet<SourceType> = new Set(["INVOICE", "CUSTOMER_PAY
 export function reversibleBill(books: Books, entry: JournalEntry): Result<Bill> {
   if (FROM_INVOICES.has(entry.source.type)) return fail("not_reversible", "Correct this from its invoice.");
   if (entry.source.type === "SETTLEMENT" || entry.source.type === "BANK") return fail("not_reversible", "Undo this match under Bank.");
+  if (entry.source.type === "BILL_PAYMENT") return fail("not_reversible", "Take this payment back from its bill.");
   if (entry.source.type !== "BILL") return fail("not_reversible", "Only vendor bills are reversed here.");
   if (findReversal(books.journal, entry.id)) return fail("not_reversible", "This entry was already reversed.");
   const bill = findById(books.bills, entry.source.id);
   if (!bill) return fail("not_found", "The bill behind this entry is missing.");
-  if (bill.paid > 0) return fail("not_reversible", "This bill has been paid, so it needs a vendor credit instead.");
+  if (bill.paid > 0) return fail("not_reversible", "This bill has been paid. Take the payment back first.");
   return ok(bill);
 }
 
@@ -284,6 +290,9 @@ export function applyCommand(books: Books, command: Command, context: Context): 
     case "match_bank_line":
     case "unmatch_bank_line":
       return applyBankCommand(books, command, context);
+    case "record_bill_payment":
+    case "reverse_bill_payment":
+      return applyBillCommand(books, command, context);
     default:
       return applyInvoiceCommand(books, command, context);
   }

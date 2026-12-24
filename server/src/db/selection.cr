@@ -25,6 +25,8 @@ module Northstar
 
     NEWEST_BILL = %(bill_date DESC, id COLLATE "C" DESC)
     WAITING     = "bank_line_id IS NULL"
+    # Of a payment: it was not taken back.
+    STANDS = "reversal_id IS NULL"
 
     getter chosen : Hash(List, Set(String)) = List.values.to_h { |list| {list, Set(String).new} }
 
@@ -38,12 +40,12 @@ module Northstar
       add_bills found(List::Bills, "NOT voided AND paid_cents < amount_cents")
       add_invoices found(List::Invoices, <<-SQL)
         state = 'DRAFT' OR (state = 'ISSUED' AND paid_cents + credited_cents < total_cents) OR
-          id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND #{WAITING} AND reversal_id IS NULL)
+          id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND #{WAITING} AND #{STANDS})
         SQL
       add_bank_lines lines
       add_habits lines
       add List::CardBatches, WAITING
-      add_paid_bills WAITING
+      add_paid_bills "#{WAITING} AND #{STANDS}"
       add_bills_around(closing) if closing
     end
 
@@ -78,7 +80,7 @@ module Northstar
 
     private def add_bills(ids : Array(String)) : Nil
       add List::Bills, "id = ANY($2)", ids
-      add List::BillPayments, "bill_id = ANY($2)", ids
+      add List::BillPayments, "bill_id = ANY($2) AND #{STANDS}", ids
       add_posted ids
     end
 
@@ -94,9 +96,9 @@ module Northstar
       add List::Journal, <<-SQL, ids
         id IN (SELECT jsonb_array_elements_text(match -> 'entryIds') FROM bank_lines WHERE org_id = $1 AND id = ANY($2) AND match IS NOT NULL)
         SQL
-      add List::Invoices, "id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND bank_line_id = ANY($2) AND reversal_id IS NULL)", ids
+      add List::Invoices, "id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND bank_line_id = ANY($2) AND #{STANDS})", ids
       add List::CardBatches, "bank_line_id = ANY($2)", ids
-      add_paid_bills "bank_line_id = ANY($2)", ids
+      add_paid_bills "bank_line_id = ANY($2) AND #{STANDS}", ids
     end
 
     # With the bills they are judged by, and what they became.

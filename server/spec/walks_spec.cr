@@ -8,7 +8,10 @@ module Northstar::Specs
   # What the walk changed, laid over what the company started with.
   private def self.expected(start : JSON::Any, changes : JSON::Any) : JSON::Any
     books = start.as_h.dup
+    gone = changes["gone"]?.try(&.as_a) || [] of JSON::Any
+    books["billPayments"] = JSON::Any.new(books["billPayments"].as_a.reject(&.["id"].in?(gone)))
     changes.as_h.each do |list, changed|
+      next if list == "gone"
       next books[list] = changed unless changed.as_a?
       items = books[list].as_a.dup
       changed.as_a.each do |item|

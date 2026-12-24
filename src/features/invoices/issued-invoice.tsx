@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { today } from "@/data/clock";
 import { useLedger } from "@/data/use-ledger";
 import { type Books, customerName, findById, personName } from "@/ledger/books";
-import { isIsoDate, isPeriodOpen } from "@/ledger/calendar";
+import { isIsoDate } from "@/ledger/calendar";
 import {
   type Invoice, amountCredited, amountPaid, creditLines, invoiceDue, invoiceLabel, invoiceStatus, invoiceTotal, itemTotal, paymentLines, salesTax, subtotal, writeOffLines,
 } from "@/ledger/invoices";
 import { voidable } from "@/ledger/invoicing";
 import { type JournalLine, entriesOf, reversedLines } from "@/ledger/journal";
-import { type Cents, formatMoney, parseMoney } from "@/ledger/money";
+import { type Cents, formatMoney } from "@/ledger/money";
 import { type Action, useActions } from "@/features/command/actions";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { Facts, Section } from "@/features/shared/facts";
@@ -19,6 +19,7 @@ import { longDate } from "@/features/shared/format";
 import { JournalPreview } from "@/features/shared/journal-preview";
 import { linkStyle } from "@/features/shared/link-style";
 import { Money } from "@/features/shared/money";
+import { AmountField, type AmountFormProps, PaymentForm, readAmount, submitting } from "@/features/shared/payment-form";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { DrawerLayout } from "@/ui/sheet";
@@ -65,7 +66,7 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
     read: canSettle ? <Choices invoice={invoice} onChoose={setMode} /> : undefined,
     payment: (
       <PaymentForm
-        books={books} invoice={invoice} amountText={amountText} amountError={amount.error} date={date} onAmount={setAmountText} onDate={setDate} onCancel={back}
+        periods={books.periods} of="invoice" dateLabel="Received on" notBefore={invoice.issueDate} amountText={amountText} amountError={amount.error} date={date} onAmount={setAmountText} onDate={setDate} onCancel={back}
         onSubmit={() => amount.value && isIsoDate(date) && send({ type: "record_payment", ...on, amount: amount.value, on: date })}
       />
     ),
@@ -116,12 +117,6 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
       />
     </DrawerLayout>
   );
-}
-
-function readAmount(text: string, due: Cents): { readonly value: Cents | null; readonly error?: string } {
-  const value = parseMoney(text);
-  if (!value) return { value: null, error: "Enter an amount like 1,250.00" };
-  return value > due ? { value: null, error: `Only ${formatMoney(due)} is owed` } : { value };
 }
 
 function previewLines(books: Books, invoice: Invoice, mode: Mode, amount: Cents | null): readonly JournalLine[] | null {
@@ -193,61 +188,6 @@ function Choices({ invoice, onChoose }: { readonly invoice: Invoice; readonly on
       {invoiceStatus(invoice, today()) === "Overdue" && <Button variant="danger" onClick={() => onChoose("write_off")}>Write off</Button>}
       {voidable(invoice).ok && <Button variant="danger" onClick={() => onChoose("void")}>Void</Button>}
     </div>
-  );
-}
-
-interface AmountFormProps {
-  readonly amountText: string;
-  readonly amountError: string | undefined;
-  readonly onAmount: (text: string) => void;
-  readonly onCancel: () => void;
-  readonly onSubmit: () => void;
-}
-
-function AmountField({ amountText, amountError, onAmount }: Pick<AmountFormProps, "amountText" | "amountError" | "onAmount">) {
-  return (
-    <Field label="Amount" error={amountError}>
-      {({ className, ...control }) => (
-        <input {...control} autoFocus inputMode="decimal" autoComplete="off" value={amountText} onChange={(event) => onAmount(event.target.value)} className={`${className} figures text-right`} />
-      )}
-    </Field>
-  );
-}
-
-const submitting = (submit: () => void) => (event: FormEvent) => {
-  event.preventDefault();
-  submit();
-};
-
-interface PaymentFormProps extends AmountFormProps {
-  readonly books: Books;
-  readonly invoice: Invoice;
-  readonly date: string;
-  readonly onDate: (date: string) => void;
-}
-
-function paymentDateError(books: Books, invoice: Invoice, date: string): string | undefined {
-  if (!isIsoDate(date)) return "Enter a date";
-  if (date > today()) return "This date is in the future";
-  if (date < invoice.issueDate) return "This is before the invoice";
-  return isPeriodOpen(books.periods, date) ? undefined : "This date is in a closed period";
-}
-
-function PaymentForm({ books, invoice, date, onDate, onCancel, onSubmit, ...amount }: PaymentFormProps) {
-  const dateError = paymentDateError(books, invoice, date);
-  return (
-    <form noValidate onSubmit={submitting(onSubmit)}>
-      <div className="grid grid-cols-2 gap-3">
-        <AmountField {...amount} />
-        <Field label="Received on" error={dateError}>
-          {(control) => <input {...control} type="date" value={date} onChange={(event) => onDate(event.target.value)} />}
-        </Field>
-      </div>
-      <div className="mt-3 flex justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={Boolean(amount.amountError ?? dateError)}>Record payment</Button>
-      </div>
-    </form>
   );
 }
 

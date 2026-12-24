@@ -10,8 +10,12 @@ export type BankMatch =
   | { readonly kind: "clearing"; readonly itemIds: readonly string[]; readonly acceptFee: boolean }
   /** Customers paid, and nobody has recorded it yet. */
   | { readonly kind: "invoices"; readonly allocations: readonly { readonly invoiceId: string; readonly amount: Cents }[] }
+  /** Vendors were paid, and nobody has recorded it yet. */
+  | { readonly kind: "bills"; readonly allocations: readonly { readonly billId: string; readonly amount: Cents }[] }
   /** Something with no document, such as a bank fee. */
   | { readonly kind: "account"; readonly account: AccountCode };
+
+export type CreatedPayment = { readonly paymentId: string } & ({ readonly invoiceId: string } | { readonly billId: string });
 
 export interface BankLine {
   readonly id: string;
@@ -25,7 +29,7 @@ export interface BankLine {
     readonly at: string;
     readonly entryIds: readonly string[];
     /** Payments this match recorded itself, so undoing it takes them back too. */
-    readonly createdPayments: readonly { readonly invoiceId: string; readonly paymentId: string }[];
+    readonly createdPayments: readonly CreatedPayment[];
   };
   readonly revision: number;
 }

@@ -1,12 +1,13 @@
 import { ACCOUNTS, type Account, type AccountCode, accountOf } from "./accounts";
-import { type BankLine, type BankMatch, type ClearingItem, clearingItems, directLines, settlementLines, shortfallOf, sideOf, sizeOf } from "./bank";
+import { type BankLine, type BankMatch, type ClearingItem, type CreatedPayment, clearingItems, directLines, settlementLines, shortfallOf, sideOf, sizeOf } from "./bank";
 import { type Books, findById } from "./books";
 import { dateOf } from "./calendar";
 import type { Applied, Context } from "./commands";
 import { applyInvoiceCommand } from "./invoicing";
 import { type JournalEntry, type JournalLine, post, reversedLines } from "./journal";
 import { MAX_FEE_PERCENT, isPlausibleFee } from "./matching";
-import { cents, formatMoney, subtract, sumBy } from "./money";
+import { type Cents, cents, formatMoney, subtract, sumBy } from "./money";
+import { applyBillCommand } from "./paying";
 import { type Result, fail, ok } from "./result";
 
 interface OnLine {
@@ -109,39 +110,76 @@ function settle(books: Books, line: BankLine, itemIds: readonly string[], accept
   return ok({ ...posted.value, books: mark(posted.value.books, itemIds, line.id) });
 }
 
-type Created = NonNullable<BankLine["match"]>["createdPayments"];
+interface Allocation {
+  readonly id: string;
+  readonly amount: Cents;
+}
 
-/** Records a payment on each invoice, then settles them all with the one deposit. */
-function payInvoices(
+interface Paid {
+  readonly books: Books;
+  readonly entry: JournalEntry;
+  readonly created: CreatedPayment;
+}
+
+function payInvoice(books: Books, line: BankLine, { id, amount }: Allocation, context: Context): Result<Paid> {
+  const invoice = findById(books.invoices, id);
+  if (!invoice) return fail("not_found", "One of these invoices does not exist.");
+  const paid = applyInvoiceCommand(books, { type: "record_payment", invoiceId: id, revision: invoice.revision, amount, on: line.on }, context);
+  if (!paid.ok) return paid;
+  const { outcome } = paid.value;
+  const payment = outcome.kind === "invoice" ? outcome.invoice.payments.at(-1) : undefined;
+  if (outcome.kind !== "invoice" || !outcome.entry || !payment) return fail("not_found", "The payment was not recorded.");
+  return ok({ books: paid.value.books, entry: outcome.entry, created: { invoiceId: id, paymentId: payment.id } });
+}
+
+function payBill(books: Books, line: BankLine, { id, amount }: Allocation, context: Context): Result<Paid> {
+  const bill = findById(books.bills, id);
+  if (!bill) return fail("not_found", "One of these bills does not exist.");
+  const paid = applyBillCommand(books, { type: "record_bill_payment", billId: id, revision: bill.revision, amount, on: line.on }, context);
+  if (!paid.ok) return paid;
+  const { outcome } = paid.value;
+  if (outcome.kind !== "bill") return fail("not_found", "The payment was not recorded.");
+  return ok({ books: paid.value.books, entry: outcome.entry, created: { billId: id, paymentId: outcome.payment.id } });
+}
+
+/** Records a payment on each document, then settles them all with the one bank line. */
+function payDocuments(
   books: Books,
   line: BankLine,
-  allocations: Extract<BankMatch, { kind: "invoices" }>["allocations"],
+  what: "invoice" | "bill",
+  allocations: readonly Allocation[],
   context: Context,
-): Result<Settled & { readonly created: Created }> {
-  if (sideOf(line) === "out") return fail("invalid_input", "Money going out does not pay an invoice.");
-  if (new Set(allocations.map((allocation) => allocation.invoiceId)).size !== allocations.length) return fail("invalid_input", "The same invoice is chosen twice.");
+): Result<Settled & { readonly created: readonly CreatedPayment[] }> {
+  const [side, record] = what === "invoice" ? (["in", payInvoice] as const) : (["out", payBill] as const);
+  if (sideOf(line) !== side) return fail("invalid_input", what === "invoice" ? "Money going out does not pay an invoice." : "Money coming in does not pay a bill.");
+  if (new Set(allocations.map((allocation) => allocation.id)).size !== allocations.length) return fail("invalid_input", `The same ${what} is chosen twice.`);
   const left = subtract(sizeOf(line), sumBy(allocations, (allocation) => allocation.amount));
   if (left > 0) return fail("unbalanced", `${formatMoney(left)} is left to match.`);
-  if (left < 0) return fail("unbalanced", `This is ${formatMoney(cents(-left))} more than the bank received.`);
+  if (left < 0) return fail("unbalanced", `This is ${formatMoney(cents(-left))} more than the bank ${side === "in" ? "received" : "paid out"}.`);
 
   let current = books;
   const entries: JournalEntry[] = [];
-  const created: { invoiceId: string; paymentId: string }[] = [];
-  for (const { invoiceId, amount } of allocations) {
-    const invoice = findById(current.invoices, invoiceId);
-    if (!invoice) return fail("not_found", "One of these invoices does not exist.");
-    const paid = applyInvoiceCommand(current, { type: "record_payment", invoiceId, revision: invoice.revision, amount, on: line.on }, context);
+  const created: CreatedPayment[] = [];
+  for (const allocation of allocations) {
+    const paid = record(current, line, allocation, context);
     if (!paid.ok) return paid;
-    const { outcome } = paid.value;
-    const payment = outcome.kind === "invoice" ? outcome.invoice.payments.at(-1) : undefined;
-    if (outcome.kind !== "invoice" || !outcome.entry || !payment) return fail("not_found", "The payment was not recorded.");
     current = paid.value.books;
-    entries.push(outcome.entry);
-    created.push({ invoiceId, paymentId: payment.id });
+    entries.push(paid.value.entry);
+    created.push(paid.value.created);
   }
   const settled = settle(current, line, created.map(({ paymentId }) => paymentId), false, context);
   if (!settled.ok) return settled;
   return ok({ books: settled.value.books, entries: [...entries, ...settled.value.entries], created });
+}
+
+function takeBack(books: Books, created: CreatedPayment, context: Context): Result<Applied> {
+  const { paymentId } = created;
+  if ("invoiceId" in created) {
+    const revision = findById(books.invoices, created.invoiceId)?.revision ?? 0;
+    return applyInvoiceCommand(books, { type: "reverse_payment", invoiceId: created.invoiceId, revision, paymentId }, context);
+  }
+  const revision = findById(books.bills, created.billId)?.revision ?? 0;
+  return applyBillCommand(books, { type: "reverse_bill_payment", billId: created.billId, revision, paymentId }, context);
 }
 
 function postDirect(books: Books, line: BankLine, account: AccountCode, context: Context): Result<Settled> {
@@ -151,12 +189,14 @@ function postDirect(books: Books, line: BankLine, account: AccountCode, context:
   return postLine(books, line, "BANK", directLines(line, account), context);
 }
 
-function explain(books: Books, line: BankLine, how: BankMatch, context: Context): Result<Settled & { readonly created?: Created }> {
+function explain(books: Books, line: BankLine, how: BankMatch, context: Context): Result<Settled & { readonly created?: readonly CreatedPayment[] }> {
   switch (how.kind) {
     case "clearing":
       return settle(books, line, how.itemIds, how.acceptFee, context);
     case "invoices":
-      return payInvoices(books, line, how.allocations, context);
+      return payDocuments(books, line, "invoice", how.allocations.map(({ invoiceId, amount }) => ({ id: invoiceId, amount })), context);
+    case "bills":
+      return payDocuments(books, line, "bill", how.allocations.map(({ billId, amount }) => ({ id: billId, amount })), context);
     case "account":
       return postDirect(books, line, how.account, context);
   }
@@ -198,12 +238,12 @@ function unmatch(books: Books, command: Extract<BankCommand, { type: "unmatch_ba
   const settledIds = clearingItems(books).filter((item) => item.bankLineId === rest.id).map((item) => item.id);
   let current = mark({ ...books, ...posted.value.ledger }, settledIds, undefined);
   const entries = [posted.value.entry];
-  for (const { invoiceId, paymentId } of made.createdPayments) {
-    const revision = findById(current.invoices, invoiceId)?.revision ?? 0;
-    const undone = applyInvoiceCommand(current, { type: "reverse_payment", invoiceId, revision, paymentId }, context);
+  for (const created of made.createdPayments) {
+    const undone = takeBack(current, created, context);
     if (!undone.ok) return undone;
     current = undone.value.books;
-    if (undone.value.outcome.kind === "invoice" && undone.value.outcome.entry) entries.push(undone.value.outcome.entry);
+    const { outcome } = undone.value;
+    if ((outcome.kind === "invoice" || outcome.kind === "bill") && outcome.entry) entries.push(outcome.entry);
   }
   const line: BankLine = { ...rest, revision: rest.revision + 1 };
   return ok({ books: saveLine(current, line), outcome: { kind: "bank", did: command.type, line, entries } });

@@ -30,8 +30,10 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - An invoice is a draft until it is finalized: then it gets the next number, posts to receivables and cannot be edited.
   Corrections are credit notes, a reversed payment or, while nothing is paid, voiding it.
 - A payment waits in AR Clearing, or AP Clearing for bills, until a bank line is matched to it. Nobody can pay or credit more than is owed.
+- Payments to vendors are made at the bank and written down here, whole or in part. Nothing here sends money. One can be taken
+  back until it is matched to the bank.
 - Open invoices always add up to Accounts Receivable, and open bills to Accounts Payable.
-- A bank line is matched to payments on their way, to open invoices (one deposit can pay several, and may leave the last
+- A bank line is matched to payments on their way, to open invoices or bills (one line can pay several, and may leave the last
   one partly paid) or to an account such as bank fees. It settles by itself only when one payment has that exact amount.
 - A deposit that falls short is a fee only when a person accepts it, and never above 10%.
 - What separates the bank balance from Cash is always exactly the lines not matched yet. Undoing a match posts the

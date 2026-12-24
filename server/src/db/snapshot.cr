@@ -110,7 +110,7 @@ module Northstar
         invoices: invoices(org_id, ids[Selection::List::Invoices]),
         bank_lines: in_order(among(org_id, :bank_lines, ids[Selection::List::BankLines])).all(as: BankLine),
         card_batches: in_order(among(org_id, :card_batches, ids[Selection::List::CardBatches])).all(as: CardBatch),
-        bill_payments: in_order(among(org_id, :bill_payments, ids[Selection::List::BillPayments])).all(as: BillPayment),
+        bill_payments: in_order(among(org_id, :bill_payments, ids[Selection::List::BillPayments])).where(reversal_id: nil).all(as: BillPayment),
       )
     end
 

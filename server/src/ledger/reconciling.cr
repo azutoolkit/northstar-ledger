@@ -1,4 +1,5 @@
 require "./invoicing"
+require "./paying"
 
 module Northstar
   # Says what a line of the bank statement was, and takes that back.
@@ -17,6 +18,7 @@ module Northstar
     def initialize(@books : Books, @actor_id : String, @now : Time)
       @journal = JournalPoster.new(@books, @actor_id, @now)
       @invoicing = Invoicing.new(@books, @actor_id, @now)
+      @paying = Paying.new(@books, @actor_id, @now)
     end
 
     def match(id : String, revision : Int32, how : BankMatch) : BankChanged
@@ -38,11 +40,19 @@ module Northstar
       entries = [@journal.reverse(entry, line.id)]
       @books.settle(@books.settled_by(line), nil)
       made.created_payments.each do |created|
-        revision = @books.invoice(created.invoice_id).try(&.revision) || 0
-        undone = @invoicing.reverse_payment(created.invoice_id, revision, created.payment_id)
-        undone.entry.try { |reversal| entries << reversal }
+        take_back(created).try { |reversal| entries << reversal }
       end
       finish("unmatch_bank_line", line, nil, entries)
+    end
+
+    private def take_back(created : CreatedPayment) : JournalEntry?
+      if id = created.bill_id
+        revision = @books.bill(id).try(&.revision) || 0
+        return @paying.reverse(id, revision, created.payment_id).entry
+      end
+      id = created.invoice_id || raise "A payment of nothing"
+      revision = @books.invoice(id).try(&.revision) || 0
+      @invoicing.reverse_payment(id, revision, created.payment_id).entry
     end
 
     private def finish(did : String, line : BankLine, match : MatchMade?, entries : Array(JournalEntry)) : BankChanged
@@ -61,6 +71,7 @@ module Northstar
       case how
       in ClearingMatch then Explained.new([settle(line, how.item_ids, how.accept_fee?)])
       in InvoicesMatch then pay_invoices(line, how.allocations)
+      in BillsMatch    then pay_bills(line, how.allocations)
       in AccountMatch  then Explained.new([post_direct(line, how.account)])
       in BankMatch     then raise "Unknown match #{how.class}"
       end
@@ -98,26 +109,46 @@ module Northstar
       Northstar.refuse("unbalanced", "#{Money.format(missing)} is missing. Accept it as a fee, or choose something else.")
     end
 
-    # Records a payment on each invoice, then settles them all with the one deposit.
+    # Records a payment on each document, then settles them all with the one bank line.
     private def pay_invoices(line : BankLine, allocations : Array(Allocation)) : Explained
       Northstar.refuse("invalid_input", "Money going out does not pay an invoice.") unless line.inward?
       check_choices(allocations.map(&.invoice_id), "The same invoice is chosen twice.")
-      if allocations.any? { |allocation| !allocation.amount.in?(1..Money::MAX // MAX_CHOICES) }
-        Northstar.refuse("invalid_input", "The amount must be above zero.")
-      end
-      left = line.size - allocations.sum(0_i64, &.amount)
-      Northstar.refuse("unbalanced", "#{Money.format(left)} is left to match.") if left > 0
-      Northstar.refuse("unbalanced", "This is #{Money.format(-left)} more than the bank received.") if left < 0
-
-      entries = [] of JournalEntry
-      created = allocations.map do |allocation|
+      check_amounts(line, allocations.map(&.amount))
+      pay(line, allocations) do |allocation|
         invoice = @books.invoice(allocation.invoice_id) || Northstar.refuse("not_found", "One of these invoices does not exist.")
         paid = @invoicing.record_payment(invoice.id, invoice.revision, allocation.amount, line.on)
-        paid.entry.try { |entry| entries << entry }
-        CreatedPayment.new(invoice_id: invoice.id, payment_id: paid.invoice.payments.last.id)
+        {paid.entry, CreatedPayment.new(invoice_id: invoice.id, payment_id: paid.invoice.payments.last.id)}
+      end
+    end
+
+    private def pay_bills(line : BankLine, allocations : Array(BillAllocation)) : Explained
+      Northstar.refuse("invalid_input", "Money coming in does not pay a bill.") if line.inward?
+      check_choices(allocations.map(&.bill_id), "The same bill is chosen twice.")
+      check_amounts(line, allocations.map(&.amount))
+      pay(line, allocations) do |allocation|
+        bill = @books.bill(allocation.bill_id) || Northstar.refuse("not_found", "One of these bills does not exist.")
+        paid = @paying.record(bill.id, bill.revision, allocation.amount, line.on)
+        {paid.entry, CreatedPayment.new(bill_id: bill.id, payment_id: paid.payment.id)}
+      end
+    end
+
+    private def pay(line : BankLine, allocations : Array(T), & : T -> {JournalEntry?, CreatedPayment}) : Explained forall T
+      entries = [] of JournalEntry
+      created = allocations.map do |allocation|
+        entry, payment = yield allocation
+        entry.try { |posted| entries << posted }
+        payment
       end
       entries << settle(line, created.map(&.payment_id), accept_fee: false)
       Explained.new(entries, created)
+    end
+
+    private def check_amounts(line : BankLine, amounts : Array(Cents)) : Nil
+      # Few enough and small enough that their sum stays a whole number of cents.
+      Northstar.refuse("invalid_input", "The amount must be above zero.") unless amounts.all?(&.in?(1..Money::MAX // MAX_CHOICES))
+      left = line.size - amounts.sum(0_i64)
+      Northstar.refuse("unbalanced", "#{Money.format(left)} is left to match.") if left > 0
+      Northstar.refuse("unbalanced", "This is #{Money.format(-left)} more than the bank #{line.inward? ? "received" : "paid out"}.") if left < 0
     end
 
     private def post_direct(line : BankLine, account : String) : JournalEntry

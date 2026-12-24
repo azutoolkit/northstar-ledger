@@ -16,7 +16,7 @@ module Northstar
     end
 
     def suggest(line : BankLine) : Suggestion?
-      from_clearing(line) || from_invoices(line) || from_habit(line)
+      from_clearing(line) || from_documents(line) || from_habit(line)
     end
 
     private def from_clearing(line : BankLine) : Suggestion?
@@ -43,35 +43,56 @@ module Northstar
       Suggestion.new(ClearingMatch.new(items.map(&.id), accept_fee), reason, exact)
     end
 
-    private def from_invoices(line : BankLine) : Suggestion?
-      return unless line.inward?
+    # An invoice or a bill with something left to pay.
+    private record OpenDocument, id : String, party : String, number : String, due : Cents
+
+    private def from_documents(line : BankLine) : Suggestion?
       candidates = candidates(line)
       return if candidates.empty? || line.size > candidates.sum(&.due)
 
       # Oldest first. What is left over stays owed.
       left = line.size
-      paid = [] of Invoice
-      allocations = candidates.compact_map do |invoice|
-        amount = Math.min(left, invoice.due)
+      paid = candidates.compact_map do |document|
+        amount = Math.min(left, document.due)
         next if amount == 0
         left -= amount
-        paid << invoice
-        Allocation.new(invoice_id: invoice.id, amount: amount)
+        {document, amount}
       end
-      label = "#{paid.size == 1 ? "invoice" : "invoices"} #{listed(paid.map(&.number.to_s))}"
-      missing = paid.sum(&.due) - line.size
+      word = line.inward? ? "invoice" : "bill"
+      label = "#{word}#{"s" if paid.size > 1} #{listed(paid.map(&.first.number))}"
+      missing = paid.sum(&.first.due) - line.size
       reason = missing > 0 ? "Pays #{label}, #{Money.format(missing)} short" : "Pays #{label} in full"
-      Suggestion.new(InvoicesMatch.new(allocations), reason)
+      Suggestion.new(paying(line, paid), reason)
     end
 
-    private def candidates(line : BankLine) : Array(Invoice)
-      open = @books.open_invoices.select { |invoice| invoice.issue_date <= line.on }
-      words = Matching.plain(line.description).split(' ')
-      numbered = open.select { |invoice| words.includes?(invoice.number.to_s) }
+    private def paying(line : BankLine, paid : Array({OpenDocument, Cents})) : BankMatch
+      if line.inward?
+        InvoicesMatch.new(paid.map { |document, amount| Allocation.new(invoice_id: document.id, amount: amount) })
+      else
+        BillsMatch.new(paid.map { |document, amount| BillAllocation.new(bill_id: document.id, amount: amount) })
+      end
+    end
+
+    private def candidates(line : BankLine) : Array(OpenDocument)
+      open = open_documents(line)
+      words = " #{Matching.plain(line.description)} "
+      numbered = open.select { |document| (number = Matching.plain(document.number)).presence && words.includes?(" #{number} ") }
       return numbered unless numbered.empty?
-      named = open.select { |invoice| mentions?(line, @books.customer(invoice.customer_id).try(&.name) || "") }
-      same_amount = named.find { |invoice| invoice.due == line.size }
+      named = open.select { |document| mentions?(line, document.party) }
+      same_amount = named.find { |document| document.due == line.size }
       same_amount ? [same_amount] : named
+    end
+
+    private def open_documents(line : BankLine) : Array(OpenDocument)
+      if line.inward?
+        @books.open_invoices.select { |invoice| invoice.issue_date <= line.on }.map do |invoice|
+          OpenDocument.new(invoice.id, @books.customer(invoice.customer_id).try(&.name) || "", invoice.number.to_s, invoice.due)
+        end
+      else
+        @books.open_bills.select { |bill| bill.bill_date <= line.on }.map do |bill|
+          OpenDocument.new(bill.id, @books.vendor(bill.vendor_id).try(&.name) || "", bill.number, bill.due)
+        end
+      end
     end
 
     private def from_habit(line : BankLine) : Suggestion?

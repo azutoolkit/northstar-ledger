@@ -15,7 +15,7 @@ module Northstar
           UNION ALL SELECT amount_cents FROM card_batches WHERE org_id = $1 AND bank_line_id IS NULL
         ) AS on_the_way
         SQL
-      "2020" => "SELECT -SUM(amount_cents) FROM bill_payments WHERE org_id = $1 AND bank_line_id IS NULL",
+      "2020" => "SELECT -SUM(amount_cents) FROM bill_payments WHERE org_id = $1 AND bank_line_id IS NULL AND reversal_id IS NULL",
     }
 
     UNBALANCED = <<-SQL
@@ -32,6 +32,12 @@ module Northstar
         invoice.credited_cents <> (SELECT COALESCE(SUM(amount_cents), 0) FROM credit_notes
           WHERE org_id = invoice.org_id AND invoice_id = invoice.id)
       ) ORDER BY invoice.id
+      SQL
+
+    MISPAID = <<-SQL
+      SELECT bill.id FROM bills bill WHERE bill.org_id = $1 AND bill.paid_cents <> (
+        SELECT COALESCE(SUM(amount_cents), 0) FROM bill_payments WHERE org_id = bill.org_id AND bill_id = bill.id AND reversal_id IS NULL
+      ) ORDER BY bill.id
       SQL
 
     MISKEPT = <<-SQL
@@ -56,6 +62,7 @@ module Northstar
         next if balance == expected
         found << "#{Chart.find(account).name} is #{Money.format(balance)}, and its documents come to #{Money.format(expected)}"
       end
+      found.concat ids(MISPAID, org_id).map { |id| "Bill #{id} does not agree with its payments" }
       found.concat ids(MISKEPT, org_id).map { |code| "The kept balance of #{Chart.find(code).name} is not the sum of its lines" }
       kept = amount("SELECT bank_balance_cents - bank_opening_cents FROM organizations WHERE id = $1", org_id)
       found << "The kept bank balance is not the sum of the bank's lines" unless kept == amount("SELECT SUM(amount_cents) FROM bank_lines WHERE org_id = $1", org_id)

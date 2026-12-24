@@ -28,8 +28,11 @@ function changes(from: Books, to: Books) {
   const before = new Map<string, string>();
   for (const list of LISTS) for (const item of from[list]) before.set(`${list}/${item.id}`, JSON.stringify(item));
   const policy = JSON.stringify(from.policy) === JSON.stringify(to.policy) ? {} : { policy: to.policy };
+  // Only a payment to a vendor that was taken back ever leaves.
+  const kept = new Set(to.billPayments.map(({ id }) => id));
+  const gone = from.billPayments.map(({ id }) => id).filter((id) => !kept.has(id));
   const { balances, lastEntry, lastInvoice, bankBalance } = to;
-  return { ...policy, balances, lastEntry, lastInvoice, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
+  return { ...policy, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
 }
 const LISTS = ["vendors", "journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "customers"] as const;
 
@@ -102,7 +105,7 @@ describe("what the server is held to", () => {
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
-      "add_customer", "approve", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_payment", "reject", "reverse", "reverse_payment",
+      "add_customer", "approve", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_bill_payment", "record_payment", "reject", "reverse", "reverse_bill_payment", "reverse_payment",
       "save_invoice", "undo", "unmatch_bank_line", "void_invoice", "write_off_invoice",
     ]);
     const codes = new Set(steps.flatMap((step) => ("error" in step ? [step.error.code] : [])));
@@ -113,7 +116,7 @@ describe("what the server is held to", () => {
     const judged = steps.flatMap((step) => ("judged" in step && step.judged ? [step.judged] : []));
     expect(new Set(judged.flatMap(({ proposals }) => proposals.map(({ tier }) => tier)))).toEqual(new Set([1, 2, 3]));
     const suggested = judged.flatMap(({ bankLines }) => bankLines.flatMap((line) => ("suggestion" in line && line.suggestion ? [line.suggestion] : [])));
-    expect(new Set(suggested.map(({ match }) => match.kind))).toEqual(new Set(["clearing", "invoices", "account"]));
+    expect(new Set(suggested.map(({ match }) => match.kind))).toEqual(new Set(["clearing", "invoices", "bills", "account"]));
     expect(new Set(suggested.map(({ isExact }) => isExact))).toEqual(new Set([true, false]));
     await expect(`${JSON.stringify({ walks })}\n`).toMatchFileSnapshot(WALKS);
   });

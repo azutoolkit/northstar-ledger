@@ -114,7 +114,7 @@ module Northstar
       @books.add_bill Bill.new(
         id: bill_id, vendor_id: vendor.id, number: proposal.bill_number, bill_date: proposal.bill_date,
         due_date: proposal.due_date, amount: proposal.amount, paid: 0_i64, account: proposal.account, voided: false,
-        entry_id: entry.id, proposal_id: proposal.id,
+        entry_id: entry.id, proposal_id: proposal.id, revision: 1,
       )
       decided = proposal.copy_with(status: status, decided_at: @now, bill_id: bill_id)
       @books.save_proposal(decided)
@@ -165,6 +165,8 @@ module Northstar
         Northstar.refuse("not_reversible", "Correct this from its invoice.")
       when .settlement?, .bank?
         Northstar.refuse("not_reversible", "Undo this match under Bank.")
+      when .bill_payment?
+        Northstar.refuse("not_reversible", "Take this payment back from its bill.")
       when .bill?
         # Goes on below.
       else
@@ -172,7 +174,7 @@ module Northstar
       end
       Northstar.refuse("not_reversible", "This entry was already reversed.") if @books.reversal_of(entry.id)
       bill = @books.bill(entry.source.id) || Northstar.refuse("not_found", "The bill behind this entry is missing.")
-      Northstar.refuse("not_reversible", "This bill has been paid, so it needs a vendor credit instead.") if bill.paid > 0
+      Northstar.refuse("not_reversible", "This bill has been paid. Take the payment back first.") if bill.paid > 0
       bill
     end
   end

@@ -36,6 +36,7 @@ export interface Bill {
   readonly voided: boolean;
   readonly entryId: string;
   readonly proposalId?: string;
+  readonly revision: number;
 }
 
 /** The parts of a proposal a reviewer may correct. */

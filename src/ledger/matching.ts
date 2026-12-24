@@ -1,6 +1,7 @@
 import { type BankLine, type BankMatch, type ClearingItem, itemLabel, netOf, sideOf, sizeOf, waitingItems } from "./bank";
-import { type Books, customerName } from "./books";
-import { type Invoice, invoiceDue } from "./invoices";
+import { type Books, amountDue, customerName, vendorName } from "./books";
+import type { IsoDate } from "./calendar";
+import { invoiceDue } from "./invoices";
 import { type Cents, cents, formatMoney, subtract, sumBy } from "./money";
 import { newestFirst, placeOfLine } from "./order";
 
@@ -49,33 +50,64 @@ function fromClearing(books: Books, line: BankLine): Suggestion | null {
   return short ? clearing([short], `${short.detail}, less a fee of ${formatMoney(subtract(short.amount, size))}`, false, true) : null;
 }
 
-const numberIn = (line: BankLine, invoice: Invoice): boolean => plain(line.description).split(" ").includes(String(invoice.number));
+/** An invoice or a bill with something left to pay. */
+export interface OpenDocument {
+  readonly id: string;
+  readonly party: string;
+  readonly number: string;
+  readonly on: IsoDate;
+  readonly dueDate: IsoDate;
+  readonly due: Cents;
+}
 
-function fromInvoices(books: Books, line: BankLine): Suggestion | null {
-  if (sideOf(line) === "out") return null;
-  const size = sizeOf(line);
-  const open = books.invoices
-    .filter((invoice) => invoiceDue(invoice) > 0 && invoice.issueDate <= line.on)
+const openInvoices = (books: Books): readonly OpenDocument[] =>
+  books.invoices.map((invoice) => ({
+    id: invoice.id, party: customerName(books, invoice.customerId), number: String(invoice.number), on: invoice.issueDate, dueDate: invoice.dueDate, due: invoiceDue(invoice),
+  }));
+
+const openBills = (books: Books): readonly OpenDocument[] =>
+  books.bills.map((bill) => ({
+    id: bill.id, party: vendorName(books, bill.vendorId), number: bill.number, on: bill.billDate, dueDate: bill.dueDate, due: amountDue(bill),
+  }));
+
+/** What a bank line may pay, the first due first. */
+export const openDocuments = (books: Books, line: BankLine): readonly OpenDocument[] =>
+  (sideOf(line) === "in" ? openInvoices(books) : openBills(books))
+    .filter((document) => document.due > 0 && document.on <= line.on)
     .toSorted((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const numbered = open.filter((invoice) => numberIn(line, invoice));
-  const named = open.filter((invoice) => mentions(line, customerName(books, invoice.customerId)));
-  const sameAmount = named.find((invoice) => invoiceDue(invoice) === size);
-  const candidates = numbered.length > 0 ? numbered : sameAmount ? [sameAmount] : named;
-  const owed = sumBy(candidates, invoiceDue);
-  if (candidates.length === 0 || size > owed) return null;
 
-  // Oldest first. What is left over stays owed.
-  let left: number = size;
-  const allocations = candidates.flatMap((invoice) => {
-    const amount = cents(Math.min(left, invoiceDue(invoice)));
+/** Spreads a bank line over documents in the order given. What is left over stays owed. */
+export function allocate(documents: readonly OpenDocument[], total: Cents): readonly { readonly document: OpenDocument; readonly amount: Cents }[] {
+  let left: number = total;
+  return documents.flatMap((document) => {
+    const amount = cents(Math.min(left, document.due));
     left -= amount;
-    return amount > 0 ? [{ invoiceId: invoice.id, amount }] : [];
+    return amount > 0 ? [{ document, amount }] : [];
   });
-  const paid = candidates.filter((invoice) => allocations.some((allocation) => allocation.invoiceId === invoice.id));
-  const label = `${paid.length === 1 ? "invoice" : "invoices"} ${listed(paid.map((invoice) => String(invoice.number)))}`;
-  const missing = subtract(sumBy(paid, invoiceDue), size);
+}
+
+export const paying = (line: BankLine, paid: ReturnType<typeof allocate>): BankMatch =>
+  sideOf(line) === "in"
+    ? { kind: "invoices", allocations: paid.map(({ document, amount }) => ({ invoiceId: document.id, amount })) }
+    : { kind: "bills", allocations: paid.map(({ document, amount }) => ({ billId: document.id, amount })) };
+
+const numberIn = (line: BankLine, { number }: OpenDocument): boolean => plain(number) !== "" && ` ${plain(line.description)} `.includes(` ${plain(number)} `);
+
+function fromDocuments(books: Books, line: BankLine): Suggestion | null {
+  const size = sizeOf(line);
+  const open = openDocuments(books, line);
+  const numbered = open.filter((document) => numberIn(line, document));
+  const named = open.filter((document) => mentions(line, document.party));
+  const sameAmount = named.find((document) => document.due === size);
+  const candidates = numbered.length > 0 ? numbered : sameAmount ? [sameAmount] : named;
+  if (candidates.length === 0 || size > sumBy(candidates, (document) => document.due)) return null;
+
+  const paid = allocate(candidates, size);
+  const word = sideOf(line) === "in" ? "invoice" : "bill";
+  const label = `${paid.length === 1 ? word : `${word}s`} ${listed(paid.map(({ document }) => document.number))}`;
+  const missing = subtract(sumBy(paid, ({ document }) => document.due), size);
   return {
-    match: { kind: "invoices", allocations },
+    match: paying(line, paid),
     reason: missing > 0 ? `Pays ${label}, ${formatMoney(missing)} short` : `Pays ${label} in full`,
     isExact: false,
   };
@@ -95,4 +127,4 @@ function fromHabit(books: Books, line: BankLine): Suggestion | null {
 
 /** What a bank line most likely is, from what the books already know. Nothing here changes them. */
 export const suggestMatch = (books: Books, line: BankLine): Suggestion | null =>
-  fromClearing(books, line) ?? fromInvoices(books, line) ?? fromHabit(books, line);
+  fromClearing(books, line) ?? fromDocuments(books, line) ?? fromHabit(books, line);

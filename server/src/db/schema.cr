@@ -148,6 +148,7 @@ module Northstar
       boolean :voided
       text :entry_id
       text :proposal_id, null: true
+      integer :revision
       bigint :position, null: true
       primary_key [:org_id, :id]
     end
@@ -219,6 +220,7 @@ module Northstar
       bigint :amount_cents
       text :entry_id
       text :bank_line_id, null: true
+      text :reversal_id, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end

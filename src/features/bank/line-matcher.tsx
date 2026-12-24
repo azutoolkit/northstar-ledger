@@ -3,8 +3,7 @@
 import { type ReactNode, useMemo } from "react";
 import { useLedger } from "@/data/use-ledger";
 import { type BankLine, netOf, sideOf } from "@/ledger/bank";
-import { type Books, customerName } from "@/ledger/books";
-import { invoiceDue } from "@/ledger/invoices";
+import type { Books } from "@/ledger/books";
 import { type Cents, formatMoney } from "@/ledger/money";
 import { DIRECT_ACCOUNTS } from "@/ledger/reconciling";
 import { type Action, useActions } from "@/features/command/actions";
@@ -40,8 +39,8 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
 
   const isIn = sideOf(line) === "in";
   const kinds: readonly { readonly value: Kind; readonly label: string }[] = [
-    { value: "clearing", label: isIn ? "Expected" : "Bill payment" },
-    ...(isIn ? [{ value: "invoices", label: "Invoices" } as const] : []),
+    { value: "clearing", label: isIn ? "Expected" : "On its way" },
+    { value: "documents", label: isIn ? "Invoices" : "Bills" },
     { value: "account", label: "Other" },
   ];
   const past = lineEntries(books, line);
@@ -80,19 +79,18 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
             ))}
           </Choices>
         )}
-        {draft.kind === "invoices" && (
-          <Choices label="Open invoices" empty="Nobody owed anything on this date.">
-            {draft.invoices.map((invoice) => {
-              const paid = draft.allocations.find((allocation) => allocation.invoiceId === invoice.id)?.amount;
-              const due = invoiceDue(invoice);
+        {draft.kind === "documents" && (
+          <Choices label={isIn ? "Open invoices" : "Unpaid bills"} empty={isIn ? "Nobody owed anything on this date." : "Nothing was owed on this date."}>
+            {draft.documents.map(({ id, party, number, due, dueDate }) => {
+              const paid = draft.allocations.find((allocation) => allocation.document.id === id)?.amount;
               return (
                 <Choice
-                  key={invoice.id}
-                  title={customerName(books, invoice.customerId)}
-                  detail={`Invoice ${invoice.number}, ${paid !== undefined && paid < due ? `pays ${formatMoney(paid)} of it` : dueLabel(invoice.dueDate).replace(/^Due/, "due")}`}
+                  key={id}
+                  title={party}
+                  detail={`${isIn ? "Invoice" : "Bill"} ${number}, ${paid !== undefined && paid < due ? `pays ${formatMoney(paid)} of it` : dueLabel(dueDate).replace(/^Due/, "due")}`}
                   amount={due}
-                  checked={draft.invoiceIds.includes(invoice.id)}
-                  onToggle={() => draft.toggleInvoice(invoice.id)}
+                  checked={draft.documentIds.includes(id)}
+                  onToggle={() => draft.toggleDocument(id)}
                 />
               );
             })}
@@ -125,7 +123,7 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
           <JournalPreview caption="What this will post" lines={draft.lines} />
           {draft.entryCount > 1 && (
             <p className="mt-3 text-pretty text-muted">
-              Posted as {draft.entryCount} entries: {draft.entryCount === 2 ? "the payment" : "a payment for each invoice"}, then the deposit.
+              Posted as {draft.entryCount} entries: {draft.entryCount === 2 ? "the payment" : `a payment for each ${isIn ? "invoice" : "bill"}`}, then {isIn ? "the deposit" : "the bank line"}.
             </p>
           )}
         </div>

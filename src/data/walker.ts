@@ -1,5 +1,5 @@
 import { type BankMatch, clearingItems, sizeOf } from "@/ledger/bank";
-import type { Books } from "@/ledger/books";
+import { type Books, amountDue } from "@/ledger/books";
 import type { Command } from "@/ledger/commands";
 import { type Invoice, type InvoiceTerms, invoiceDue } from "@/ledger/invoices";
 import { suggestMatch } from "@/ledger/matching";
@@ -88,8 +88,12 @@ export class Walker {
         return { type: "finalize_invoice", ...on, terms: this.chance(0.5) ? termsOf(invoice) : this.terms(books) };
       case "pay":
         return { type: "record_payment", ...on, amount: cents(this.amountUpTo(due)), on: this.pick([TODAY, TODAY, "2026-12-15", "2026-11-28", "2026-12-26"] as const) };
-      case "take_back":
-        return { type: "reverse_payment", ...on, paymentId: invoice.payments.length > 0 ? this.pick(invoice.payments).id : "none" };
+      case "take_back": {
+        // The same goes for a payment the bank does not have yet.
+        const waiting = books.invoices.find(({ payments }) => payments.some((payment) => !payment.bankLineId));
+        const target = waiting && this.chance(0.5) ? waiting : invoice;
+        return { type: "reverse_payment", invoiceId: target.id, revision: this.revision(target), paymentId: target.payments.at(-1)?.id ?? "none" };
+      }
       case "credit":
         return { type: "credit_invoice", ...on, amount: cents(this.amountUpTo(due)), reason: this.pick(["Damaged in transit", " "]) };
       case "void":
@@ -103,6 +107,16 @@ export class Walker {
     }
   }
 
+  private onBill(books: Books): Command {
+    const owed = books.bills.filter((bill) => amountDue(bill) > 0);
+    const bill = this.pick(owed.length > 0 && this.chance(0.6) ? owed : books.bills);
+    const on = { billId: this.chance(0.02) ? "gone" : bill.id, revision: this.revision(bill) };
+    const payment = books.billPayments.findLast((candidate) => candidate.billId === bill.id);
+    if (payment && this.chance(0.6)) return { type: "reverse_bill_payment", ...on, paymentId: this.chance(0.05) ? "none" : payment.id };
+    const amount = cents(this.amountUpTo(Math.max(amountDue(bill), 1)));
+    return { type: "record_bill_payment", ...on, amount, on: this.pick([TODAY, TODAY, "2026-12-15", "2026-11-28", "2026-12-26", "2026-09-01"] as const) };
+  }
+
   private onBank(books: Books): Command {
     const line = this.pick(books.bankLines);
     const on = { lineId: this.chance(0.02) ? "gone" : line.id, revision: this.revision(line) };
@@ -114,7 +128,7 @@ export class Walker {
     const suggested = suggestMatch(books, line);
     if (suggested && this.chance(0.5)) return suggested.match;
     const items = clearingItems(books);
-    switch (this.pick(["clearing", "invoices", "account"] as const)) {
+    switch (this.pick(["clearing", "invoices", "bills", "account"] as const)) {
       case "clearing":
         return { kind: "clearing", itemIds: Array.from({ length: Math.floor(this.random() * 3) }, () => this.pick(items).id), acceptFee: this.chance(0.5) };
       case "invoices": {
@@ -123,6 +137,12 @@ export class Walker {
         const rest = sizeOf(line) - amount;
         const one = [{ invoiceId: first.id, amount: cents(amount) }];
         return { kind: "invoices", allocations: rest > 0 && this.chance(0.7) ? [...one, { invoiceId: second.id, amount: cents(rest) }] : one };
+      }
+      case "bills": {
+        const owed = books.bills.filter((bill) => amountDue(bill) > 0);
+        const bill = this.pick(owed.length > 0 && this.chance(0.7) ? owed : books.bills);
+        const amount = this.chance(0.5) ? sizeOf(line) : Math.min(sizeOf(line), Math.max(amountDue(bill), 1));
+        return { kind: "bills", allocations: [{ billId: bill.id, amount: cents(amount) }] };
       }
       case "account":
         return { kind: "account", account: this.pick(["5100", "5020", "4010", "3010", "1020", "2010"] as const) };
@@ -136,7 +156,8 @@ export class Walker {
     if (roll < 0.33) return { type: "change_policy", changes: this.pick([{ autoLimit: cents(50_00) }, { minConfidence: 101 }, { autoLimit: cents(9_000_00), dualApprovalAbove: cents(100_00) }, { dualApprovalAbove: cents(5_000_00), salesTaxBps: 725 }, { autoPost: false, autoMatch: true }] as const) };
     if (roll < 0.34) return { type: "add_customer", customer: { id: `c-new-${Math.floor(this.random() * 9)}`, name: this.pick(["Harbor Inn ", "Halcyon Hotel Group", "Mill Bakery", " "]), termsDays: this.pick([14, 30, 400]), ...(this.chance(0.5) ? { email: this.pick(["Pay@Harbor.example", "nobody"]) } : {}) } };
     if (roll < 0.37) return { type: "reverse", entryId: this.chance(0.05) ? "je-0" : this.pick(books.journal).id };
-    if (roll < 0.7) return this.onInvoice(books);
+    if (roll < 0.47) return this.onBill(books);
+    if (roll < 0.72) return this.onInvoice(books);
     return this.onBank(books);
   }
 
