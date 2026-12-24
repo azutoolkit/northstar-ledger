@@ -15,7 +15,7 @@ module Northstar
       lines = read(input.content)
       perform(kept, BankLines::ImportResponse) do |books, actor, now|
         imported = BankLines::ImportService.new(books, actor, now).call(lines)
-        Work::BankMatching.ask(books) if imported.added > 0
+        BankMatching.ask(books) if imported.added > 0
         imported
       end
     end

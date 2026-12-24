@@ -8,7 +8,7 @@ module Northstar
     def call : FileResponse
       paper, logo = shared(link_request.token) { |books, invoice| {Paper.of(books, invoice), books.logo} }
       FileResponse.describe_pdf(context.response, paper)
-      FileResponse.new(Work::InvoicePdf.write(paper, logo))
+      FileResponse.new(InvoicePdf.write(paper, logo))
     end
   end
 end

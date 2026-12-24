@@ -1,4 +1,4 @@
-module Northstar::Work
+module Northstar
   # What a PDF file needs to know of a TrueType font: which picture a letter has, and how wide it is.
   class Font
     REGULAR  = new("Geist-Regular", {{ read_file("#{__DIR__}/fonts/Geist-Regular.ttf") }}.to_slice)

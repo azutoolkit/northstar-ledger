@@ -1,7 +1,4 @@
-require "../ledger/commands"
-require "../ledger/matching"
-
-module Northstar::Work
+module Northstar
   # Matches new bank lines that have one possible answer and nothing left over. Everything else waits for a person.
   module BankMatching
     extend self
@@ -16,7 +13,7 @@ module Northstar::Work
       Outbox.add(books.org_id, KIND, "match-#{Random::Secure.hex(8)}", {after: after}) if books.policy.auto_match
     end
 
-    def perform(item : Item) : Nil
+    def perform(item : WorkItem) : Nil
       Books.change(item.org_id) do |books|
         next unless books.policy.auto_match
         lines = books.new_bank_lines(after: item.input["after"].as_i64, limit: BATCH)
@@ -35,7 +32,7 @@ module Northstar::Work
       DATABASE.transaction do
         made = BankLines::MatchService.new(books, agent, books.now).call(line.id, line.revision, how)
         command = {do: "match automatically", with: {lineId: line.id, revision: line.revision, how: how}}
-        books.add_receipt("#{Commands::AUTOMATIC}#{line.id}-r#{line.revision}", Receipt.new(actor_id: agent, command: JSON.parse(command.to_json), outcome: JSON.parse(made.to_json)))
+        books.add_receipt("#{Commands::OnceService::AUTOMATIC}#{line.id}-r#{line.revision}", Receipt.new(actor_id: agent, command: JSON.parse(command.to_json), outcome: JSON.parse(made.to_json)))
       end
       true
     rescue ex : Refusal

@@ -47,7 +47,7 @@ module Northstar::Main
     person = Accounts.person_at(Accounts.plain(email))
     return 1.tap { STDERR.puts "Nobody has this address." } unless person
     _, token = Links.issue(person.org_id, person.id)
-    puts "#{Work::Letters.address}/choose-password##{token}"
+    puts "#{Letters.address}/choose-password##{token}"
     0
   end
 
@@ -60,8 +60,8 @@ module Northstar::Main
 
   private def self.work : Int32
     Safety.check_worker
-    Work::Worker.configure
-    worker = Work::Worker.new
+    Northstar.configure_jobs
+    worker = Worker.new
     stop = Channel(Nil).new(2)
     {Signal::INT, Signal::TERM}.each &.trap { stop.send(nil) }
     worker.start

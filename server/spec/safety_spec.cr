@@ -143,9 +143,9 @@ module Northstar::Specs
       ours, theirs = Company.new, Company.new
       document, _ = arrived.call(ours, "RECEIVED")
       other, work = arrived.call(theirs, "RECEIVED")
-      Work::BillIntake::Input.new(theirs.org_id, other, work).check
+      BillIntake::Input.new(theirs.org_id, other, work).check
       [{ours.org_id, document}, {theirs.org_id, document}, {ours.org_id, other}].each do |org_id, id|
-        expect_raises(Exception, "is not about") { Work::BillIntake::Input.new(org_id, id, work).check }
+        expect_raises(Exception, "is not about") { BillIntake::Input.new(org_id, id, work).check }
       end
     end
 
@@ -157,14 +157,14 @@ module Northstar::Specs
         lines: [DocumentLine.new(description: "Deliveries", amount: 65_000_i64)], bank_last4: "4402", purchase_order: nil, account: nil, summary: "Deliveries",
       )
       Books.change(company.org_id) { |books| IncomingDocuments.new(books).keep_facts(document, facts) }
-      input = Work::BillIntake::Input.new(company.org_id, document, work)
+      input = BillIntake::Input.new(company.org_id, document, work)
       sql "UPDATE organizations SET auto_post = false WHERE id = $1", company.org_id
-      Work::BillIntake.propose(input)
-      Work::BillIntake.post(input).should be_true
+      BillIntake::Propose.new.propose(input)
+      BillIntake::Post.new.post(input).should be_true
       sql "UPDATE organizations SET auto_post = true WHERE id = $1", company.org_id
       # The same step once more: it still waits.
-      Work::BillIntake.post(input).should be_true
-      Work::BillIntake.propose(input)
+      BillIntake::Post.new.post(input).should be_true
+      BillIntake::Propose.new.propose(input)
       company.books["proposals"].as_a.count { |one| one["document"]["fileId"]?.try(&.as_s) == document }.should eq(1)
       company.books["bills"].as_a.count { |bill| bill["number"] == "BF-91900" }.should eq(0)
     end

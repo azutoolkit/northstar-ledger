@@ -223,9 +223,9 @@ module Northstar::Specs
       Azu::Mail.clear_deliveries
       office = Office.new(password: nil)
       Accounts.send_link(office.org_id, office.person_id)
-      item = DATABASE.with_connection(&.query_one("SELECT id, org_id, kind, key, input, attempts FROM job_outbox WHERE org_id = $1", office.org_id, as: Work::Item))
+      item = DATABASE.with_connection(&.query_one("SELECT id, org_id, kind, key, input, attempts FROM job_outbox WHERE org_id = $1", office.org_id, as: WorkItem))
       item.input.to_json.should_not contain("token")
-      Work::Mailing.perform(item)
+      Mailing.perform(item)
       mail = Azu::Mail.deliveries.last
       mail.subject.should eq("Join Office on Northstar")
       token = mail.text.to_s[/choose-password#(\S+)/, 1]

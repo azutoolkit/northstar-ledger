@@ -113,11 +113,11 @@ module Northstar
     def tell_run(proposal : Proposal) : Nil
       run = rows.select(:run_id).where(proposal_id: proposal.id).first(as: {run_id: String?}).try(&.[:run_id])
       return unless run
-      Work::Outbox.add(@books.org_id, "decision", "#{proposal.id}-r#{proposal.revision}", {runId: run, status: proposal.status.to_s})
+      Outbox.add(@books.org_id, "decision", "#{proposal.id}-r#{proposal.revision}", {runId: run, status: proposal.status.to_s})
     end
 
     private def ask(id : String) : Nil
-      Work::Outbox.add(@books.org_id, "intake", "#{id}-#{Random::Secure.hex(4)}", {documentId: id})
+      Outbox.add(@books.org_id, "intake", "#{id}-#{Random::Secure.hex(4)}", {documentId: id})
     end
 
     private def change(id : String, **values) : Nil

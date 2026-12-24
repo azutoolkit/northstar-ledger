@@ -1,7 +1,6 @@
-require "../ledger/paper"
 require "./pdf"
 
-module Northstar::Work
+module Northstar
   # An invoice on paper, in US Letter. The page behind an invoice's link shows the same (`src/features/invoices/paper.tsx`).
   class InvoicePdf
     LEFT   =  54

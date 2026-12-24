@@ -38,7 +38,7 @@ module Northstar
 
     # A link is made when its mail is written, so none waits in the list of work.
     def send_link(org_id : Int64, person_id : String) : Nil
-      Work::Outbox.add(org_id, "mail", "link-#{person_id}-#{Random::Secure.hex(8)}", {letter: "link", personId: person_id})
+      Outbox.add(org_id, "mail", "link-#{person_id}-#{Random::Secure.hex(8)}", {letter: "link", personId: person_id})
     end
 
     # PostgreSQL keeps no null character, and no address has one.

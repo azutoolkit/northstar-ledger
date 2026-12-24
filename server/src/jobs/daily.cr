@@ -1,7 +1,4 @@
-require "./mailing"
-require "./reminders"
-
-module Northstar::Work
+module Northstar
   # What every company needs once a day.
   module Daily
     extend self
@@ -20,7 +17,7 @@ module Northstar::Work
         SQL
     end
 
-    def perform(item : Item) : Nil
+    def perform(item : WorkItem) : Nil
       Access.clean_up
       Attempts.clean_up
       Books.change(item.org_id) do |books|

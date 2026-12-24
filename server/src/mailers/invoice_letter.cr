@@ -1,8 +1,7 @@
 require "azu/mail"
 require "html"
-require "./invoice_pdf"
 
-module Northstar::Work
+module Northstar
   # The mail an invoice goes out with: what it is about at a glance, a button to its page, and the PDF.
   # Mail programs know little of today's HTML, so this is tables with their styles written on them.
   class InvoiceLetter

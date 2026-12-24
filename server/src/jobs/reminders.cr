@@ -1,6 +1,4 @@
-require "../ledger/commands"
-
-module Northstar::Work
+module Northstar
   # Decides once a day who should hear about what. Writing it down is all it does: each mail is a row of the outbox
   # whose key says what it is about, so nobody is told the same thing twice.
   class Reminders

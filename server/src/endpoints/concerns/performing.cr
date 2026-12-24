@@ -6,7 +6,7 @@ module Northstar
       member = principal!.as(Member)
       description = description_of(request)
       Northstar.refuse("invalid_input", "A text cannot contain a null character.") if null_in?(description) || context.request.path.includes?("%00")
-      outcome = Commands.once(member.org_id, member.id, idempotency_key, description, T) do |books|
+      outcome = Commands::OnceService.new(member.org_id, member.id).call(idempotency_key, description, T) do |books|
         # Asked again under the lock: they may have been removed, or made a viewer, while this waited its turn.
         still = books.people.any? { |person| person.id == member.id && person.approver? }
         Northstar.refuse("not_allowed", "You can no longer change these books.") unless still
@@ -19,7 +19,7 @@ module Northstar
 
     private def idempotency_key : String
       key = context.request.headers["Idempotency-Key"]?
-      return key if key && KEY.matches?(key) && !key.starts_with?(Commands::AUTOMATIC)
+      return key if key && KEY.matches?(key) && !key.starts_with?(Commands::OnceService::AUTOMATIC)
       raise RefusalResponse.of(HTTP::Status::BAD_REQUEST, "idempotency_key_required", "Send an Idempotency-Key header of 8 to 128 letters, digits, _ or -, not starting with auto-.")
     end
 

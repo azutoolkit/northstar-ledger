@@ -18,7 +18,7 @@ module Northstar
     # Nil also when the server's secret has changed since: then it needs a new one.
     def link(invoice_id : String) : String?
       row = rows(:invoice_links).select(:sealed_token).where(invoice_id: invoice_id).first(as: {sealed_token: String})
-      row.try { |found| "#{Work::Letters.address}/i##{Sealed.open(found[:sealed_token], purpose(invoice_id))}" }
+      row.try { |found| "#{Letters.address}/i##{Sealed.open(found[:sealed_token], purpose(invoice_id))}" }
     rescue Sealed::Broken
     end
 

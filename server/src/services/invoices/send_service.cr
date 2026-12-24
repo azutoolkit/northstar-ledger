@@ -31,7 +31,7 @@ module Northstar
         org_id: @books.org_id, id: id, invoice_id: invoice.id, email: email, message: text.presence, sent_by: @actor_id,
         asked_at: @books.now, status: "WAITING",
       ).commit
-      Work::Outbox.add(@books.org_id, "mail", id, {letter: "invoice", mailId: id})
+      Outbox.add(@books.org_id, "mail", id, {letter: "invoice", mailId: id})
       delivery(invoice.id)
     end
   end

@@ -1,8 +1,6 @@
 require "azu/mail"
-require "./invoice_letter"
-require "./reminders"
 
-module Northstar::Work
+module Northstar
   # The mails, in plain text. Each is written from the books as they are now, or not at all when it no longer applies.
   class Letters
     # Where the interface is, for links.

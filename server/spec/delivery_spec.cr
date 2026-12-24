@@ -28,9 +28,9 @@ module Northstar::Specs
     # What the worker does with the mail that was asked for last.
     def work : Azu::Mail::Message?
       sql = "SELECT id, org_id, kind, key, input, attempts FROM job_outbox WHERE org_id = $1 AND kind = 'mail' ORDER BY id DESC LIMIT 1"
-      item = DATABASE.with_connection(&.query_one(sql, @office.org_id, as: Work::Item))
+      item = DATABASE.with_connection(&.query_one(sql, @office.org_id, as: WorkItem))
       before = Azu::Mail.deliveries.size
-      Work::Mailing.perform(item)
+      Mailing.perform(item)
       Azu::Mail.deliveries.last if Azu::Mail.deliveries.size > before
     end
   end

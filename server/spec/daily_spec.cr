@@ -16,32 +16,32 @@ module Northstar::Specs
     end
 
     # What a round at this time plans, as "key" => outbox item. Mails planned before are not among them.
-    def round(day : String) : Array(Work::Item)
+    def round(day : String) : Array(WorkItem)
       run "UPDATE organizations SET fixed_now = $2 WHERE id = $1", Time.parse_utc(day, "%F") + 14.hours
       before = mails.map(&.id)
-      Work::Daily.perform(item("daily"))
+      Daily.perform(item("daily"))
       mails.reject(&.id.in?(before))
     end
 
-    def mails : Array(Work::Item)
+    def mails : Array(WorkItem)
       sql = "SELECT id, org_id, kind, key, input, attempts FROM job_outbox WHERE org_id = $1 AND kind = 'mail' ORDER BY id"
-      DATABASE.with_connection(&.query_all(sql, company.org_id, as: Work::Item))
+      DATABASE.with_connection(&.query_all(sql, company.org_id, as: WorkItem))
     end
 
-    def item(kind : String) : Work::Item
-      Work::Item.new(id: 0_i64, org_id: company.org_id, kind: kind, key: "spec", input: JSON.parse("{}"), attempts: 0)
+    def item(kind : String) : WorkItem
+      WorkItem.new(id: 0_i64, org_id: company.org_id, kind: kind, key: "spec", input: JSON.parse("{}"), attempts: 0)
     end
 
-    def letter(item : Work::Item) : Azu::Mail::Message?
-      Books.view(company.org_id) { |books| Work::Letters.new(books).write(item.input) }
+    def letter(item : WorkItem) : Azu::Mail::Message?
+      Books.view(company.org_id) { |books| Letters.new(books).write(item.input) }
     end
   end
 
-  private def self.keys(items : Array(Work::Item), start : String) : Array(String)
+  private def self.keys(items : Array(WorkItem), start : String) : Array(String)
     items.map(&.key).select(&.starts_with?(start)).sort!
   end
 
-  describe Work::Reminders do
+  describe Reminders do
     it "writes to a customer 3, 14 and 30 days after the due date, once each" do
       morning = Morning.new
       invoice = Books.view(morning.company.org_id, &.open_invoices).find! { |one| one.customer_id != "halcyon" }
@@ -133,12 +133,12 @@ module Northstar::Specs
       morning = Morning.new
       Azu::Mail.clear_deliveries
       item = morning.round("2026-12-24").find!(&.key.starts_with?("waiting-elena"))
-      Work.perform(item)
+      OutboxJob.carry_out(item)
       Azu::Mail.deliveries.map(&.recipients.first.email).should eq(["elena#{morning.company.org_id}@northstar.example"])
     end
   end
 
-  describe Work::Daily do
+  describe Daily do
     it "opens the coming months, each once" do
       morning = Morning.new
       2.times { morning.round("2026-12-24") }
@@ -152,11 +152,11 @@ module Northstar::Specs
       morning = Morning.new
       morning.run "UPDATE organizations SET fixed_now = NULL WHERE id = $1"
       count = -> { DATABASE.with_connection(&.query_one("SELECT COUNT(*) FROM job_outbox WHERE org_id = $1 AND kind = 'daily'", morning.company.org_id, as: Int64)) }
-      Work::Daily.plan(Time.utc(2027, 1, 5, 12))
+      Daily.plan(Time.utc(2027, 1, 5, 12))
       count.call.should eq(0)
-      2.times { |hour| Work::Daily.plan(Time.utc(2027, 1, 5, 13 + hour)) }
+      2.times { |hour| Daily.plan(Time.utc(2027, 1, 5, 13 + hour)) }
       count.call.should eq(1)
-      Work::Daily.plan(Time.utc(2027, 1, 6, 13))
+      Daily.plan(Time.utc(2027, 1, 6, 13))
       count.call.should eq(2)
       morning.run "UPDATE organizations SET fixed_now = '2026-12-24T14:20:00Z' WHERE id = $1"
       morning.run "UPDATE job_outbox SET done_at = now() WHERE org_id = $1"

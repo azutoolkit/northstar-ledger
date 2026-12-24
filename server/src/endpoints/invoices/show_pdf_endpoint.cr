@@ -9,7 +9,7 @@ module Northstar
     def call : FileResponse
       paper, logo = Books.view(principal!.as(Member).org_id) { |books| Invoices::ShowPdfService.new(books).call(params["id"]) }
       FileResponse.describe_pdf(context.response, paper)
-      FileResponse.new(Work::InvoicePdf.write(paper, logo))
+      FileResponse.new(InvoicePdf.write(paper, logo))
     rescue ex : Refusal
       raise RefusalResponse.of(ex)
     end

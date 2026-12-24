@@ -1,7 +1,7 @@
-require "compress/zlib"
 require "./font"
+require "compress/zlib"
 
-module Northstar::Work
+module Northstar
   # Writes a PDF file: pages with text, filled boxes and one picture. Places are in points from the top left corner.
   class Pdf
     WIDTH  = 612

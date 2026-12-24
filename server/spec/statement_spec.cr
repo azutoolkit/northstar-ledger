@@ -120,7 +120,7 @@ module Northstar::Specs
     end
   end
 
-  describe Work::BankMatching do
+  describe BankMatching do
     it "matches only what has one exact answer, as the bank agent, and leaves an undone match alone" do
       company = Company.new
       waiting = Books.change(company.org_id, &.waiting_items)
@@ -130,8 +130,8 @@ module Northstar::Specs
       company.send("/v1/bank-lines/import", {name: "x.csv", content: text}).status_code.should eq(200)
       open = company.books["bankLines"].as_a.reject(&.["match"]?)
 
-      work = Work::Item.new(id: 0_i64, org_id: company.org_id, kind: "match", key: "spec", input: JSON.parse(%({"after": 0})), attempts: 0)
-      Work::BankMatching.perform(work)
+      work = WorkItem.new(id: 0_i64, org_id: company.org_id, kind: "match", key: "spec", input: JSON.parse(%({"after": 0})), attempts: 0)
+      BankMatching.perform(work)
       matched = company.books["bankLines"].as_a.select { |line| line["match"]? && open.any? { |was| was["id"] == line["id"] } }
       matched.map(&.["description"]).should eq(["SPEC EXACT"])
       matched.first["match"]["by"].should eq("agent-bank")
@@ -139,7 +139,7 @@ module Northstar::Specs
 
       line = matched.first
       company.send("/v1/bank-lines/#{line["id"]}/unmatch", {revision: line["revision"]}).status_code.should eq(200)
-      Work::BankMatching.perform(work)
+      BankMatching.perform(work)
       company.books["bankLines"].as_a.find! { |found| found["id"] == line["id"] }["match"]?.should be_nil
     end
   end

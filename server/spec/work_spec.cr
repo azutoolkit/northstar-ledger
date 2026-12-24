@@ -58,7 +58,7 @@ module Northstar::Specs
       company = Company.new
       expect_raises(Exception, "no") do
         Books.change(company.org_id) do |books|
-          Work::Outbox.add(books.org_id, "spec", "undone")
+          Outbox.add(books.org_id, "spec", "undone")
           raise "no"
         end
       end
@@ -67,19 +67,19 @@ module Northstar::Specs
 
     it "takes the same work once" do
       company = Company.new
-      Work::Outbox.add(company.org_id, "spec", "same").should be_true
-      Work::Outbox.add(company.org_id, "spec", "same").should be_false
+      Outbox.add(company.org_id, "spec", "same").should be_true
+      Outbox.add(company.org_id, "spec", "same").should be_false
     end
 
     it "keeps a row open when its work fails, and closes it with the work" do
       company = Company.new
-      Work::Outbox.add(company.org_id, "spec", "fails")
+      Outbox.add(company.org_id, "spec", "fails")
       id = DATABASE.with_connection(&.query_one("SELECT id FROM job_outbox WHERE org_id = $1", company.org_id, as: Int64))
-      expect_raises(Exception, "broken") { Work::Outbox.perform(id) { raise "broken" } }
+      expect_raises(Exception, "broken") { Outbox.perform(id) { raise "broken" } }
       open_work(company).should eq(1)
-      Work::Outbox.perform(id) { }.should be_true
+      Outbox.perform(id) { }.should be_true
       open_work(company).should eq(0)
-      Work::Outbox.perform(id) { raise "never again" }.should be_false
+      Outbox.perform(id) { raise "never again" }.should be_false
     end
   end
 
@@ -90,12 +90,12 @@ module Northstar::Specs
 
     it "leaves each row free for whoever does the work" do
       company = Company.new
-      Work::Outbox.add(company.org_id, "spec", "free")
+      Outbox.add(company.org_id, "spec", "free")
       done = false
-      Work::Outbox.hand_over do |item|
+      Outbox.hand_over do |item|
         next unless item.org_id == company.org_id
         finished = Channel(Bool).new
-        spawn { finished.send(Work::Outbox.perform(item.id) { }) }
+        spawn { finished.send(Outbox.perform(item.id) { }) }
         done = finished.receive
       end
       done.should be_true
@@ -103,9 +103,9 @@ module Northstar::Specs
 
     it "is not held up by work that fails" do
       company = Company.new
-      %w[bad good].each { |key| Work::Outbox.add(company.org_id, "spec", key) }
+      %w[bad good].each { |key| Outbox.add(company.org_id, "spec", key) }
       seen = [] of String
-      Work::Outbox.hand_over do |item|
+      Outbox.hand_over do |item|
         next unless item.org_id == company.org_id
         raise "broken" if item.key == "bad"
         seen << item.key
@@ -270,9 +270,9 @@ module Northstar::Specs
       # Nothing a reader answers is like this, so nobody has thought of it.
       sql "UPDATE documents SET bill = '{\"vendor\": 1}' WHERE org_id = $1 AND id = $2", company.org_id, document.id
       work = DATABASE.with_connection(&.query_one("SELECT max(id) FROM job_outbox WHERE org_id = $1", company.org_id, as: Int64))
-      input = Work::BillIntake::Input.new(company.org_id, document.id, work)
-      expect_raises(Exception) { Work::BillIntake::Read.new.finish(input, last_try: false) }
-      Work::BillIntake::Read.new.finish(input, last_try: true).should be_false
+      input = BillIntake::Input.new(company.org_id, document.id, work)
+      expect_raises(Exception) { BillIntake::Read.new.finish(input, last_try: false) }
+      BillIntake::Read.new.finish(input, last_try: true).should be_false
       Books.change(company.org_id) { |books| IncomingDocuments.new(books).find!(document.id) }.status.failed?.should be_true
     end
 

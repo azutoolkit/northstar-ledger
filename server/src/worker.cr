@@ -1,20 +1,10 @@
-require "./job"
-
-module Northstar::Work
+module Northstar
   # The process that does the work: it hands the outbox over to JoobQ, and runs the jobs and the workflows.
   class Worker
     Log  = ::Log.for("northstar.work")
     IDLE = 500.milliseconds
     # How often to look whether a new day has begun.
     PLANNING = 1.minute
-
-    def self.configure : Nil
-      JoobQ.configure do |config|
-        config.rest_api_enabled = false
-        queue Job::QUEUE, 4, Job
-      end
-      Azu::Jobs.install
-    end
 
     def initialize
       @stopping = Channel(Nil).new
@@ -54,7 +44,7 @@ module Northstar::Work
     private def hand_over : Nil
       until @stopping.closed?
         handed_over = begin
-          Outbox.hand_over { |item| item.kind == "intake" ? BillIntake.start(item) : JoobQ.enqueue(Job.new(item.id)) }
+          Outbox.hand_over { |item| item.kind == "intake" ? BillIntake.start(item) : JoobQ.enqueue(OutboxJob.new(item.id)) }
         rescue ex
           Log.error(exception: ex) { "The outbox could not be handed over. Trying again." }
           0

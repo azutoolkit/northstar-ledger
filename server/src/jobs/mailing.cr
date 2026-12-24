@@ -1,7 +1,6 @@
 require "azu/mail"
-require "./letters"
 
-module Northstar::Work
+module Northstar
   # Sends one mail. Whether it is still true is asked again just before: an invoice may have been paid since the mail
   # was planned. The company's books are not locked meanwhile, because a mail server may take its time.
   #
@@ -13,7 +12,7 @@ module Northstar::Work
     KIND = "mail"
     Log  = Outbox::Log
 
-    def perform(item : Item) : Nil
+    def perform(item : WorkItem) : Nil
       letter = Books.view(item.org_id) { |books| Letters.new(books).write(item.input) }
       return settle(item, "REFUSED") unless letter
       letter.deliver
@@ -28,7 +27,7 @@ module Northstar::Work
     end
 
     # Whoever sent an invoice sees what became of it.
-    private def settle(item : Item, status : String) : Nil
+    private def settle(item : WorkItem, status : String) : Nil
       mail_id = item.input["mailId"]?.try(&.as_s) || return
       DATABASE.update.table(:invoice_mails).set(status: status).where(org_id: item.org_id, id: mail_id).commit
     end
