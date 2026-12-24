@@ -238,6 +238,19 @@ module Northstar::Specs
       Visitor.new.send("/v1/links/use", {token: token, password: PASSWORD})[0].should eq(410)
     end
 
+    it "keeps a printed link working when an invitation was still waiting to be sent" do
+      Azu::Mail.clear_deliveries
+      office = Office.new(password: nil)
+      Accounts.send_link(office.org_id, office.person_id)
+      Outbox.add(office.org_id, "mail", "other", {letter: "invoice", mailId: "m1"})
+      printed = Links.print(office.org_id, office.person_id)
+      ids = DATABASE.with_connection(&.query_all("SELECT id FROM job_outbox WHERE org_id = $1 AND key LIKE 'link-%'", office.org_id, as: Int64))
+      ids.each { |id| Outbox.perform(id) { |item| Mailing.perform(item) } }
+      Azu::Mail.deliveries.should be_empty
+      Visitor.new.send("/v1/links/look", {token: printed}).first.should eq(200)
+      DATABASE.with_connection(&.query_one("SELECT COUNT(*) FROM job_outbox WHERE org_id = $1 AND done_at IS NULL", office.org_id, as: Int64)).should eq(1)
+    end
+
     it "resets a password once, ends every session, and expires" do
       office, visitor = Office.new, Visitor.new
       visitor.sign_in(office.email)
