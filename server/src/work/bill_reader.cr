@@ -1,5 +1,3 @@
-require "../db/incoming_documents"
-
 module Northstar::Work
   # Reads what a bill says out of a file.
   abstract class BillReader

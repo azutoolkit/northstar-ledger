@@ -1,6 +1,4 @@
 require "digest/sha256"
-require "../work/outbox"
-require "../ledger/values"
 
 module Northstar
   # The files and the data bills arrive as.

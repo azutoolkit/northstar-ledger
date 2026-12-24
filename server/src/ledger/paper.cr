@@ -1,5 +1,3 @@
-require "../db/books"
-
 module Northstar
   # An invoice as its customer sees it, and nothing else of the books. `src/ledger/paper.ts` in the interface makes the same.
   value Paper, company : String, color : String, address : String?, instructions : String?, customer : String,

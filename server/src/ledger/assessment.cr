@@ -1,4 +1,3 @@
-require "../db/books"
 require "./names"
 
 module Northstar

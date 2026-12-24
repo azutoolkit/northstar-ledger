@@ -1,4 +1,3 @@
-require "../db/books"
 require "./approvals"
 require "./closing"
 require "./reconciling"

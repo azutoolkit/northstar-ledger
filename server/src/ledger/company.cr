@@ -1,4 +1,3 @@
-require "../db/books"
 require "./letterhead"
 require "./names"
 require "./outcomes"

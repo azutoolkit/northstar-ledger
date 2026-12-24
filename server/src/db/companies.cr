@@ -1,4 +1,3 @@
-require "./books"
 require "../ledger/company"
 require "../ledger/letterhead"
 require "../ledger/names"

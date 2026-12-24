@@ -1,5 +1,3 @@
-require "./books"
-
 module Northstar
   # Which rows to send. Books that go back years are far too much to send, so this picks the work that is open, or one
   # page of history, with whatever the rules and the drawers look at. `src/ledger/working-set.ts` in the interface has

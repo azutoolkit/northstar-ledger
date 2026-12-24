@@ -1,4 +1,3 @@
-require "./books"
 require "./companies"
 
 module Northstar

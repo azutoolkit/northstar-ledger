@@ -1,5 +1,4 @@
 require "digest/sha256"
-require "../db/books"
 require "./names"
 require "./outcomes"
 

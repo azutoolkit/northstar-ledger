@@ -1,5 +1,4 @@
 require "csv"
-require "./value"
 require "./refusal"
 
 module Northstar

@@ -1,7 +1,6 @@
 require "./journal_poster"
 require "./outcomes"
 require "./assessment"
-require "../db/incoming_documents"
 
 module Northstar
   # Decisions on the bills agents propose.
