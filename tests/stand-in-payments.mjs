@@ -22,6 +22,10 @@ const newAccount = () => {
 const orders = new Map();
 const usd = (amount) => ({ amount, currency: "USD" });
 
+const agreedOrder = ({ id, isAgreed, capture }) => ({
+  id, status: capture ? "COMPLETED" : isAgreed ? "APPROVED" : "PAYER_ACTION_REQUIRED", purchase_units: [capture ? { payments: { captures: [capture] } } : {}],
+});
+
 const page = (title, body) => `<!doctype html><html lang="en"><title>${title}</title><main><h1>${title}</h1>${body}</main></html>`;
 const refuse = (status, code) => ({ status, json: { errors: [{ code }] } });
 
@@ -38,6 +42,10 @@ const PUBLIC = {
   },
   "GET /paid": ({ query }) => {
     const order = orders.get(query.get("order"));
+    if (order.isPayPal) {
+      order.isAgreed = true;
+      return { status: 302, html: page("Agreed", ""), headers: { Location: order.back } };
+    }
     order.payment = { id: `pay-${order.id}`, status: "COMPLETED", total_money: usd(order.amount), created_at: new Date().toISOString() };
     return { status: 302, html: page("Paid", ""), headers: { Location: order.back } };
   },
@@ -67,6 +75,21 @@ const SIGNED_IN = {
     orders.get(id).isClosed = true;
     return { json: { id, cancelled_order_id: id } };
   },
+  "POST /v2/checkout/orders": ({ body, headers }) => {
+    const { purchase_units: [{ description: name, amount: { value } }], payment_source: { paypal: { experience_context: { return_url: back } } } } = JSON.parse(body);
+    const id = headers["paypal-request-id"];
+    if (!orders.has(id)) orders.set(id, { id, name, amount: Math.round(Number(value) * 100), back, isPayPal: true });
+    return { json: { id, status: "PAYER_ACTION_REQUIRED", links: [{ rel: "payer-action", href: `http://127.0.0.1:4181/pay?order=${id}` }] } };
+  },
+  "GET /v2/checkout/orders/:id": ({ id }) => ({ json: agreedOrder(orders.get(id)) }),
+  "POST /v2/checkout/orders/:id/capture": ({ id }) => {
+    const order = orders.get(id);
+    const money = (amount) => ({ currency_code: "USD", value: (amount / 100).toFixed(2) });
+    order.capture ??= {
+      id: `C${id}`, status: "COMPLETED", create_time: new Date().toISOString(), amount: money(order.amount), seller_receivable_breakdown: { paypal_fee: money(114) },
+    };
+    return { status: 201, json: agreedOrder(order) };
+  },
   "GET /v2/refunds": () => ({ json: {} }),
   "GET /v2/payouts": () => ({ json: {} }),
   "GET /v1/reporting/transactions": () => ({ json: { transaction_details: [], account_number: "PPMARSH", page: 1, total_items: 0, total_pages: 0 } }),
@@ -80,8 +103,8 @@ createServer(async (request, response) => {
   const asked = { query, headers: request.headers, body: Buffer.concat(chunks).toString() };
   const account = accounts.get((request.headers.authorization ?? "").split(" ")[1]);
   const signedIn = () => {
-    const [, prefix, id] = /^(.*\/)([^/]+)$/.exec(route) ?? [];
-    const answers = SIGNED_IN[route] ?? SIGNED_IN[`${prefix}:id`];
+    const [, before, id, after = ""] = /^(.*\/)(?!capture$)([^/]+?)(\/capture)?$/.exec(route) ?? [];
+    const answers = SIGNED_IN[route] ?? SIGNED_IN[`${before}:id${after}`];
     return answers?.({ ...asked, account, id }) ?? refuse(404, "NOT_FOUND");
   };
   const answer = PUBLIC[route]?.(asked) ?? (account ? signedIn() : refuse(401, "UNAUTHORIZED"));

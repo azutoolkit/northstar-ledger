@@ -58,28 +58,58 @@ module Northstar
 
     private def record(service : String, sent : ServiceNews::Sent) : Nil
       if known = @books.payout_called(service, sent.outside_id)
-        @books.fail_payout(known) if sent.status.failed? && known.status.sent? && known.bank_line_id.nil?
+        fail(known) if sent.status.failed? && known.status.sent? && known.bank_line_id.nil?
         return
       end
       # The bank never shows it, so nothing could ever settle it.
       return Outbox::Log.warn { "#{service} made a payout of nothing: #{sent.outside_id}" } if sent.amount == 0
       previous = @books.payout_with_rest(service) if sent.status.sent?
+      carried, returned = previous.try(&.left) || 0_i64, returned(service, sent)
+      left = sent.left || carried + returned.sum(0_i64) { |one| worth(one) } + sent.moves.sum(0_i64) { |move| move.amount - move.fee } +
+                          late(service, sent).sum(0_i64) { |move| move.amount - move.fee } - sent.amount
       payout = Payout.new(
-        id: UUID.random.to_s, service: service, on: sent.on, amount: sent.amount, left: sent.left, previous_id: previous.try(&.id), status: sent.status,
+        id: UUID.random.to_s, service: service, on: sent.on, amount: sent.amount, left: left, previous_id: previous.try(&.id), status: sent.status,
       )
       @books.add_payout(payout, outside_id: sent.outside_id)
-      explained = (previous.try(&.left) || 0_i64) + take_back(service, payout, sent.returned)
-      rest = fill(service, payout, sent.moves, explained)
-      add_rest(service, payout, sent, rest)
+      explained = carried + returned.sum(0_i64) { |one| take_over(one, payout) }
+      add_rest(service, payout, sent, fill(service, payout, sent.moves + late(service, sent), explained))
     end
 
-    # What came back from the bank goes out again, with everything that was in it. Answers how much of it was found.
-    private def take_back(service : String, payout : Payout, amounts : Array(Cents)) : Cents
-      amounts.sum(0_i64) do |amount|
-        returned = @books.payouts_returned(service).find { |one| one.amount == amount && one.id != payout.id } || next 0_i64
-        @books.payments_in(returned).each { |payment| @books.put_in(payout, payment, payment.fee || 0_i64) }
-        @books.movements_in(returned).each { |movement| @books.put_in(payout, movement, movement.fee) }
-        amount
+    # The bank sent it back. If another one has taken along its rest already, that one had all of this as well.
+    private def fail(payout : Payout) : Nil
+      following = @books.payout_after(payout)
+      @books.fail_payout(payout)
+      return unless following
+      take_over(payout, following)
+      @books.save_rest(following.copy_with(previous_id: payout.previous_id, left: following.left + payout.amount))
+    end
+
+    # What came back from the bank goes out again, with everything that was in it.
+    private def returned(service : String, sent : ServiceNews::Sent) : Array(Payout)
+      waiting = @books.payouts_returned(service)
+      sent.returned.compact_map do |amount|
+        waiting.index { |one| one.amount == amount }.try { |index| waiting.delete_at(index) }
+      end
+    end
+
+    private def worth(payout : Payout) : Cents
+      @books.payments_in(payout).sum(0_i64) { |payment| payment.amount - (payment.fee || 0_i64) } +
+        @books.movements_in(payout).sum(0_i64) { |movement| movement.amount - movement.fee }
+    end
+
+    private def take_over(returned : Payout, payout : Payout) : Cents
+      worth = worth(returned)
+      @books.payments_in(returned).each { |payment| @books.put_in(payout, payment, payment.fee || 0_i64) }
+      @books.movements_in(returned).each { |movement| @books.put_in(payout, movement, movement.fee) }
+      worth
+    end
+
+    # A payment that took days to become certain is listed under the day it was begun.
+    private def late(service : String, sent : ServiceNews::Sent) : Array(ServiceNews::Move)
+      sent.late.select do |move|
+        next true if move.kind.payment? && @books.payment_waiting(service, move.outside_id).try(&.amount) == move.amount
+        movement = @books.movement_called(service, move.outside_id)
+        movement && movement.payout_id.nil? && movement.amount == move.amount
       end
     end
 

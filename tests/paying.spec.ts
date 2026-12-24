@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { connectSquare, enterOffice, finalizeInvoice } from "./office";
+import { connectPayPal, connectSquare, enterOffice, finalizeInvoice } from "./office";
 import { ON_SERVER, drawer, expectAccessible } from "./support";
 
 /** Copies the link of the invoice that is open. */
@@ -40,6 +40,23 @@ test("a customer pays an invoice with Square, and the books know it", async ({ p
 
   await page.reload();
   await expect(drawer(page)).toContainText("Square");
+});
+
+test("a customer chooses how to pay, and PayPal's fee is known at once", async ({ page, browser }) => {
+  test.skip(!ON_SERVER);
+  await enterOffice(page);
+  await connectSquare(page);
+  await connectPayPal(page);
+  await finalizeInvoice(page);
+  const customer = await (await browser.newContext()).newPage();
+  await customer.goto(await copyLink(page));
+  await expect(customer.getByRole("button", { name: "Pay $18.50 with Square" })).toBeVisible();
+  await customer.getByRole("button", { name: "Pay $18.50 with PayPal" }).click();
+  await customer.getByRole("link", { name: "Pay", exact: true }).click();
+  await expect(customer.getByRole("status")).toHaveText("Paid. Thank you");
+  await page.reload();
+  await expect(drawer(page)).toContainText("Through PayPal");
+  await expect(drawer(page)).toContainText("1.14 in fees");
 });
 
 test("whoever comes back in another browser is thanked", async ({ page }) => {

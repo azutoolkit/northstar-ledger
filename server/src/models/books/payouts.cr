@@ -46,7 +46,21 @@ module Northstar
     end
 
     def fail_payout(payout : Payout) : Nil
-      update(:payouts, payout.id).set(status: PayoutStatus::FAILED.to_s).commit
+      update(:payouts, payout.id).set(status: PayoutStatus::FAILED.to_s, previous_id: nil).commit
+    end
+
+    # The one that took along what this one left.
+    def payout_after(payout : Payout) : Payout?
+      rows(:payouts).where(previous_id: payout.id).first(as: Payout)
+    end
+
+    def save_rest(payout : Payout) : Nil
+      update(:payouts, payout.id).set(left_cents: payout.left, previous_id: payout.previous_id).commit
+    end
+
+    # The day of the last payout that is known.
+    def last_payout_on(service : String) : Day?
+      rows(:payouts).select(:on_date).where(service: service).order(on_date: :desc).limit(1).first(as: Time)
     end
 
     # The invoice a payment at a service was for, also when the payment was taken back here since.

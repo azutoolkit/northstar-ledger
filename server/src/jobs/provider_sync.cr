@@ -39,8 +39,12 @@ module Northstar
     # What is new is asked with nothing locked, and written in one piece.
     private def read(org_id : Int64, connection : Connection) : Nil
       service, asked_at = connection.service, Azu::Clock.now
-      since = {(connection.synced_until || connection.began_at) - LOOK_BACK, connection.began_at}.max
-      known, without_fee = Books.view(org_id) { |books| {books.payouts_known(service), books.payments_without_fee(service)} }
+      known, without_fee, last = Books.view(org_id) do |books|
+        {books.payouts_known(service), books.payments_without_fee(service), books.last_payout_on(service)}
+      end
+      # What a payout is made of may have begun with the payout before it, however long ago.
+      since = {connection.synced_until || connection.began_at, last}.to_a.compact.min - LOOK_BACK
+      since = {since, connection.began_at}.max
       news = Connections.open(org_id, connection).news(since, known, without_fee)
       Books.change(org_id) do |books|
         same = same(books, connection) || next
