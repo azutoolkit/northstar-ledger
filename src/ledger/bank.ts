@@ -1,8 +1,9 @@
-import type { AccountCode } from "./accounts";
+import { ACCOUNTS, type Account, type AccountCode } from "./accounts";
 import { type Books, customerName, vendorName } from "./books";
 import type { IsoDate } from "./calendar";
 import { invoiceNumber } from "./invoices";
 import { type JournalLine, balanceOf, credit, debit } from "./journal";
+import type { Service } from "./payouts";
 import { type Cents, ZERO, cents, subtract, sumBy } from "./money";
 
 /** What a bank line turned out to be. */
@@ -13,6 +14,8 @@ export type BankMatch =
   | { readonly kind: "invoices"; readonly allocations: readonly { readonly invoiceId: string; readonly amount: Cents }[] }
   /** Vendors were paid, and nobody has recorded it yet. */
   | { readonly kind: "bills"; readonly allocations: readonly { readonly billId: string; readonly amount: Cents }[] }
+  /** Everything in a payout of a service. */
+  | { readonly kind: "payout"; readonly payoutId: string }
   /** Something with no document, such as a bank fee. */
   | { readonly kind: "account"; readonly account: AccountCode };
 
@@ -68,12 +71,22 @@ export interface ClearingItem {
   /** The entry that sent it on its way. */
   readonly entryId: string;
   readonly bankLineId?: string | undefined;
+  /** It lies at a service, and comes with a payout. */
+  readonly service?: Service | undefined;
 }
+
+/**
+ * Where money without a document may go: what is owed besides bills is paid straight from the bank. Control accounts are left
+ * out, because they must agree with their documents.
+ */
+export const DIRECT_ACCOUNTS: readonly Account[] = ACCOUNTS.filter(
+  ({ code, category }) => category === "Expense" || ["4010", "3010", "2030", "2100", "2200", "2500"].includes(code),
+);
 
 export function clearingItems(books: Books): readonly ClearingItem[] {
   const payments = books.invoices.flatMap((invoice) =>
-    invoice.payments.map(({ id, on, amount, entryId, bankLineId }): ClearingItem => ({
-      id, side: "in", name: customerName(books, invoice.customerId), detail: `Invoice ${invoiceNumber(invoice)}`, on, amount, fee: ZERO, entryId, bankLineId,
+    invoice.payments.map(({ id, on, amount, fee, entryId, bankLineId, service }): ClearingItem => ({
+      id, side: "in", name: customerName(books, invoice.customerId), detail: `Invoice ${invoiceNumber(invoice)}`, on, amount, fee: fee ?? ZERO, entryId, bankLineId, service,
     })),
   );
   const cards = books.cardBatches.map(({ id, on, amount, fee, entryId, bankLineId }): ClearingItem => ({
@@ -91,7 +104,9 @@ export function clearingItems(books: Books): readonly ClearingItem[] {
 /** "Oakline Grocers, invoice 1008" */
 export const itemLabel = ({ name, detail }: ClearingItem): string => `${name}, ${detail.charAt(0).toLowerCase()}${detail.slice(1)}`;
 
-export const waitingItems = (books: Books): readonly ClearingItem[] => clearingItems(books).filter((item) => item.bankLineId === undefined);
+/** What a bank line may settle by itself. What lies at a service is not in it: that comes with a payout. */
+export const waitingItems = (books: Books): readonly ClearingItem[] =>
+  clearingItems(books).filter(({ bankLineId, service }) => bankLineId === undefined && service === undefined);
 
 export const sideOf = (line: BankLine): "in" | "out" => (line.amount > 0 ? "in" : "out");
 export const sizeOf = (line: BankLine): Cents => cents(Math.abs(line.amount));

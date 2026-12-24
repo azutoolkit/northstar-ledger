@@ -5,6 +5,7 @@ import { useLedger } from "@/data/use-ledger";
 import { accountOf } from "@/ledger/accounts";
 import { type BankLine, clearingItems, itemLabel } from "@/ledger/bank";
 import { type Books, personName } from "@/ledger/books";
+import { SERVICE_NAMES, payoutDetail } from "@/ledger/payouts";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { Facts } from "@/features/shared/facts";
 import { dateTime } from "@/features/shared/format";
@@ -25,6 +26,7 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
   const { mayChange } = useLedger();
   const { send } = useBankCommands();
   const settled = clearingItems(books).filter((item) => item.bankLineId === line.id);
+  const payout = books.payouts.find((candidate) => candidate.bankLineId === line.id);
   return (
     <DrawerLayout
       title={line.description}
@@ -42,6 +44,7 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
       </div>
       <Facts
         items={[
+          ...(payout ? [[`${SERVICE_NAMES[payout.service]} payout`, payoutDetail(books, payout)] as const] : []),
           match.how.kind === "account"
             ? ["Account", accountOf(match.how.account).name]
             : [

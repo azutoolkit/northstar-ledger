@@ -4,7 +4,8 @@ import { type Books, type Proposal, type Vendor, amountDue, findById } from "./b
 import { type IsoDate, type Period, addDays, dateOf, daysBetween, monthName } from "./calendar";
 import { type Invoice, invoiceDue } from "./invoices";
 import { balanceOf } from "./journal";
-import { type Cents, sumBy } from "./money";
+import { type Cents, add, sumBy } from "./money";
+import { type Payout, heldAtServices, waitingPayouts } from "./payouts";
 import { type Result, fail, ok } from "./result";
 
 /** Closes a month for good. What is corrected later goes into a month that is still open. */
@@ -31,7 +32,7 @@ export function disagreements(books: Books): readonly Disagreement[] {
   const onTheWay = (side: ClearingItem["side"]): Cents => sumBy(waiting.filter((item) => item.side === side), (item) => item.amount);
   const expected: readonly (readonly [AccountCode, Cents])[] = [
     ["1020", sumBy(books.invoices, invoiceDue)],
-    ["1030", onTheWay("in")],
+    ["1030", add(onTheWay("in"), heldAtServices(books))],
     ["2010", sumBy(books.bills, amountDue)],
     ["2020", onTheWay("out")],
   ];
@@ -49,17 +50,20 @@ export interface OpenWork {
   readonly drafts: readonly Invoice[];
   readonly bankLines: Books["bankLines"];
   readonly slowPayments: readonly ClearingItem[];
+  readonly slowPayouts: readonly Payout[];
   /** Vendors who sent a bill in each of the two months before, and none for this one. */
   readonly missingBills: readonly Vendor[];
 }
 
 /** What a careful person would finish before closing the month. None of it stops them. */
 export function openWork(books: Books, { start, end }: Period, today: IsoDate): OpenWork {
+  const isSlow = ({ on }: { readonly on: IsoDate }): boolean => on <= end && daysBetween(on, today) > USUAL_DAYS_ON_THE_WAY;
   return {
     bills: books.proposals.filter((proposal) => proposal.status === "PENDING" && proposal.postingDate <= end),
     drafts: books.invoices.filter((invoice) => invoice.state === "DRAFT" && invoice.issueDate <= end),
     bankLines: unmatchedLines(books).filter((line) => line.on <= end),
-    slowPayments: waitingItems(books).filter((item) => item.on <= end && daysBetween(item.on, today) > USUAL_DAYS_ON_THE_WAY),
+    slowPayments: waitingItems(books).filter(isSlow),
+    slowPayouts: waitingPayouts(books).filter(isSlow),
     missingBills: missingBills(books, start),
   };
 }

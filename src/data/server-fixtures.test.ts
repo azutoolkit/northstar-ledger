@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { readSpan } from "@/ledger/spans";
 import { totalsOf } from "@/ledger/statements";
 import { activityOf } from "@/ledger/activity";
-import { type Books, GROWING, type Slice } from "@/ledger/books";
+import type { Books, Slice } from "@/ledger/books";
 import { applyCommand } from "@/ledger/commands";
+import type { BankMatch } from "@/ledger/bank";
 import { type History, pageOf } from "@/ledger/history";
 import { suggestMatch } from "@/ledger/matching";
 import { assess } from "@/ledger/policy";
@@ -12,6 +13,8 @@ import { closureOf, workingSet } from "@/ledger/working-set";
 import { NOW, TODAY } from "./clock";
 import { callFor, pathOf, pathTo } from "./http-client";
 import { sampleBooks } from "./seed";
+import { serviceBooks } from "./service-books";
+import { ServiceWalker } from "./service-walker";
 import { Walker } from "./walker";
 
 /**
@@ -21,13 +24,17 @@ import { Walker } from "./walker";
  */
 const SAMPLE = "../../server/src/db/sample_books.json";
 const WALKS = "../../server/spec/fixtures/walks.json";
+/** The same from a company that is paid online, with the books it starts from. */
+const SERVICE_WALKS = "../../server/spec/fixtures/service-walks.json";
 
 const WALK_COUNT = 18;
+const SERVICE_WALK_COUNT = 9;
 const STEPS = 60;
 const JUDGE_EVERY = 10;
 
 /** Only what differs from the start, so the file stays small enough to read. */
-function changes(from: Books, to: Books) {
+function changes(from: Books, to: Books, rows: readonly Row[]) {
+  const LISTS = ["vendors", ...rows, "customers"] as const;
   const before = new Map<string, string>();
   for (const list of LISTS) for (const item of from[list]) before.set(`${list}/${item.id}`, JSON.stringify(item));
   const policy = JSON.stringify(from.policy) === JSON.stringify(to.policy) ? {} : { policy: to.policy };
@@ -38,7 +45,12 @@ function changes(from: Books, to: Books) {
   const { balances, lastEntry, lastInvoice, bankBalance } = to;
   return { ...policy, ...letterhead, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
 }
-const LISTS = ["vendors", "journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "customers"] as const;
+type Row = keyof Slice;
+/** Without the lists that only a company with a payment service has, which would say the same in every step. */
+const PLAIN = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments"] as const satisfies readonly Row[];
+const ONLINE = [...PLAIN, "payouts", "movements"] as const satisfies readonly Row[];
+
+const exactly = (match: BankMatch): string | undefined => (match.kind === "clearing" ? match.itemIds[0] : match.kind === "payout" ? match.payoutId : undefined);
 
 /** What may happen by itself: how each bill is judged, and which bank lines have one exact answer. */
 function judge(books: Books) {
@@ -49,13 +61,13 @@ function judge(books: Books) {
     }),
     bankLines: books.bankLines.map((line) => {
       const suggestion = suggestMatch(books, line);
-      return { id: line.id, ...(suggestion?.isExact && suggestion.match.kind === "clearing" ? { exact: suggestion.match.itemIds[0] } : {}) };
+      return { id: line.id, ...(suggestion?.isExact ? { exact: exactly(suggestion.match) } : {}) };
     }),
   };
 }
 
 /** Which rows of each list were sent. Their contents are compared at the end of the walk. */
-const idsIn = (slice: Slice) => Object.fromEntries(GROWING.map((list) => [list, slice[list].map(({ id }) => id)]));
+const idsIn = (slice: Slice, rows: readonly Row[]) => Object.fromEntries(rows.map((list) => [list, slice[list].map(({ id }) => id)]));
 
 const HISTORIES: readonly History[] = [
   { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" },
@@ -64,7 +76,7 @@ const SPANS = ["2026-09", "2026-12", "2026-Q4", "2026", "2027", "2026-10-10_2026
 const SEARCHES = ["a", "INV", "10", " northline ", "card", "18.00", "draft invoice", "reversal of", "%", "gas_", "1,2"];
 
 /** What can be read of the books besides the part that matters now. */
-function reading(books: Books) {
+function reading(books: Books, rows: readonly Row[]) {
   const lists = ["journal", "bills", "invoices", "bankLines", "proposals"] as const;
   return {
     pages: HISTORIES.map((history) => {
@@ -74,32 +86,30 @@ function reading(books: Books) {
         const page = pageOf(books, history, next);
         if (!page.ok) throw new Error(page.error.message);
         next = page.value.next;
-        pages.push({ rows: idsIn(page.value.rows), ...(next ? { next } : {}) });
+        pages.push({ rows: idsIn(page.value.rows, rows), ...(next ? { next } : {}) });
       } while (next);
       return { path: pathOf(history), pages };
     }),
     opened: lists.flatMap((list) =>
-      books[list].filter((_, index) => index % 9 === 4).map(({ id }) => ({ path: pathTo({ list, id }), rows: idsIn(closureOf(books, { [list]: [id] })) })),
+      books[list].filter((_, index) => index % 9 === 4).map(({ id }) => ({ path: pathTo({ list, id }), rows: idsIn(closureOf(books, { [list]: [id] }), rows) })),
     ),
     activity: activityOf(books.journal, TODAY),
     totals: SPANS.map(({ from, to }) => totalsOf(books.journal, from, to)),
-    searches: SEARCHES.map((text) => ({ text, rows: idsIn(searchBooks(books, text)) })),
+    searches: SEARCHES.map((text) => ({ text, rows: idsIn(searchBooks(books, text), rows) })),
   };
 }
 
-function walk(seed: number) {
-  const start = sampleBooks();
-  const walker = new Walker(seed);
+function walk(seed: number, start: Books, walker: Walker, rows: readonly Row[]) {
   let books = start;
   const steps = Array.from({ length: STEPS }, (_, index) => {
     const actor = walker.actor();
     const command = walker.next(books);
     const applied = applyCommand(books, command, { actorId: actor, now: NOW });
     if (applied.ok) books = applied.value.books;
-    const judged = index % JUDGE_EVERY === 0 ? { judged: { ...judge(books), part: idsIn(workingSet(books, NOW)) } } : {};
+    const judged = index % JUDGE_EVERY === 0 ? { judged: { ...judge(books), part: idsIn(workingSet(books, NOW), rows) } } : {};
     return { actor, type: command.type, ...callFor(command), ...(applied.ok ? { outcome: applied.value.outcome } : { error: applied.error }), ...judged };
   });
-  return { seed, steps, changes: changes(start, books), reading: reading(books) };
+  return { seed, steps, changes: changes(start, books, rows), reading: reading(books, rows) };
 }
 
 describe("what the server is held to", () => {
@@ -108,7 +118,7 @@ describe("what the server is held to", () => {
   });
 
   it("walks that reach every command, done and refused", async () => {
-    const walks = Array.from({ length: WALK_COUNT }, (_, index) => walk(index + 1));
+    const walks = Array.from({ length: WALK_COUNT }, (_, index) => walk(index + 1, sampleBooks(), new Walker(index + 1), PLAIN));
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
@@ -126,5 +136,21 @@ describe("what the server is held to", () => {
     expect(new Set(judged.flatMap(({ proposals }) => proposals.flatMap(({ doubts }) => doubts)))).toEqual(new Set(["no_account"]));
     expect(judged.some(({ bankLines }) => bankLines.some((line) => "exact" in line))).toBe(true);
     await expect(`${JSON.stringify({ walks })}\n`).toMatchFileSnapshot(WALKS);
+  });
+
+  it("walks of a company that is paid online", async () => {
+    const start = serviceBooks();
+    const walks = Array.from({ length: SERVICE_WALK_COUNT }, (_, index) => walk(index + 1, start, new ServiceWalker(index + 1), ONLINE));
+    const steps = walks.flatMap((each) => each.steps);
+    const refusals = new Set(steps.flatMap((step) => ("error" in step ? [step.error.message] : [])));
+    for (const told of [
+      "Match the payout before this one first.", "Say first what the unexplained money in this payout is.", "Undo the match of the payout after this one first.",
+      "Square could not send this payout.", "This payout is already matched.", "This payment is part of a payout, so it stays.", "This is matched to the bank. Undo the match first.",
+      "This is more than the invoice was for. Choose an account.", "Only money given back on an invoice is a return. Choose an account.", "Nothing is left to say about this.",
+      "Above 10,000.00, only an owner may do this.", "One of these lies at a service. Match its payout instead.",
+    ]) expect([...refusals]).toContain(told);
+    const matched = new Set(steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "payout" ? [step.outcome.line.match.how.payoutId] : [])));
+    expect([...matched].sort()).toEqual(["po-below", "po-mixed", "po-plain", "wd-1", "wd-2"]);
+    await expect(`${JSON.stringify({ start, walks })}\n`).toMatchFileSnapshot(SERVICE_WALKS);
   });
 });

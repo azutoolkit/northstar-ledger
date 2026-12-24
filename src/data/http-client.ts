@@ -47,6 +47,10 @@ export function callFor(command: Command): Call {
       return { method: "PUT", path: "/v1/letterhead", body: command.changes };
     case "change_logo":
       return { method: "PUT", path: "/v1/logo", body: { logo: command.logo } };
+    case "post_movement":
+      return { method: "POST", path: `/v1/movements/${segment(command.movementId)}/post`, body: { revision: command.revision, how: command.how } };
+    case "reopen_movement":
+      return { method: "POST", path: `/v1/movements/${segment(command.movementId)}/reopen`, body: { revision: command.revision } };
     case "record_bill_payment":
       return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments`, body: { revision: command.revision, amount: command.amount, on: command.on } };
     case "reverse_bill_payment":

@@ -11,11 +11,14 @@ module Northstar
       BankLines
       CardBatches
       BillPayments
+      Payouts
+      Movements
     end
 
     TABLES = {
       List::Journal => "journal_entries", List::Bills => "bills", List::Proposals => "proposals", List::Invoices => "invoices",
       List::BankLines => "bank_lines", List::CardBatches => "card_batches", List::BillPayments => "bill_payments",
+      List::Payouts => "payouts", List::Movements => "movements",
     }
 
     # How long what was posted without a person stays at hand.
@@ -44,6 +47,8 @@ module Northstar
       add_habits lines
       add List::CardBatches, WAITING
       add_paid_bills "#{WAITING} AND #{STANDS}"
+      add_payouts found(List::Payouts, "(#{WAITING} AND status = 'SENT') OR (bank_line_id IS NOT NULL AND left_cents <> 0 AND passed_on IS NULL)")
+      add_movements found(List::Movements, WAITING)
       add_bills_around(closing) if closing
     end
 
@@ -74,6 +79,23 @@ module Northstar
       add List::Proposals, "id IN (SELECT proposal_id FROM bills WHERE org_id = $1 AND id = ANY($2))", bills
       add List::Invoices, sources, ids
       add List::BankLines, sources, ids
+      add_movements found(List::Movements, sources, ids)
+    end
+
+    # With what they posted, their invoices, and what was given back on those before.
+    private def add_movements(ids : Array(String)) : Nil
+      add List::Movements, "id = ANY($2)", ids
+      add_posted ids
+      about = "(SELECT invoice_id FROM movements WHERE org_id = $1 AND id = ANY($2))"
+      add List::Invoices, "id IN #{about}", ids
+      add List::Movements, "invoice_id IN #{about}", ids
+    end
+
+    # With all they contain, and the payout before each.
+    private def add_payouts(ids : Array(String)) : Nil
+      add List::Payouts, "id = ANY($2) OR id IN (SELECT previous_id FROM payouts WHERE org_id = $1 AND id = ANY($2))", ids
+      add List::Invoices, "id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND payout_id = ANY($2))", ids
+      add_movements found(List::Movements, "payout_id = ANY($2)", ids)
     end
 
     private def add_bills(ids : Array(String)) : Nil
@@ -87,6 +109,8 @@ module Northstar
       add List::Invoices, "id = ANY($2)", ids
       add_posted ids
       add List::Journal, "id IN (SELECT entry_id FROM invoices WHERE org_id = $1 AND id = ANY($2))", ids
+      add List::Payouts, "id IN (SELECT payout_id FROM invoice_payments WHERE org_id = $1 AND invoice_id = ANY($2))", ids
+      add List::Movements, "invoice_id = ANY($2)", ids
     end
 
     # With what they settled.
@@ -99,6 +123,7 @@ module Northstar
       add List::Invoices, "id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND bank_line_id = ANY($2) AND #{STANDS})", ids
       add List::CardBatches, "bank_line_id = ANY($2)", ids
       add_paid_bills "bank_line_id = ANY($2) AND #{STANDS}", ids
+      add_payouts found(List::Payouts, "bank_line_id = ANY($2)", ids)
     end
 
     # With the bills they are judged by, and what they became.

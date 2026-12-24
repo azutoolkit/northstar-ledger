@@ -11,6 +11,7 @@ import { WorkRow } from "@/features/shared/work-row";
 import { type Books, vendorName } from "@/ledger/books";
 import { type Period, daysBetween, monthName } from "@/ledger/calendar";
 import { type OpenWork, disagreements, monthToClose, openWork } from "@/ledger/closing";
+import { SERVICE_NAMES } from "@/ledger/payouts";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/states";
 import { useToasts } from "@/ui/toast";
@@ -75,13 +76,16 @@ interface Check {
   readonly href: string;
 }
 
-function checksFor(books: Books, { bills, drafts, bankLines, slowPayments, missingBills }: OpenWork): readonly Check[] {
+function checksFor(books: Books, { bills, drafts, bankLines, slowPayments, slowPayouts, missingBills }: OpenWork): readonly Check[] {
   return [
     { count: bills.length, done: "Every bill is decided", open: `${plural(bills.length, "bill waits", "bills wait")} for a decision`, names: [...new Set(bills.map((bill) => vendorName(books, bill.vendorId)))], href: "/" },
     { count: missingBills.length, done: "Every usual bill is here", open: `${plural(missingBills.length, "usual bill has", "usual bills have")} not come`, names: missingBills.map((vendor) => vendor.name), href: "/bills" },
     { count: drafts.length, done: "No invoice is left as a draft", open: `${plural(drafts.length, "invoice is", "invoices are")} still a draft`, names: [], href: "/invoices" },
     { count: bankLines.length, done: "Every bank line is matched", open: `${plural(bankLines.length, "bank line is", "bank lines are")} not matched`, names: bankLines.map((line) => line.description), href: "/bank" },
     { count: slowPayments.length, done: "No payment is late to reach the bank", open: `${plural(slowPayments.length, "payment has", "payments have")} been on the way for more than 5 days`, names: slowPayments.map((item) => item.name), href: "/bank?show=waiting" },
+    ...(slowPayouts.length > 0
+      ? [{ count: slowPayouts.length, done: "", open: `${plural(slowPayouts.length, "payout has", "payouts have")} not reached the bank for more than 5 days`, names: slowPayouts.map(({ service }) => SERVICE_NAMES[service]), href: "/bank?show=waiting" }]
+      : []),
   ];
 }
 

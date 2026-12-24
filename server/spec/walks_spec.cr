@@ -4,6 +4,8 @@ require "./spec_helper"
 # the same answers, word for word, and end with the same books.
 module Northstar::Specs
   WALKS = JSON.parse(File.read("#{__DIR__}/fixtures/walks.json"))["walks"].as_a
+  # The same, by a company whose customers pay online. It starts from books of its own.
+  SERVICE_WALKS = JSON.parse(File.read("#{__DIR__}/fixtures/service-walks.json"))
 
   # What the walk changed, laid over what the company started with.
   private def self.expected(start : JSON::Any, changes : JSON::Any) : JSON::Any
@@ -26,7 +28,7 @@ module Northstar::Specs
   private def self.judgements(org_id : Int64) : NamedTuple(proposals: Array(JSON::Any), bankLines: Array(JSON::Any))
     snapshot = Books::SnapshotReader.read_all(org_id)
     Books.change(org_id) do |books|
-      assessor, waiting = Assessor.new(books), books.waiting_items
+      assessor, waiting, payouts = Assessor.new(books), books.waiting_items, books.waiting_payouts
       proposals = snapshot.proposals.map do |proposal|
         found = assessor.assess(proposal)
         json({id: proposal.id, tier: found.tier.value, confidence: found.confidence, approvalsRequired: found.approvals_required,
@@ -34,18 +36,19 @@ module Northstar::Specs
               stops: found.stops.map(&.to_s.downcase), passed: found.passed})
       end
       lines = snapshot.bank_lines.map do |line|
-        exact = Matching.exact(line, waiting)
+        exact = Matching.exact(line, waiting, payouts, books)
         exact ? json({id: line.id, exact: exact.id}) : json({id: line.id})
       end
       {proposals: proposals, bankLines: lines}
     end
   end
 
-  LISTS = %w[journal bills proposals invoices bankLines cardBatches billPayments]
+  LISTS  = %w[journal bills proposals invoices bankLines cardBatches billPayments]
+  ONLINE = LISTS + %w[payouts movements]
 
   # Which rows of each list were sent. That each is sent as it is, is compared with the whole books.
-  private def self.ids_in(slice : JSON::Any, whole : Hash(String, JSON::Any)) : JSON::Any
-    ids = LISTS.to_h do |list|
+  private def self.ids_in(slice : JSON::Any, whole : Hash(String, JSON::Any), lists : Array(String)) : JSON::Any
+    ids = lists.to_h do |list|
       rows = slice[list].as_a
       rows.each { |row| row.should eq whole["#{list}/#{row["id"]}"] }
       {list, rows.map(&.["id"])}
@@ -54,9 +57,9 @@ module Northstar::Specs
   end
 
   # Every page, a few opened documents and some searches, as the interface answered them from its own copy.
-  private def self.compare_reading(company : Company, reading : JSON::Any) : Nil
+  private def self.compare_reading(company : Company, reading : JSON::Any, lists : Array(String)) : Nil
     books = company.books
-    whole = LISTS.flat_map { |list| books[list].as_a.map { |row| {"#{list}/#{row["id"]}", row} } }.to_h
+    whole = lists.flat_map { |list| books[list].as_a.map { |row| {"#{list}/#{row["id"]}", row} } }.to_h
     reading["pages"].as_a.each do |list|
       path = list["path"].as_s
       after = nil
@@ -64,7 +67,7 @@ module Northstar::Specs
         address = after ? "#{path}#{path.includes?('?') ? '&' : '?'}#{URI::Params.encode({"after" => after})}" : path
         answer = JSON.parse(company.get(address).body)
         after = answer["next"]?.try(&.as_s)
-        {address, ids_in(answer["rows"], whole), after}.should eq({address, page["rows"], page["next"]?.try(&.as_s)})
+        {address, ids_in(answer["rows"], whole, lists), after}.should eq({address, page["rows"], page["next"]?.try(&.as_s)})
       end
       after.should be_nil
     end
@@ -75,16 +78,44 @@ module Northstar::Specs
     end
     reading["opened"].as_a.each do |one|
       path = one["path"].as_s
-      {path, ids_in(JSON.parse(company.get(path).body), whole)}.should eq({path, one["rows"]})
+      {path, ids_in(JSON.parse(company.get(path).body), whole, lists)}.should eq({path, one["rows"]})
     end
     reading["searches"].as_a.each do |search|
       text = search["text"].as_s
-      {text, ids_in(JSON.parse(company.send("/v1/search", {q: text}).body), whole)}.should eq({text, search["rows"]})
+      {text, ids_in(JSON.parse(company.send("/v1/search", {q: text}).body), whole, lists)}.should eq({text, search["rows"]})
     end
   end
 
   private def self.json(value) : JSON::Any
     JSON.parse(value.to_json)
+  end
+
+  # Every step of a walk, and the books it ends with.
+  private def self.follow(company : Company, start : JSON::Any, walk : JSON::Any, lists : Array(String)) : Nil
+    walk["steps"].as_a.each_with_index do |step, index|
+      response = company.send(step["path"].as_s, step["body"], actor: step["actor"].as_s, method: step["method"].as_s)
+      answer = JSON.parse(response.body)
+      where = "step #{index}: #{step["type"]} #{step["path"]} #{step["body"].to_json}"
+      if refusal = step["error"]?
+        fail "#{where}\nexpected a refusal, got #{response.body}" unless answer["error"]?
+        {where, answer["error"]["code"], answer["error"]["message"]}.should eq({where, refusal["code"], refusal["message"]})
+      else
+        {where, answer}.should eq({where, step["outcome"]})
+      end
+      next unless judged = step["judged"]?
+      here = judgements(company.org_id)
+      {where, here[:proposals]}.should eq({where, judged["proposals"].as_a})
+      {where, here[:bankLines]}.should eq({where, judged["bankLines"].as_a})
+      open_books = company.open_books
+      part = json(lists.to_h { |list| {list, open_books[list].as_a.map(&.["id"])} })
+      {where, part}.should eq({where, judged["part"]})
+    end
+    books = company.books
+    expected(start, walk["changes"]).as_h.each do |list, items|
+      {list, books[list]}.should eq({list, items})
+    end
+    compare_reading(company, walk["reading"], lists)
+    Books::CheckService.problems(company.org_id).should be_empty
   end
 
   describe "The interface and the server" do
@@ -94,31 +125,16 @@ module Northstar::Specs
 
     WALKS.each do |walk|
       it "agree on every step of walk #{walk["seed"]}", tags: ["walks", "part#{walk["seed"].as_i % 3}"] do
-        company = Company.new
-        walk["steps"].as_a.each_with_index do |step, index|
-          response = company.send(step["path"].as_s, step["body"], actor: step["actor"].as_s, method: step["method"].as_s)
-          answer = JSON.parse(response.body)
-          where = "step #{index}: #{step["type"]} #{step["path"]} #{step["body"].to_json}"
-          if refusal = step["error"]?
-            fail "#{where}\nexpected a refusal, got #{response.body}" unless answer["error"]?
-            {where, answer["error"]["code"], answer["error"]["message"]}.should eq({where, refusal["code"], refusal["message"]})
-          else
-            {where, answer}.should eq({where, step["outcome"]})
-          end
-          next unless judged = step["judged"]?
-          here = judgements(company.org_id)
-          {where, here[:proposals]}.should eq({where, judged["proposals"].as_a})
-          {where, here[:bankLines]}.should eq({where, judged["bankLines"].as_a})
-          open_books = company.open_books
-          part = json(LISTS.to_h { |list| {list, open_books[list].as_a.map(&.["id"])} })
-          {where, part}.should eq({where, judged["part"]})
-        end
-        books = company.books
-        expected(JSON.parse(Samples::CreateService::BOOKS), walk["changes"]).as_h.each do |list, items|
-          {list, books[list]}.should eq({list, items})
-        end
-        compare_reading(company, walk["reading"])
-        Books::CheckService.problems(company.org_id).should be_empty
+        follow(Company.new, JSON.parse(Samples::CreateService::BOOKS), walk, LISTS)
+      end
+    end
+
+    SERVICE_WALKS["walks"].as_a.each do |walk|
+      it "agree on every step of walk #{walk["seed"]} of a company that is paid online", tags: ["walks", "part#{walk["seed"].as_i % 3}"] do
+        start = SERVICE_WALKS["start"]
+        company = Company.new(Snapshot.from_json(start.to_json))
+        company.books.should eq start
+        follow(company, start, walk, ONLINE)
       end
     end
   end

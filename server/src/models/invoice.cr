@@ -28,6 +28,13 @@ module Northstar
       credits.sum(0_i64, &.amount)
     end
 
+    # Tax is worked out on everything returned so far, so several returns together give back exactly the tax charged.
+    def return_lines(before : Cents, amount : Cents, from account : String) : Array(JournalLine)
+      returned = Money.share(before + amount, tax, total) - Money.share(before, tax, total)
+      lines = [JournalLine.debit("4020", amount - returned), JournalLine.debit("2100", returned), JournalLine.credit(account, amount)]
+      lines.reject { |line| line.debit == 0 && line.credit == 0 }
+    end
+
     def due : Cents
       state.issued? ? total - paid - credited : 0_i64
     end

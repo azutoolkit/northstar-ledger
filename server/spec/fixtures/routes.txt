@@ -40,6 +40,8 @@ POST /v1/invoices/:id/void bookkeeper forbidden 65536
 POST /v1/invoices/:id/write-off bookkeeper forbidden 65536
 POST /v1/links/look public  16384
 POST /v1/links/use public  16384
+POST /v1/movements/:id/post bookkeeper forbidden 65536
+POST /v1/movements/:id/reopen bookkeeper forbidden 65536
 POST /v1/opening owner forbidden 1048576
 POST /v1/opening/list owner forbidden 2097152
 POST /v1/opening/take-back owner forbidden 65536

@@ -8,9 +8,10 @@ import type { Books } from "@/ledger/books";
 import { combinedLines } from "@/ledger/journal";
 import { allocate, isPlausibleFee, openDocuments, paying, suggestMatch } from "@/ledger/matching";
 import { type Cents, subtract, sumBy } from "@/ledger/money";
+import { waitingPayouts } from "@/ledger/payouts";
 import type { BankCommand } from "@/ledger/reconciling";
 
-export type Kind = "clearing" | "documents" | "account";
+export type Kind = "clearing" | "payout" | "documents" | "account";
 
 const kindOf = ({ kind }: BankMatch): Kind => (kind === "invoices" || kind === "bills" ? "documents" : kind);
 
@@ -38,8 +39,11 @@ export function useMatchDraft(books: Books, line: BankLine) {
   const items = useMemo(() => waitingItems(books).filter((item) => item.side === sideOf(line)), [books, line]);
   const documents = useMemo(() => openDocuments(books, line), [books, line]);
 
+  const payouts = useMemo(() => waitingPayouts(books).filter(({ amount }) => amount > 0 === line.amount > 0), [books, line]);
+
   const [kind, setKind] = useState<Kind>(suggested ? kindOf(suggested) : items.length > 0 ? "clearing" : "account");
   const [itemIds, setItemIds] = useState<readonly string[]>(suggested?.kind === "clearing" ? suggested.itemIds : []);
+  const [payoutId, setPayoutId] = useState(suggested?.kind === "payout" ? suggested.payoutId : "");
   const [documentIds, setDocumentIds] = useState(documentsIn(suggested));
   const [account, setAccount] = useState<AccountCode | "">(suggested?.kind === "account" ? suggested.account : "");
   const [acceptFee, setAcceptFee] = useState(suggested?.kind === "clearing" && suggested.acceptFee);
@@ -49,6 +53,7 @@ export function useMatchDraft(books: Books, line: BankLine) {
 
   const match: BankMatch | null = {
     clearing: { kind: "clearing", itemIds: chosenItems.map((item) => item.id), acceptFee } as const,
+    payout: payoutId === "" ? null : ({ kind: "payout", payoutId } as const),
     documents: paying(line, allocations),
     account: account === "" ? null : ({ kind: "account", account } as const),
   }[kind];
@@ -58,7 +63,7 @@ export function useMatchDraft(books: Books, line: BankLine) {
   const entries = result?.ok && result.value.kind === "bank" ? result.value.entries : [];
 
   return {
-    kind, setKind, items, documents, allocations, itemIds, documentIds, account, acceptFee, setAcceptFee,
+    kind, setKind, items, payouts, payoutId, setPayoutId, documents, allocations, itemIds, documentIds, account, acceptFee, setAcceptFee,
     toggleItem: (id: string) => setItemIds(toggled(itemIds, id)),
     toggleDocument: (id: string) => setDocumentIds(toggled(documentIds, id)),
     chooseAccount: (code: string) => setAccount(ACCOUNTS.find((candidate) => candidate.code === code)?.code ?? ""),

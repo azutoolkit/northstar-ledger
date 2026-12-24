@@ -8,6 +8,7 @@ import { type Books, findById } from "@/ledger/books";
 import { type History, rowsOf } from "@/ledger/history";
 import { suggestMatch } from "@/ledger/matching";
 import { cents, subtract } from "@/ledger/money";
+import { SERVICE_NAMES, payoutDetail, waitingPayouts } from "@/ledger/payouts";
 import { useActions } from "@/features/command/actions";
 import { DocumentRow } from "@/features/shared/document-row";
 import { dayLabel } from "@/features/shared/format";
@@ -44,6 +45,8 @@ interface Row {
   readonly detail: string;
   readonly amount: BankLine["amount"];
   readonly on: BankLine["on"];
+  /** Where it leads, when that is not a bank line. */
+  readonly href?: string;
 }
 
 /** Only this list goes back further than the work that is open. */
@@ -51,9 +54,13 @@ const MATCHED: History = { list: "bankLines" };
 
 function rowsFor(books: Books, filter: Filter, past: HistoryState): readonly Row[] {
   if (filter === "waiting") {
-    return waitingItems(books).map((item) => ({
-      id: item.entryId, title: item.name, detail: item.detail, amount: item.side === "in" ? netOf(item) : cents(-item.amount), on: item.on,
+    const payouts = waitingPayouts(books).map((payout) => ({
+      id: payout.id, title: `${SERVICE_NAMES[payout.service]} payout`, detail: payoutDetail(books, payout), amount: payout.amount, on: payout.on, href: "/bank",
     }));
+    const items = waitingItems(books).map((item) => ({
+      id: item.entryId, href: `/ledger?entry=${item.entryId}`, title: item.name, detail: item.detail, amount: item.side === "in" ? netOf(item) : cents(-item.amount), on: item.on,
+    }));
+    return [...items, ...payouts].toSorted((a, b) => a.on.localeCompare(b.on));
   }
   const lines = filter === "open" ? unmatchedLines(books) : past.hasArrived ? rowsOf(books, { list: "bankLines" }, past.end) : [];
   return lines.map((line) => ({
@@ -110,7 +117,7 @@ function Bank({ books, filter }: { readonly books: Books; readonly filter: Filte
                 status={<time dateTime={row.on} className="text-muted">{dayLabel(row.on)}</time>}
                 voided={false}
                 isOpen={openId === row.id}
-                onOpen={() => (filter === "waiting" ? router.push(`/ledger?entry=${row.id}`) : open(row.id))}
+                onOpen={() => (row.href ? router.push(row.href) : open(row.id))}
                 onFocus={() => remember(row.id)}
               />
             </li>

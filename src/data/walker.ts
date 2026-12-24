@@ -26,16 +26,16 @@ export class Walker {
     this.random = randomFrom(seed);
   }
 
-  private chance = (of: number): boolean => this.random() < of;
+  protected chance = (of: number): boolean => this.random() < of;
 
-  private pick<T>(items: readonly T[]): T {
+  protected pick<T>(items: readonly T[]): T {
     const item = items[Math.floor(this.random() * items.length)];
     if (item === undefined) throw new Error("Nothing to pick from");
     return item;
   }
 
   /** Mostly the current revision, now and then an old one. */
-  private revision = (thing: { readonly revision: number }): number => (this.chance(0.05) ? thing.revision + 1 : thing.revision);
+  protected revision = (thing: { readonly revision: number }): number => (this.chance(0.05) ? thing.revision + 1 : thing.revision);
 
   private amountUpTo = (most: number): number => (this.chance(0.4) ? most : Math.floor(this.random() * most * 1.1));
 

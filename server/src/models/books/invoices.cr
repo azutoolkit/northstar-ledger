@@ -40,10 +40,12 @@ module Northstar
       ).commit
     end
 
-    def add_payment(invoice_id : String, payment : InvoicePayment) : Nil
+    # `outside_id` is what the service that took it calls it.
+    def add_payment(invoice_id : String, payment : InvoicePayment, outside_id : String? = nil) : Nil
       DATABASE.insert.into(:invoice_payments).values(
         org_id: org_id, id: payment.id, invoice_id: invoice_id, on_date: payment.on, amount_cents: payment.amount,
-        entry_id: payment.entry_id, bank_line_id: payment.bank_line_id,
+        entry_id: payment.entry_id, bank_line_id: payment.bank_line_id, service: payment.service, outside_id: outside_id,
+        fee_cents: payment.fee, payout_id: payment.payout_id,
       ).commit
     end
 

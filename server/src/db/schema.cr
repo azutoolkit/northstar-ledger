@@ -293,6 +293,44 @@ module Northstar
       text :bank_line_id, null: true
       text :reversal_id, null: true
       bigint :position, null: true
+      text :service, null: true
+      text :outside_id, null: true
+      bigint :fee_cents, null: true
+      text :payout_id, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :payouts do
+      bigint :org_id
+      text :id
+      text :service
+      text :outside_id
+      date :on_date
+      bigint :amount_cents
+      bigint :left_cents
+      boolean :passed_on, null: true
+      text :previous_id, null: true
+      text :status
+      text :bank_line_id, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :movements do
+      bigint :org_id
+      text :id
+      text :service
+      text :outside_id
+      text :kind
+      date :on_date
+      bigint :amount_cents
+      bigint :fee_cents
+      text :invoice_id, null: true
+      text :payout_id, null: true
+      text :bank_line_id, null: true
+      json :posted, null: true
+      integer :revision
+      bigint :position, null: true
       primary_key [:org_id, :id]
     end
 

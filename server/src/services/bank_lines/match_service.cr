@@ -32,6 +32,7 @@ module Northstar
       in ClearingMatch then Explained.new([settle(line, how.item_ids, how.accept_fee?)])
       in InvoicesMatch then pay_invoices(line, how.allocations)
       in BillsMatch    then pay_bills(line, how.allocations)
+      in PayoutMatch   then Explained.new([settle_payout(line, how.payout_id)])
       in AccountMatch  then Explained.new([post_direct(line, how.account)])
       in BankMatch     then raise "Unknown match #{how.class}"
       end
@@ -49,6 +50,34 @@ module Northstar
       entry
     end
 
+    # One line of the bank for everything in a payout. The fees are known, so nobody has to accept them.
+    private def settle_payout(line : BankLine, payout_id : String) : JournalEntry
+      payout = @books.payout(payout_id) || Northstar.refuse("not_found", "This payout does not exist.")
+      movements = @books.movements_in(payout)
+      check_payout(line, payout, movements)
+      fees = @books.payments_in(payout).sum(0_i64) { |payment| payment.fee || 0_i64 } + movements.sum(0_i64, &.fee)
+      entry = post(line, SourceType::SETTLEMENT, payout_lines(payout.amount, fees))
+      @books.settle(payout, line)
+      entry
+    end
+
+    private def check_payout(line : BankLine, payout : Payout, movements : Array(Movement)) : Nil
+      Northstar.refuse("already_decided", "This payout is already matched.") if payout.bank_line_id
+      Northstar.refuse("wrong_state", "#{PaymentService::NAMES[payout.service]} could not send this payout.") if payout.status.failed?
+      previous = payout.previous_id.try { |id| @books.payout(id) }
+      Northstar.refuse("wrong_state", "Match the payout before this one first.") if previous && previous.bank_line_id.nil?
+      Northstar.refuse("wrong_state", "Say first what the unexplained money in this payout is.") if movements.any?(&.undecided?)
+      return if payout.amount == line.amount
+      Northstar.refuse("unbalanced", "This payout is #{Money.format(payout.amount)}, and the bank shows #{Money.format(line.amount)}.")
+    end
+
+    # The money reaches the bank, the fees are known, and AR Clearing is rid of both. A payout below zero does the opposite.
+    private def payout_lines(amount : Cents, fees : Cents) : Array(JournalLine)
+      { {"1010", amount}, {"5030", fees}, {"1030", -(amount + fees)} }.to_a.reject(&.last.zero?).map do |account, debit|
+        debit > 0 ? JournalLine.debit(account, debit) : JournalLine.credit(account, -debit)
+      end
+    end
+
     private def check_choices(ids : Array(String), twice : String) : Nil
       Northstar.refuse("invalid_input", twice) if ids.uniq.size != ids.size
       Northstar.refuse("invalid_input", "Choose at most #{MAX_CHOICES}.") if ids.size > MAX_CHOICES
@@ -57,6 +86,7 @@ module Northstar
     private def check_items(line : BankLine, items : Array(ClearingItem), accept_fee : Bool) : Nil
       Northstar.refuse("already_decided", "One of these is already matched.") if items.any?(&.bank_line_id)
       Northstar.refuse("invalid_input", "Money in cannot explain money out.") if items.any? { |item| item.inward != line.inward? }
+      Northstar.refuse("invalid_input", "One of these lies at a service. Match its payout instead.") if items.any?(&.service)
       size = Money.format(line.size)
       missing = items.sum(&.net) - line.size
       return if missing == 0

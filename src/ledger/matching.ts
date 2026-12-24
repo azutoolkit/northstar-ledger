@@ -3,6 +3,7 @@ import { type Books, amountDue, customerName, vendorName } from "./books";
 import type { IsoDate } from "./calendar";
 import { invoiceDue, invoiceNumber } from "./invoices";
 import { type Cents, cents, formatMoney, subtract, sumBy } from "./money";
+import { type Payout, SERVICE_NAMES, contentsOf, isReady, waitingPayouts } from "./payouts";
 import { newestFirst, placeOfLine } from "./order";
 
 export interface Suggestion {
@@ -31,6 +32,19 @@ const clearing = (items: readonly ClearingItem[], reason: string, isExact: boole
 
 const listed = (words: readonly string[]): string => new Intl.ListFormat("en-US").format(words);
 
+const payoutsLike = (books: Books, line: BankLine): readonly Payout[] => waitingPayouts(books).filter(({ amount }) => amount === line.amount);
+
+/** One that still waits for somebody is not suggested, because it could not be matched. */
+function fromPayouts(books: Books, line: BankLine): Suggestion | null {
+  const same = payoutsLike(books, line);
+  const ready = same.filter((payout) => isReady(contentsOf(books, payout)));
+  const payout = ready.find(({ service }) => mentions(line, SERVICE_NAMES[service])) ?? ready[0];
+  if (!payout) return null;
+  const isOnly = same.length === 1 && !waitingItems(books).some((item) => item.side === sideOf(line) && netOf(item) === sizeOf(line));
+  const reason = isOnly ? `The exact amount of a ${SERVICE_NAMES[payout.service]} payout` : `One of several with this amount`;
+  return { match: { kind: "payout", payoutId: payout.id }, reason, isExact: isOnly };
+}
+
 function fromClearing(books: Books, line: BankLine): Suggestion | null {
   const size = sizeOf(line);
   const items = waitingItems(books).filter((item) => item.side === sideOf(line));
@@ -38,7 +52,7 @@ function fromClearing(books: Books, line: BankLine): Suggestion | null {
   const named = items.filter((item) => mentions(line, item.name));
   const [only] = same;
   if (only && same.length === 1) {
-    return clearing(same, `The exact amount ${only.side === "in" ? "expected from" : "sent to"} ${itemLabel(only)}`, true);
+    return clearing(same, `The exact amount ${only.side === "in" ? "expected from" : "sent to"} ${itemLabel(only)}`, payoutsLike(books, line).length === 0);
   }
   const sameNamed = same.find((item) => named.includes(item));
   if (sameNamed) return clearing([sameNamed], `One of ${same.length} payments of this amount`, false);
@@ -127,4 +141,4 @@ function fromHabit(books: Books, line: BankLine): Suggestion | null {
 
 /** What a bank line most likely is, from what the books already know. Nothing here changes them. */
 export const suggestMatch = (books: Books, line: BankLine): Suggestion | null =>
-  fromClearing(books, line) ?? fromDocuments(books, line) ?? fromHabit(books, line);
+  fromPayouts(books, line) ?? fromClearing(books, line) ?? fromDocuments(books, line) ?? fromHabit(books, line);
