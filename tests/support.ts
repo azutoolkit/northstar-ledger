@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { type Locator, type Page, expect } from "@playwright/test";
 import type { Books } from "../src/ledger/books";
 
@@ -47,4 +48,11 @@ export async function setOutage(page: Page, on: boolean): Promise<void> {
   await page.getByText("Simulate an outage").click();
   await expect(page.getByRole("switch")).toBeChecked({ checked: on });
   await page.keyboard.press("Escape");
+}
+
+export async function expectAccessible(page: Page): Promise<void> {
+  // Whatever is moving has a colour of its own on the way.
+  await page.waitForTimeout(700);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`)).toEqual([]);
 }

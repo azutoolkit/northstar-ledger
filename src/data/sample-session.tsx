@@ -37,7 +37,7 @@ function serverClient(): SampleClient {
   const send: typeof fetch = (...request) => fetch(...request);
   const tokens = new SampleTokens(store, send);
   const http = new HttpLedgerClient({ token: (id, fresh) => tokens.of(id, fresh), fetch: send, reachable });
-  return { load: (readerId) => http.load(readerId), execute: (request) => http.execute(request), reset: () => tokens.forget() };
+  return { work: http.work, load: (readerId) => http.load(readerId), execute: (request) => http.execute(request), reset: () => tokens.forget() };
 }
 
 /** `next.config.ts` sets this when it is told where the server is. Without one, the browser keeps the books. */

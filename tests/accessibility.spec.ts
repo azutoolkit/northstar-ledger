@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
+import { expectAccessible } from "./support";
 
 const settle = async (page: Page) => {
   await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0);
@@ -40,10 +40,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       await settle(page);
       if (keys) {
         await page.keyboard.press(keys);
-        await page.waitForTimeout(700);
       }
-      const { violations } = await new AxeBuilder({ page }).analyze();
-      expect(violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`)).toEqual([]);
+      await expectAccessible(page);
     });
   }
 }

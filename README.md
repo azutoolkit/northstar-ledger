@@ -14,7 +14,7 @@ This needs no server: the browser keeps the books. To keep them on the server, s
 NORTHSTAR_API_URL=http://127.0.0.1:4000 npm run dev
 ```
 
-`npm run build` and `npm start` take the same variable. It is fixed at build time.
+Only then can bills be added as files. `npm run build` and `npm start` take the same variable. It is fixed at build time.
 
 The name at the bottom left opens the sample settings: act as another person (large bills need two), change the theme,
 simulate an outage, or start over. The clock is fixed at December 24, 2026, so the sample always reads the same.
@@ -76,5 +76,7 @@ npm test          # rules, including random sequences of decisions and invoice a
 npm run build && npm run e2e
 ```
 
-The browser tests run against whichever client was built. For the server, build with `NORTHSTAR_API_URL` and leave the
-server running. The server's own checks are in its README.
+The browser tests run against whichever client was built. For the server, build with `NORTHSTAR_API_URL`, set it for the
+tests too, and leave the server and its worker running with `ANTHROPIC_API_KEY=any` and
+`ANTHROPIC_BASE_URL=http://127.0.0.1:4180`, where `node tests/stand-in-reader.mjs` answers instead of Claude. The server's
+own checks are in its README.

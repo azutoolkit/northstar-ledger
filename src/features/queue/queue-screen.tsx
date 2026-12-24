@@ -15,15 +15,27 @@ import { cx } from "@/ui/cx";
 import { SETTLE } from "@/ui/motion";
 import { EmptyState } from "@/ui/states";
 import { type QueueItem, groupQueue } from "./groups";
+import { AddBill, IncomingBills } from "./incoming-bills";
 import { type DrawerIntent, ProposalDrawer } from "./proposal-drawer";
 import { QueueRow } from "./queue-row";
 import { useDecisions } from "./use-decisions";
+import { useIncomingBills } from "./use-incoming-bills";
 
 export function QueueScreen() {
-  return <Page title="Queue">{(books) => <Queue books={books} />}</Page>;
+  const incoming = useIncomingBills();
+  return (
+    <Page title="Queue" aside={incoming && <AddBill onAdd={incoming.add} />}>
+      {(books) => (
+        <>
+          {incoming && <IncomingBills sending={incoming.sending} documents={books.documents} onDecide={(document, what) => void incoming.decide(document, what)} />}
+          <Queue books={books} isExpecting={(incoming?.sending.length ?? 0) + books.documents.length > 0} />
+        </>
+      )}
+    </Page>
+  );
 }
 
-function Queue({ books }: { readonly books: Books }) {
+function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpecting: boolean }) {
   const { actor } = useSampleSession();
   const { approve, refuse } = useDecisions();
   const { id: openId, open, close } = useOpenItem("proposal");
@@ -88,7 +100,7 @@ function Queue({ books }: { readonly books: Books }) {
         vendor={vendorName(books, proposal.vendorId)}
         proposal={proposal}
         amount={proposal.amount}
-        isStopped={assessment.tier === 3}
+        stop={assessment.stops[0]}
         approvals={assessment.approvalsRequired === 2 ? proposal.approvals.length : undefined}
         isOpen={openId === proposal.id}
         onOpen={() => openAs(proposal.id, "read")}
@@ -99,7 +111,7 @@ function Queue({ books }: { readonly books: Books }) {
 
   return (
     <>
-      {stopped.length + yours.length === 0 && (
+      {stopped.length + yours.length === 0 && !isExpecting && (
         <EmptyState
           title="All caught up"
           action={

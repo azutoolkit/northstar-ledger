@@ -24,8 +24,22 @@ export interface Request {
   readonly command: Command;
 }
 
+interface Asked {
+  readonly key: string;
+  readonly actorId: string;
+}
+
+/** Work the server does in its own time. Its results arrive with the books. */
+export interface WorkClient {
+  /** `content` is the file in Base64. */
+  addBill(request: Asked & { readonly name: string; readonly content: string }): Promise<void>;
+  decideOnDocument(request: Asked & { readonly documentId: string; readonly what: "retry" | "dismiss" }): Promise<void>;
+}
+
 /** Everything the interface needs from whoever keeps the books. */
 export interface LedgerClient {
+  /** Missing when nobody is there to do it. */
+  readonly work?: WorkClient;
   /** The books as this person may see them. */
   load(readerId: string): Promise<Books>;
   execute(request: Request): Promise<Outcome>;

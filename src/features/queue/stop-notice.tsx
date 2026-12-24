@@ -28,6 +28,7 @@ export function StopNotice({ stop, vendor, bankConfirmed, onConfirmBank, onUseTo
         </Notice>
       );
     case "bank":
+      if (!stop.onFile) return <FirstAccount account={stop.onBill} vendor={vendor} confirmed={bankConfirmed} onConfirm={onConfirmBank} />;
       return (
         <Notice title="The bank account changed">
           <p className="figures flex items-center gap-3 text-ink">
@@ -37,10 +38,9 @@ export function StopNotice({ stop, vendor, bankConfirmed, onConfirmBank, onUseTo
             <span className="sr-only"> to </span>
             {maskedAccount(stop.onBill)}
           </p>
-          <label className="mt-3 flex items-start gap-3 text-ink">
-            <input type="checkbox" checked={bankConfirmed} onChange={(event) => onConfirmBank(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-accent" />
+          <Confirm checked={bankConfirmed} onChange={onConfirmBank}>
             I called {vendor} on a number we already had, and they confirmed the new account.
-          </label>
+          </Confirm>
         </Notice>
       );
     case "period":
@@ -53,6 +53,41 @@ export function StopNotice({ stop, vendor, bankConfirmed, onConfirmBank, onUseTo
         </Notice>
       );
   }
+}
+
+interface FirstAccountProps {
+  readonly account: string;
+  readonly vendor: string;
+  readonly confirmed: boolean;
+  readonly onConfirm: (confirmed: boolean) => void;
+}
+
+function FirstAccount({ account, vendor, confirmed, onConfirm }: FirstAccountProps) {
+  return (
+    <Notice title="The bank account is new">
+      <p>
+        We have no account for {vendor} yet. This bill asks for <span className="figures text-ink">{maskedAccount(account)}</span>.
+      </p>
+      <Confirm checked={confirmed} onChange={onConfirm}>
+        I called {vendor} on a number that is not from this bill, and they confirmed the account.
+      </Confirm>
+    </Notice>
+  );
+}
+
+interface ConfirmProps {
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+  readonly children: ReactNode;
+}
+
+function Confirm({ checked, onChange, children }: ConfirmProps) {
+  return (
+    <label className="mt-3 flex items-start gap-3 text-ink">
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-accent" />
+      <span>{children}</span>
+    </label>
+  );
 }
 
 function Notice({ title, children }: { readonly title: string; readonly children: ReactNode }) {

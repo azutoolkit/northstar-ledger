@@ -2,13 +2,15 @@
 
 import { QueryClient, QueryClientProvider, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Books } from "@/ledger/books";
+import type { Books, IncomingDocument } from "@/ledger/books";
 import { type Command, type Outcome, applyCommand } from "@/ledger/commands";
 import { type Result, fail, ok } from "@/ledger/result";
 import { type LedgerClient, type Request, Unreachable } from "./client";
 import { NOW } from "./clock";
 
-const BOOKS_KEY = ["books"] as const;
+export const BOOKS_KEY = ["books"] as const;
+const WHILE_READING_MS = 1500;
+const isBeingRead = (document: IncomingDocument): boolean => document.status === "RECEIVED";
 const COMMAND_KEY = ["command"] as const;
 
 export interface Problem {
@@ -49,7 +51,11 @@ interface LedgerProviderProps {
  */
 function LedgerState({ client, actorId, onProblem, children }: LedgerProviderProps) {
   const queries = useQueryClient();
-  const query = useQuery({ queryKey: BOOKS_KEY, queryFn: () => client.load(actorId) });
+  const query = useQuery({
+    queryKey: BOOKS_KEY,
+    queryFn: () => client.load(actorId),
+    refetchInterval: ({ state }) => (state.data?.documents.some(isBeingRead) ? WHILE_READING_MS : false),
+  });
   const pending = useMutationState({
     filters: { mutationKey: COMMAND_KEY, status: "pending" },
     // Only the mutation below uses this key, and its variables are a Request.

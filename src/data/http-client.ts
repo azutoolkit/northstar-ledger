@@ -1,7 +1,7 @@
 import type { Books } from "@/ledger/books";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { LedgerErrorCode } from "@/ledger/result";
-import { type LedgerClient, Refused, type Request, Unreachable } from "./client";
+import { type LedgerClient, Refused, type Request, Unreachable, type WorkClient } from "./client";
 
 export interface Call {
   readonly method: "POST" | "PUT";
@@ -80,6 +80,9 @@ const CODES = {
   wrong_state: true,
 } as const satisfies Record<LedgerErrorCode, true>;
 
+/** What only the server can refuse, in words meant for people. */
+const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up"]);
+
 const isCode = (code: unknown): code is LedgerErrorCode => typeof code === "string" && Object.hasOwn(CODES, code);
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
@@ -89,7 +92,7 @@ async function refusalIn(response: Response): Promise<Refused> {
   const error = isRecord(body) && isRecord(body.error) ? body.error : {};
   return new Refused({
     code: isCode(error.code) ? error.code : "invalid_input",
-    message: isCode(error.code) && typeof error.message === "string" ? error.message : "The ledger did not accept this.",
+    message: (isCode(error.code) || SERVER_CODES.has(String(error.code))) && typeof error.message === "string" ? error.message : "The ledger did not accept this.",
   });
 }
 
@@ -103,6 +106,11 @@ export interface HttpOptions {
 
 /** Keeps the books on the server. */
 export class HttpLedgerClient implements LedgerClient {
+  readonly work: WorkClient = {
+    addBill: async ({ key, actorId, name, content }) => void (await this.command(actorId, key, "POST", "/v1/documents", { name, content })),
+    decideOnDocument: async ({ key, actorId, documentId, what }) => void (await this.command(actorId, key, "POST", `/v1/documents/${segment(documentId)}/${what}`, {})),
+  };
+
   constructor(private readonly options: HttpOptions) {}
 
   /** Everybody in a company sees the same books, so it does not matter which of them asks. */
@@ -116,9 +124,13 @@ export class HttpLedgerClient implements LedgerClient {
 
   async execute({ key, actorId, command }: Request): Promise<Outcome> {
     const { method, path, body } = callFor(command);
+    return (await (await this.command(actorId, key, method, path, body)).json()) as Outcome;
+  }
+
+  private async command(actorId: string, key: string, method: string, path: string, body: object): Promise<Response> {
     const response = await this.send(actorId, false, method, path, { key, body: JSON.stringify(body) });
     if (!response.ok) throw await refusalIn(response);
-    return (await response.json()) as Outcome;
+    return response;
   }
 
   private async send(actorId: string, fresh: boolean, method: string, path: string, command?: { key: string; body: string }): Promise<Response> {

@@ -54,8 +54,8 @@ carries it.
   over again whatever is still open after ten minutes. An empty Redis delays work and loses none.
 - Every step reads what is already done from PostgreSQL first, so one that runs twice changes nothing.
 
-**Adding a bill.** `POST /v1/documents` takes a PDF or an image (PNG, JPEG, WebP or GIF, up to 10 MB, known by its
-content and not its name), or a bill as data. The worker reads it, proposes a bill, and posts it only if the evidence is complete
+**Adding a bill.** `POST /v1/documents` takes a PDF or an image (PNG or JPEG, up to 10 MB, known by its content and
+not its name), or a bill as data. The worker reads it, proposes a bill, and posts it only if the evidence is complete
 and the company allows that (`organizations.auto_post`, off by default). Otherwise it waits in the queue. The first bill
 of a new vendor always waits, because its bank account has to be confirmed.
 
