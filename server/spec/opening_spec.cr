@@ -36,7 +36,7 @@ module Northstar::Specs
     answer[1]["error"]["message"].as_s
   end
 
-  describe Opening do
+  describe Openings::CreateService do
     it "starts the books with what the company had and owed" do
       office = Office.new
       owner = owner_of(office)
@@ -183,9 +183,9 @@ module Northstar::Specs
     end
   end
 
-  describe DocumentList do
+  describe Openings::ReadListService do
     it "reads what the old books export, and leaves what it cannot read to a person" do
-      rows = DocumentList.read("A/R Aging Detail\n\nCustomer,Num,Date,Due Date,Amount,Open Balance\nHarbor Inn,12,11/02/2026,12/02/2026,500.00,\"1,250.50\"\nMill,13,soon,,9,x\nTOTAL,,,,,1250.50\n")
+      rows = Openings::ReadListService.new.call("A/R Aging Detail\n\nCustomer,Num,Date,Due Date,Amount,Open Balance\nHarbor Inn,12,11/02/2026,12/02/2026,500.00,\"1,250.50\"\nMill,13,soon,,9,x\nTOTAL,,,,,1250.50\n")
       rows.map { |row| {row.party, row.number, row.issued, row.due_date, row.due} }.should eq([
         {"Harbor Inn", "12", "2026-11-02", "2026-12-02", 1_250_50_i64}, {"Mill", "13", nil, nil, nil},
       ])
@@ -194,7 +194,7 @@ module Northstar::Specs
     it "refuses what is no such list, and what is made to exhaust it" do
       ["", "Name,Number\nA,1", "Customer,Number,Date,Balance\n", "Customer,Number,Date,Balance\n" + "a,1,2026-01-01,1\n" * 1_100, "a," * 1_000_000,
        "Customer,Number,Date,Balance\na,1,2026-01-01,1\n\0b,2,2026-01-01,1"].each do |text|
-        expect_raises(Refusal) { DocumentList.read(text) }
+        expect_raises(Refusal) { Openings::ReadListService.new.call(text) }
       end
     end
   end

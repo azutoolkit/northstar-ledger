@@ -1,9 +1,7 @@
 module Northstar
   # Reads the list of open invoices or unpaid bills the old books export as CSV. Nothing is posted from it: a person sees
   # every row, fills in what could not be read, and sends the whole.
-  module DocumentList
-    extend self
-
+  class Openings::ReadListService
     MAX_ROWS = 1_000
     PREAMBLE =    20
 
@@ -17,7 +15,7 @@ module Northstar
 
     private record Columns, party : Int32, email : Int32?, number : Int32, issued : Int32, due_date : Int32?, amount : Int32
 
-    def read(text : String) : Array(ListedDocument)
+    def call(text : String) : Array(ListedDocument)
       rows = CsvText.rows(text, MAX_ROWS + PREAMBLE) { refuse("Read at most #{MAX_ROWS.format} rows at a time.") }
       header = rows.first(PREAMBLE).index { |row| columns(row) }
       columns = header.try { |index| columns(rows[index]) }

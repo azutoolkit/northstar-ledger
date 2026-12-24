@@ -1,12 +1,13 @@
-require "./journal_poster"
-require "./names"
+require "./standing"
 
 module Northstar
   # What a company brings along from the books it kept before: one entry on the first day of its first month here, with
   # the invoices and bills that were open then.
-  class Opening
+  class Openings::CreateService
+    include CommandService
+    include Openings::Standing
+
     MOST_DOCUMENTS = 1_000
-    MOST_MONTHS    =    12
     # Banks and accounts may hold more than one document is ever for.
     MOST_BALANCE = 999_999_999_999_i64
     LONGEST_NAME =                 200
@@ -14,27 +15,14 @@ module Northstar
     OLDEST       = Time.utc(2000, 1, 1)
     USUAL_TERMS  = 30
 
-    def initialize(@books : Books, @actor_id : String, @now : Time)
-      @journal = JournalPoster.new(@books, @actor_id, @now)
-    end
-
-    def state : OpeningState
-      entry = @books.opening
-      OpeningState.new(
-        entry: entry, kept: entry.try { |posted| kept(posted) },
-        months: entry ? [] of String : months.map { |start| Dates::WIRE.format(start) },
-        next_invoice: (@books.last_invoice_number || Invoices::FinalizeService::FIRST_NUMBER - 1) + 1,
-      )
-    end
-
-    def post(given : OpeningBalances) : OpeningState
+    def call(given : OpeningBalances) : OpeningState
       refuse("Opening balances are in the books already. Take them back first.", "already_decided") if @books.opening
       check_month(given.start)
       check_documents(given)
       lines = lines(given)
       check_balance(lines)
       @books.start_with(given.start)
-      entry = @journal.post EntryDraft.new(
+      entry = journal.post EntryDraft.new(
         posting_date: given.start, source: Source.new(type: SourceType::OPENING, id: "opening"), description: "Opening balances",
         lines: lines, idempotency_key: "opening-#{@books.last_entry_number + 1}",
       )
@@ -44,44 +32,10 @@ module Northstar
       state
     end
 
-    # Undoes all of it on its own day, as if it had never been.
-    def take_back : OpeningState
-      entry = @books.opening || refuse("There are no opening balances to take back.", "not_found")
-      reason = kept(entry)
-      refuse(reason, "wrong_state") if reason
-      @journal.reverse(entry, entry.source.id, on: entry.posting_date)
-      @books.invoices_of(entry).each { |invoice| @books.save_invoice(invoice.copy_with(state: InvoiceState::VOID, revision: invoice.revision + 1)) }
-      @books.bills_of(entry).each { |bill| @books.void_bill(bill) }
-      @books.bring_forward(0_i64, 0)
-      state
-    end
-
-    # Why these stay, or nil while they can still be taken back.
-    private def kept(entry : JournalEntry) : String?
-      period = @books.periods.find { |candidate| candidate.start <= entry.posting_date <= candidate.end }
-      return "#{entry.posting_date.to_s("%B %Y")} is locked." unless period && period.status.open?
-      invoice = @books.invoices_of(entry).find { |candidate| !candidate.state.issued? || candidate.due != candidate.total }
-      return "Invoice #{invoice.called} has been paid or credited since. Take that back first." if invoice
-      bill = @books.bills_of(entry).find { |candidate| candidate.due != candidate.amount }
-      "Bill #{bill.number} has been paid since. Take that back first." if bill
-    end
-
-    # --- Which month the books may start with, the newest first
-
-    private def months : Array(Day)
-      this_month = @now.at_beginning_of_month
-      first_day = @books.first_day
-      locked = @books.periods.reverse_each.find(&.status.locked?)
-      (0..MOST_MONTHS).map { |back| this_month.shift(months: -back) }
-        .select { |start| (first_day.nil? || start <= first_day) && (locked.nil? || start > locked.end) }
-    end
-
     private def check_month(start : Day) : Nil
       return if months.includes?(start)
       refuse("The books cannot start with #{start.to_s("%B %-d, %Y")}. Choose the first day of a month, up to #{MOST_MONTHS} months back, with nothing dated before it and not locked.")
     end
-
-    # --- What was typed
 
     private def check_documents(given : OpeningBalances) : Nil
       refuse("Bring at most #{MOST_DOCUMENTS.format} invoices and #{MOST_DOCUMENTS.format} bills.") if {given.invoices.size, given.bills.size}.max > MOST_DOCUMENTS
@@ -113,8 +67,6 @@ module Northstar
     private def shown(number : String) : String
       Names.plain(number)[0, LONGEST_TEXT]
     end
-
-    # --- The entry
 
     private def lines(given : OpeningBalances) : Array(JournalLine)
       refuse("This is more than an account can hold.") unless given.bank.abs <= MOST_BALANCE && given.balances.all?(&.amount.abs.<= MOST_BALANCE)
@@ -154,8 +106,6 @@ module Northstar
       refuse("Invoice #{last} is in these books already, so the next one is above it.") if next_invoice <= last
       next_invoice - 1
     end
-
-    # --- The documents
 
     private def add_invoices(invoices : Array(OpeningInvoice), entry : JournalEntry) : Nil
       known = @books.customers.to_h { |customer| {customer.name.downcase, customer.id} }
@@ -198,10 +148,6 @@ module Northstar
       vendor = Vendor.new(id: "v-#{Random::Secure.hex(8)}", name: name, bank_last4: "")
       @books.add_vendor(vendor)
       vendor.id
-    end
-
-    private def refuse(message : String, code : String = "invalid_input") : NoReturn
-      Northstar.refuse(code, message)
     end
   end
 end
