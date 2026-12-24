@@ -38,6 +38,8 @@ export function callFor(command: Command): Call {
       return { method: "PUT", path: "/v1/policy", body: command.changes };
     case "add_customer":
       return { method: "POST", path: "/v1/customers", body: command.customer };
+    case "change_customer":
+      return { method: "PUT", path: `/v1/customers/${segment(command.customerId)}`, body: { termsDays: command.termsDays, ...(command.email ? { email: command.email } : {}) } };
     case "record_bill_payment":
       return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments`, body: { revision: command.revision, amount: command.amount, on: command.on } };
     case "reverse_bill_payment":

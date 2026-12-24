@@ -87,6 +87,7 @@ arrive.
 - Passwords are hashed on threads of their own, so checking one holds up nobody else's request.
 - Owners invite and remove people in **Settings**. Whoever is removed is out at once. Their name stays on what they
   did, and their approvals that still wait for a second one are taken back. Somebody who can get in always remains an owner. The people of a sample company cannot be changed.
+- Everybody may change their own name, but not to one that is or was somebody else's here: approvals are shown by name.
 - Every route names the least role it takes: owner, bookkeeper or viewer. Agents are refused on all of them.
 
 ## Work

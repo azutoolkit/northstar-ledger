@@ -30,14 +30,30 @@ module Northstar
 
     def add_customer(typed : Customer) : CustomerAdded
       name = Names.clean(typed.name, LONGEST_NAME) || Northstar.refuse("invalid_input", "Give the customer a name, without a link.")
-      email = typed.email.try(&.strip.downcase).presence
       Northstar.refuse("invalid_input", "This customer cannot be added again.") if !ID.matches?(typed.id) || @books.customer(typed.id)
       Northstar.refuse("invalid_input", "#{name} is a customer already.") if @books.customers.any? { |other| other.name.downcase == name.downcase }
-      Northstar.refuse("invalid_input", "This is not an email address.") if email && !CompanyDesk.email?(email)
-      Northstar.refuse("invalid_input", "Give them between 0 and 365 days to pay.") unless 0 <= typed.terms_days <= 365
-      customer = Customer.new(id: typed.id, name: name, terms_days: typed.terms_days, email: email)
+      customer = Customer.new(id: typed.id, name: name, terms_days: terms(typed.terms_days), email: email(typed.email))
       @books.add_customer(customer)
       CustomerAdded.new(customer: customer)
+    end
+
+    # The name stays: invoices went out under it. Invoices already written keep their due date.
+    def change_customer(id : String, terms_days : Int32, email : String?) : CustomerChanged
+      customer = @books.customer(id) || Northstar.refuse("not_found", "This customer is not in these books.")
+      customer = customer.copy_with(terms_days: terms(terms_days), email: email(email))
+      @books.save_customer(customer)
+      CustomerChanged.new(customer: customer)
+    end
+
+    private def email(typed : String?) : String?
+      email = typed.try(&.strip.downcase).presence
+      Northstar.refuse("invalid_input", "This is not an email address.") if email && !CompanyDesk.email?(email)
+      email
+    end
+
+    private def terms(days : Int32) : Int32
+      Northstar.refuse("invalid_input", "Give them between 0 and 365 days to pay.") unless 0 <= days <= 365
+      days
     end
 
     private def possible?(changes : PolicyChanges) : Bool

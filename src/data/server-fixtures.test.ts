@@ -105,7 +105,7 @@ describe("what the server is held to", () => {
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
-      "add_customer", "approve", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_bill_payment", "record_payment", "reject", "reverse", "reverse_bill_payment", "reverse_payment",
+      "add_customer", "approve", "change_customer", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_bill_payment", "record_payment", "reject", "reverse", "reverse_bill_payment", "reverse_payment",
       "save_invoice", "undo", "unmatch_bank_line", "void_invoice", "write_off_invoice",
     ]);
     const codes = new Set(steps.flatMap((step) => ("error" in step ? [step.error.code] : [])));

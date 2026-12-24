@@ -29,4 +29,15 @@ describe("the company", () => {
   it.each([{ name: " " }, { email: "nobody" }, { termsDays: 400 }, { id: "a/b" }])("refuses a customer with %j", (wrong) => {
     expect(run({ type: "add_customer", customer: { ...customer, ...wrong } })).toMatchObject({ error: { code: "invalid_input" } });
   });
+
+  it("changes a customer's terms and email, and keeps their name", () => {
+    const [first] = sampleBooks().customers;
+    const change = (terms: { readonly termsDays: number; readonly email?: string }, customerId = first?.id ?? "") => run({ type: "change_customer", customerId, ...terms }, "tom");
+    expect(change({ termsDays: 45, email: " Pay@Harbor.example " })).toMatchObject({ value: { outcome: { customer: { id: first?.id, name: first?.name, termsDays: 45, email: "pay@harbor.example" } } } });
+    const without = change({ termsDays: 45, email: "" });
+    expect(without.ok && without.value.books.customers[0]).toEqual({ id: first?.id, name: first?.name, termsDays: 45 });
+    expect(change({ termsDays: 366 })).toMatchObject({ error: { code: "invalid_input" } });
+    expect(change({ termsDays: 45, email: "nobody" })).toMatchObject({ error: { code: "invalid_input" } });
+    expect(change({ termsDays: 45 }, "c-0")).toMatchObject({ error: { code: "not_found" } });
+  });
 });

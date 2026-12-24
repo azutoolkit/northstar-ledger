@@ -23,6 +23,47 @@ module Northstar::Specs
   end
 
   describe Team do
+    it "lets an owner rename the company, and nobody else" do
+      office = Office.new
+      owner = owner_of(office)
+      owner.command("/v1/company", {name: " Marsh  & Sons "}, "PUT").first.should eq(200)
+      owner.get("/v1/session")[1]["company"].should eq("Marsh & Sons")
+      [" ", "pay.evil.example", "x" * 81].each { |name| owner.command("/v1/company", {name: name}, "PUT").first.should eq(422) }
+      tom = Visitor.new.tap(&.sign_in(office.add("Tom", AccessLevel::BOOKKEEPER)[1]))
+      tom.command("/v1/company", {name: "Mine"}, "PUT").first.should eq(403)
+      owner.get("/v1/session")[1]["company"].should eq("Marsh & Sons")
+    end
+
+    it "lets everybody choose their own name, but not one that is or was somebody else's" do
+      office = Office.new
+      owner = owner_of(office)
+      gone, _ = office.add("Zoe", AccessLevel::BOOKKEEPER)
+      owner.command("/v1/people/#{gone}", method: "DELETE").first.should eq(200)
+      viewer = Visitor.new.tap(&.sign_in(office.add("Tom", AccessLevel::VIEWER)[1]))
+      viewer.send("/v1/me", {name: "Tom Lind"}, "PUT").first.should eq(204)
+      viewer.get("/v1/session")[1]["person"]["name"].should eq("Tom Lind")
+      viewer.send("/v1/me", {name: "tom lind"}, "PUT").first.should eq(204)
+      ["ADA  MARSH", "Ada Marsh.", "Ａda Marsh", "ZOE", "Bank agent", " ", "www.evil.example", "Tom\0"].each do |name|
+        viewer.send("/v1/me", {name: name}, "PUT").first.should eq(name == "Tom\0" ? 204 : 422)
+      end
+      Visitor.new.send("/v1/me", {name: "Tom"}, "PUT").first.should eq(401)
+    end
+
+    it "changes a customer's terms and email, and never their name" do
+      office = Office.new
+      owner = owner_of(office)
+      owner.command("/v1/customers", {id: "c-1", name: "Harbor Inn", termsDays: 14, email: "a@harbor.example"}).first.should eq(200)
+      status, changed = owner.command("/v1/customers/c-1", {name: "Other", termsDays: 45, email: " Pay@Harbor.example "}, "PUT")
+      {status, changed["customer"]}.should eq({200, JSON.parse(%({"id": "c-1", "name": "Harbor Inn", "termsDays": 45, "email": "pay@harbor.example"}))})
+      [{termsDays: 366, email: ""}, {termsDays: -1, email: ""}, {termsDays: 14, email: "nobody"}].each do |wrong|
+        owner.command("/v1/customers/c-1", wrong, "PUT").first.should eq(422)
+      end
+      owner_of(Office.new).command("/v1/customers/c-1", {termsDays: 1}, "PUT").first.should eq(404)
+      viewer = Visitor.new.tap(&.sign_in(office.add("Tom", AccessLevel::VIEWER)[1]))
+      viewer.command("/v1/customers/c-1", {termsDays: 1}, "PUT").first.should eq(403)
+      owner.command("/v1/customers/c-1", {termsDays: 45, email: ""}, "PUT")[1]["customer"]["email"]?.try(&.as_s?).should be_nil
+    end
+
     it "lets an owner invite somebody, who then shows as joined" do
       office = Office.new
       owner = owner_of(office)

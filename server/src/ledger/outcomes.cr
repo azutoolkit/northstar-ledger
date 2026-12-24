@@ -13,5 +13,6 @@ module Northstar
   value Locked, kind : String = "locked", period : Period
   value PolicyChanged, kind : String = "policy_changed", policy : Policy
   value CustomerAdded, kind : String = "customer_added", customer : Customer
+  value CustomerChanged, kind : String = "customer_changed", customer : Customer
   value DocumentChanged, kind : String = "document", document : IncomingDocument
 end

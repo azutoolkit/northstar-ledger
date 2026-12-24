@@ -155,7 +155,8 @@ export class Walker {
     if (roll < 0.32) return { type: "lock_month", start: this.pick(["2026-12-01", "2026-11-01", "2026-01-01"] as const) };
     if (roll < 0.33) return { type: "change_policy", changes: this.pick([{ autoLimit: cents(50_00) }, { minConfidence: 101 }, { autoLimit: cents(9_000_00), dualApprovalAbove: cents(1_200_00) }, { dualApprovalAbove: cents(1_200_00), salesTaxBps: 725 }, { autoPost: false, autoMatch: true }] as const) };
     if (roll < 0.34) return { type: "add_customer", customer: { id: `c-new-${Math.floor(this.random() * 9)}`, name: this.pick(["Harbor Inn ", "Halcyon Hotel Group", "Mill Bakery", " ", "pay.evil.example"]), termsDays: this.pick([14, 30, 400]), ...(this.chance(0.5) ? { email: this.pick(["Pay@Harbor.example", "nobody"]) } : {}) } };
-    if (roll < 0.37) return { type: "reverse", entryId: this.chance(0.05) ? "je-0" : this.pick(books.journal).id };
+    if (roll < 0.35) return { type: "change_customer", customerId: this.chance(0.1) ? "c-0" : this.pick(books.customers).id, termsDays: this.pick([0, 45, 400]), ...(this.chance(0.6) ? { email: this.pick([" New@Pay.example", "nobody"]) } : {}) };
+    if (roll < 0.38) return { type: "reverse", entryId: this.chance(0.05) ? "je-0" : this.pick(this.chance(0.5) ? books.journal : books.journal.filter(({ source }) => source.type === "BILL")).id };
     if (roll < 0.47) return this.onBill(books);
     if (roll < 0.72) return this.onInvoice(books);
     return this.onBank(books);

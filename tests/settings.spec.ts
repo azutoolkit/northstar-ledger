@@ -54,6 +54,29 @@ test("a new customer is added while writing their invoice", async ({ page }) => 
   await expect.poll(async () => (await savedBooks(page))?.customers.some(({ name }) => name === "Harbor Inn")).toBe(true);
 });
 
+test("settings are in the sidebar, and a customer's new terms count for the next invoice", async ({ page }) => {
+  await enterSample(page);
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+  const customer = { id: "juniper", name: "Juniper Hotels" };
+  await page.getByRole("button", { name: `Change ${customer.name}` }).click();
+  await page.getByLabel("Email, for reminders").fill("nobody");
+  await page.getByLabel("Days to pay").fill("10");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("This is not an email address.")).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel("Email, for reminders").fill("Pay@Desk.example");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("10 days to pay, pay@desk.example")).toBeVisible();
+  await expect.poll(async () => (await savedBooks(page))?.customers.find(({ id }) => id === customer.id)).toEqual({ id: customer.id, name: customer.name, termsDays: 10, email: "pay@desk.example" });
+
+  await page.goto("/invoices?invoice=new");
+  await drawer(page).getByLabel("Customer").selectOption({ label: customer.name });
+  await expect(drawer(page).getByLabel("Due date")).toHaveValue("2027-01-03");
+});
+
 test.describe("with accounts", () => {
   test.skip(!ON_SERVER, "The browser keeps no accounts.");
   test.slow();
@@ -64,8 +87,8 @@ test.describe("with accounts", () => {
     await page.goto("/settings");
     await page.getByRole("button", { name: "Invite somebody" }).click();
     const email = `tom-${crypto.randomUUID()}@office.example`;
-    await page.getByLabel("Name").fill("Tom Lind");
-    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Name", { exact: true }).fill("Tom Lind");
+    await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Role", { exact: true }).selectOption("Viewer");
     await page.getByRole("button", { name: "Send invitation" }).click();
     await expect(page.getByText(`${email}, has not joined yet`)).toBeVisible();
@@ -95,6 +118,39 @@ test.describe("with accounts", () => {
     await page.getByRole("button", { name: "Remove Ada Marsh" }).click();
     await page.getByRole("button", { name: "Remove from company" }).click();
     await expect(page.getByText("Ada Marsh is the only owner. Make somebody else an owner first.")).toBeVisible();
+  });
+
+  test("an owner renames the company, and a viewer only themselves", async ({ page, browser }) => {
+    const office = openOffice();
+    await join(page, office.email);
+    await page.goto("/settings");
+    await page.getByLabel(/^Name, also on reminders/).fill("pay.evil.example");
+    await page.getByRole("button", { name: "Save name" }).click();
+    await expect(page.getByText(/without a link/)).toBeVisible();
+    await page.getByLabel(/^Name, also on reminders/).fill("Marsh & Sons");
+    await page.getByRole("button", { name: "Save name" }).click();
+    await expect(page.getByText("Company name saved")).toBeVisible();
+    await expect(page.getByRole("complementary").getByText("Marsh & Sons")).toBeVisible();
+
+    await page.getByRole("button", { name: "Invite somebody" }).click();
+    const email = `tom-${crypto.randomUUID()}@office.example`;
+    await page.getByLabel("Name", { exact: true }).fill("Tom");
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByLabel("Role", { exact: true }).selectOption("Viewer");
+    await page.getByRole("button", { name: "Send invitation" }).click();
+    await expect(page.getByText(`${email}, has not joined yet`)).toBeVisible();
+
+    const tom = await other(browser, email);
+    await tom.goto("/settings");
+    await expect(tom.getByLabel(/^Name, also on reminders/)).toBeDisabled();
+    await tom.getByRole("button", { name: "Change name" }).click();
+    await tom.getByLabel("Your name").fill("ada marsh");
+    await tom.getByRole("button", { name: "Save name" }).click();
+    await expect(tom.getByText(/is or was called ada marsh/)).toBeVisible();
+    await tom.getByLabel("Your name").fill("Tom Lind");
+    await tom.getByRole("button", { name: "Save name" }).click();
+    await expect(tom.getByText("Tom Lind (you)")).toBeVisible();
+    await expect(tom.getByRole("complementary").getByText("Tom Lind")).toBeVisible();
   });
 
   test("codes from an app protect an account, and a recovery code opens it once", async ({ page, browser }) => {
@@ -161,6 +217,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await join(page, openOffice().email);
       await page.goto("/settings");
       await page.getByRole("button", { name: "Invite somebody" }).click();
+      await page.getByRole("button", { name: "Change name" }).click();
       await expect(page.getByLabel("Role of Ada Marsh")).toBeVisible();
     } else {
       await enterSample(page);

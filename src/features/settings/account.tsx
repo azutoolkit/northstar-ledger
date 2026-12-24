@@ -2,7 +2,8 @@
 
 import { type FormEvent, type ReactNode, useMemo, useState } from "react";
 import { encode } from "uqr";
-import { securityOf } from "@/data/accounts";
+import { renameSelf, securityOf } from "@/data/accounts";
+import { useTeam } from "@/data/use-team";
 import { useSession } from "@/data/session";
 import { SHORTEST_PASSWORD, Trouble } from "@/features/account/parts";
 import { useAsking } from "@/features/account/use-asking";
@@ -11,10 +12,11 @@ import { Field } from "@/ui/field";
 import { useToasts } from "@/ui/toast";
 import { Group } from "./group";
 
-export function Security() {
+export function Account() {
   return (
-    <Group title="Your security">
+    <Group title="Your account">
       <ul>
+        <Name />
         <Password />
         <TwoStep />
       </ul>
@@ -72,6 +74,34 @@ function Asking({ label, onSubmit, onCancel, asking, children }: AskPasswordProp
         <Button variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
+  );
+}
+
+function Name() {
+  const { actor, refresh } = useSession();
+  const { reload } = useTeam();
+  const { show } = useToasts();
+  const asking = useAsking();
+  const [isOpen, setIsOpen] = useState(false);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    const name = textIn(event, "name");
+    const went = await asking.ask(() => renameSelf(actor.id, name));
+    if (went) {
+      setIsOpen(false);
+      refresh();
+      void reload();
+      show({ text: "Your name is changed" });
+    }
+    return went;
+  };
+  return (
+    <Row title={actor.name} detail="How others see you, also on what you approved before." button={!isOpen && <Button onClick={() => setIsOpen(true)}>Change name</Button>}>
+      {isOpen && (
+        <Asking label="Save name" onSubmit={submit} onCancel={() => setIsOpen(false)} asking={asking}>
+          <Field label="Your name">{(control) => <input {...control} name="name" autoComplete="name" maxLength={80} defaultValue={actor.name} required autoFocus />}</Field>
+        </Asking>
+      )}
+    </Row>
   );
 }
 

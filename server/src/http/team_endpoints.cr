@@ -1,5 +1,6 @@
 require "../db/team"
 require "./command_endpoint"
+require "./session_endpoints"
 
 module Northstar::Http
   struct InviteRequest
@@ -16,6 +17,41 @@ module Northstar::Http
     include Azu::Request
     @[JSON::Field(converter: Northstar::EnumColumn(Northstar::AccessLevel))]
     getter access : AccessLevel
+  end
+
+  struct NameRequest
+    include Azu::Request
+    getter name : String
+    validate name, presence: true, size: 1..200
+  end
+
+  struct RenameCompanyEndpoint
+    include Azu::Endpoint(NameRequest, Azu::Response::Json(CompanyRenamed))
+    include OwnerCommandEndpoint
+    summary "Change what the company is called"
+    put "/v1/company"
+
+    def call : Azu::Response::Json(CompanyRenamed)
+      input = name_request
+      perform(input, CompanyRenamed) { |books, actor, _now| Team.new(books, actor).rename_company(input.name) }
+    end
+  end
+
+  struct RenameSelfEndpoint
+    include Azu::Endpoint(NameRequest, Azu::Response::Empty)
+    include AccountEndpoint
+    humans_only!
+    require_role :viewer
+    summary "Change one's own name"
+    put "/v1/me"
+
+    def call : Azu::Response::Empty
+      answering do
+        member = principal!.as(Member)
+        Books.change(member.org_id) { |books| Team.new(books, member.id).rename_self(name_request.name) }
+        nothing
+      end
+    end
   end
 
   struct ShowTeamEndpoint

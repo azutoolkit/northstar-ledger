@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { drawer, openRow, row, visit, enterSample } from "./support";
+import { ON_SERVER, drawer, openRow, row, visit, enterSample } from "./support";
 
 test("the queue works without a pointer", async ({ page }) => {
   await visit(page);
@@ -23,6 +23,28 @@ test("approving from the list moves on to the next bill", async ({ page }) => {
   await page.keyboard.press("a");
   await expect(row(page, "Northline")).toHaveCount(0);
   await expect(row(page, "Meridian")).toBeFocused();
+});
+
+test("a bill read before it was approved does not bring it back", async ({ page }) => {
+  test.skip(!ON_SERVER, "The browser answers in order.");
+  await visit(page);
+  let reads = 0;
+  await page.route("**/v1/proposals/p-northline", async (route) => {
+    const response = await route.fetch();
+    // The first answer is from before the approval, and arrives after it.
+    if (reads++ === 0) await page.waitForResponse("**/v1/books");
+    await route.fulfill({ response }).catch(() => undefined);
+  });
+  await page.route("**/v1/proposals/p-northline/approve", async (route) => {
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    await route.continue();
+  });
+  await row(page, "Northline").focus();
+  await page.keyboard.press("a");
+  await page.waitForResponse("**/v1/books");
+  // Long enough for the late answer to be shown, if it were.
+  await page.waitForTimeout(700);
+  await expect(row(page, "Northline")).toHaveCount(0);
 });
 
 test("a stopped bill is opened, never approved from the list", async ({ page }) => {

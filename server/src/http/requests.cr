@@ -98,4 +98,11 @@ module Northstar::Http
       Customer.new(id: id, name: name, terms_days: terms_days, email: email)
     end
   end
+
+  struct CustomerTermsRequest
+    include Azu::Request
+    @[JSON::Field(key: "termsDays")]
+    getter terms_days : Int32
+    getter email : String?
+  end
 end

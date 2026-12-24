@@ -147,6 +147,12 @@ function LedgerState({ client, actorId, mayChange, onProblem, children }: Ledger
     select: (mutation) => mutation.state.variables as Request | undefined,
   });
 
+  // A first read still on its way is not started again by invalidating it, and would answer with what was true before.
+  const readAgain = useCallback(async () => {
+    await queries.cancelQueries({ queryKey: BOOKS_KEY });
+    await queries.invalidateQueries({ queryKey: BOOKS_KEY });
+  }, [queries]);
+
   const { mutate } = useMutation({
     mutationKey: COMMAND_KEY,
     scope: { id: "ledger" },
@@ -159,7 +165,7 @@ function LedgerState({ client, actorId, mayChange, onProblem, children }: Ledger
       });
     },
     // Awaited, so a command stays in the pile until the books that include it have arrived.
-    onSettled: () => queries.invalidateQueries({ queryKey: BOOKS_KEY }),
+    onSettled: readAgain,
   });
 
   const latest = useMemo(() => {
@@ -213,7 +219,7 @@ function LedgerState({ client, actorId, mayChange, onProblem, children }: Ledger
     [books, actorId],
   );
 
-  const reload = useCallback(() => void queries.invalidateQueries({ queryKey: BOOKS_KEY }), [queries]);
+  const reload = useCallback(() => void readAgain(), [readAgain]);
   const search = useCallback((text: string) => client.search(actorId, text), [client, actorId]);
   const { fetchNextPage, isPending: isFirstPage, isLoadingError, isFetchNextPageError, isFetchingNextPage } = pages;
   const past = useMemo<HistoryState>(

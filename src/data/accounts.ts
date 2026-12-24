@@ -39,13 +39,17 @@ export const teamOf = (personId: string) => {
     invite: async (name: string, email: string, access: Access): Promise<void> => void (await command("POST", "/v1/people", { name, email, access })),
     inviteAgain: async (person: Person): Promise<void> => void (await command("POST", `${at(person)}/invitation`)),
     change: async (person: Person, access: Access): Promise<void> => void (await command("PUT", at(person), { access })),
+    renameCompany: async (name: string): Promise<void> => void (await command("PUT", "/v1/company", { name })),
     remove: async (person: Person): Promise<void> => void (await command("DELETE", at(person))),
   };
 };
 
 export type Team = ReturnType<typeof teamOf>;
 
-/** One's own account. Each change asks for the password again. */
+/** One's own name, as others see it on approvals. */
+export const renameSelf = async (personId: string, name: string): Promise<void> => void (await ask("PUT", "/v1/me", { name }, pageOf(personId)));
+
+/** What protects one's own account. Each change asks for the password again. */
 export const securityOf = (personId: string) => {
   const change = (path: string, body: object): Promise<Response> => ask("POST", path, body, pageOf(personId));
   return {

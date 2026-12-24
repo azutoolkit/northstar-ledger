@@ -7,6 +7,8 @@ module Northstar
 
   value PersonRemoved, kind : String = "person_removed", id : String
 
+  value CompanyRenamed, kind : String = "company_renamed", name : String
+
   # The people of a company, for its owners.
   class Team
     INVITATIONS = 20
@@ -55,6 +57,35 @@ module Northstar
       Access.end_all(@books.org_id, id)
     end
 
+    def rename_company(typed : String) : CompanyRenamed
+      Northstar.refuse("not_allowed", "Only an owner can rename the company.") unless @books.owner?(@actor_id)
+      check_real("A sample company keeps its name.")
+      name = Names.clean(typed, Companies::LONGEST_NAME) || Northstar.refuse("invalid_input", "Give a name of up to #{Companies::LONGEST_NAME} characters, without a link.")
+      DATABASE.update.table(:organizations).set(name: name).where(id: @books.org_id).commit
+      CompanyRenamed.new(name: name)
+    end
+
+    # One's own name. Approvals are shown by name, so nobody may take one that stands beside older ones.
+    def rename_self(typed : String) : Nil
+      check_real("The people of a sample company stay as they are.")
+      name = Names.clean(typed, Companies::LONGEST_NAME) || Northstar.refuse("invalid_input", "Give a name of up to #{Companies::LONGEST_NAME} characters, without a link.")
+      person(@actor_id)
+      wanted = spoken(name)
+      if @books.people.any? { |other| other.id != @actor_id && spoken(other.name) == wanted }
+        Northstar.refuse("invalid_input", "Somebody here is or was called #{name}. Choose a name that tells you apart.")
+      end
+      DATABASE.update.table(:people).set(name: name).where(org_id: @books.org_id, id: @actor_id).commit
+    end
+
+    # The name without what a reader would overlook.
+    private def spoken(name : String) : String
+      name.unicode_normalize(:nfkc).downcase.gsub(/[^\p{L}\p{M}\p{N}]+/, " ").strip.presence || name
+    end
+
+    private def check_real(otherwise : String) : Nil
+      Northstar.refuse("wrong_state", otherwise) if @books.organization.fixed_now
+    end
+
     # An approval still waiting for a second one counts only while its giver may approve. So does their word on new bank details.
     private def take_back_approvals(id : String) : Nil
       @books.pending_proposals.each do |proposal|
@@ -77,7 +108,7 @@ module Northstar
     # sample company, which anybody can open, has none.
     private def check_owner : Nil
       Northstar.refuse("not_allowed", "Only an owner can change who is here.") unless @books.owner?(@actor_id)
-      Northstar.refuse("wrong_state", "The people of a sample company stay as they are.") if @books.organization.fixed_now
+      check_real("The people of a sample company stay as they are.")
     end
 
     # Somebody has to be left who can let others in. Whoever was only invited may never come.

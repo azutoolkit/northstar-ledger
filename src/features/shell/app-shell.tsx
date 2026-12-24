@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CalendarCheck, ChevronsUpDown, FileText, Inbox, Landmark, Receipt, Search, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, ChevronsUpDown, FileText, Inbox, Landmark, Receipt, Search, Settings, type LucideIcon } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -24,7 +24,13 @@ import { useTheme } from "@/ui/theme";
 import { ToastProvider, useToasts } from "@/ui/toast";
 import { AccountMenu } from "./account-menu";
 
-const PLACES: readonly { readonly href: string; readonly label: string; readonly icon: LucideIcon }[] = [
+interface Place {
+  readonly href: string;
+  readonly label: string;
+  readonly icon: LucideIcon;
+}
+
+const PLACES: readonly Place[] = [
   { href: "/", label: "Queue", icon: Inbox },
   { href: "/ledger", label: "Ledger", icon: BookOpen },
   { href: "/bills", label: "Bills", icon: Receipt },
@@ -32,6 +38,8 @@ const PLACES: readonly { readonly href: string; readonly label: string; readonly
   { href: "/bank", label: "Bank", icon: Landmark },
   { href: "/close", label: "Close", icon: CalendarCheck },
 ];
+/** On a phone the bar has no room for the last one. It is in the account menu there. */
+const ALL_PLACES: readonly Place[] = [...PLACES, { href: "/settings", label: "Settings", icon: Settings }];
 
 /** A new page, so nothing of these books stays in memory. */
 const toSignIn = () => location.replace(`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
@@ -110,8 +118,7 @@ function Frame({ children }: { readonly children: ReactNode }) {
 
   const actions = useMemo<readonly Action[]>(
     () => [
-      ...PLACES.map(({ href, label }, index): Action => ({ id: `go-${label}`, label, shortcut: String(index + 1), group: "Go to", run: () => router.push(href) })),
-      { id: "go-settings", label: "Settings", group: "Go to", run: () => router.push("/settings") },
+      ...ALL_PLACES.map(({ href, label }, index): Action => ({ id: `go-${label}`, label, shortcut: String(index + 1), group: "Go to", run: () => router.push(href) })),
       ...(mayChange ? [{ id: "new-invoice", label: "New invoice", shortcut: "N", group: "Go to", run: () => router.push(`/invoices?invoice=${NEW_INVOICE}`) } satisfies Action] : []),
       { id: "theme", label: "Switch theme", group: "Settings", run: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
       { id: "shortcuts", label: "Keyboard shortcuts", shortcut: "?", group: "Settings", run: () => show("shortcuts") },
@@ -172,7 +179,7 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
         <span aria-hidden className="ml-auto text-xs">{commandKey}K</span>
       </button>
       <nav aria-label="Main" className="mt-1 space-y-0.5">
-        {PLACES.map(({ href, label, icon: Icon }) => {
+        {ALL_PLACES.map(({ href, label, icon: Icon }) => {
           const isHere = pathname === href;
           const waiting = counts[href] ?? 0;
           return (

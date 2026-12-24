@@ -306,6 +306,7 @@ export function applyCommand(books: Books, command: Command, context: Context): 
       return reverse(books, command, context);
     case "change_policy":
     case "add_customer":
+    case "change_customer":
       return applyCompanyCommand(books, command, context);
     case "lock_month":
       return lockMonth(books, command, context);

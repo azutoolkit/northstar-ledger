@@ -122,6 +122,10 @@ module Northstar
         .values(org_id: org_id, id: customer.id, name: customer.name, terms_days: customer.terms_days, email: customer.email).commit
     end
 
+    def save_customer(customer : Customer) : Nil
+      update(:customers, customer.id).set(terms_days: customer.terms_days, email: customer.email).commit
+    end
+
     def customers : Array(Customer)
       ordered(:customers).all(as: Customer)
     end

@@ -26,6 +26,18 @@ module Northstar::Http
     end
   end
 
+  struct ChangeCustomerEndpoint
+    include Azu::Endpoint(CustomerTermsRequest, Azu::Response::Json(CustomerChanged))
+    include CommandEndpoint
+    summary "Change how long a customer has to pay, and where reminders go. No email, no reminders"
+    put "/v1/customers/:id"
+
+    def call : Azu::Response::Json(CustomerChanged)
+      input = customer_terms_request
+      perform(input, CustomerChanged) { |books, actor, _now| CompanyDesk.new(books, actor).change_customer(params["id"], input.terms_days, input.email) }
+    end
+  end
+
   # --- Bills
 
   struct ApproveProposalEndpoint
