@@ -29,11 +29,19 @@ interface Asked {
   readonly actorId: string;
 }
 
+export interface StatementImported {
+  readonly added: number;
+  /** Lines the books had already. */
+  readonly known: number;
+}
+
 /** Work the server does in its own time. Its results arrive with the books. */
 export interface WorkClient {
   /** `content` is the file in Base64. */
   addBill(request: Asked & { readonly name: string; readonly content: string }): Promise<void>;
   decideOnDocument(request: Asked & { readonly documentId: string; readonly what: "retry" | "dismiss" }): Promise<void>;
+  /** `content` is the text of a CSV file. */
+  importStatement(request: Asked & { readonly name: string; readonly content: string }): Promise<StatementImported>;
 }
 
 /** Everything the interface needs from whoever keeps the books. */

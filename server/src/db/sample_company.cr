@@ -42,7 +42,7 @@ module Northstar
           .values(org_id: org_id, code: account.code, name: account.name, category: account.category, normal_side: account.normal_side).commit
       end
       snapshot.people.each do |person|
-        DATABASE.insert.into(:people).values(org_id: org_id, id: person.id, name: person.name, role: person.role, kind: person.kind).commit
+        DATABASE.insert.into(:people).values(org_id: org_id, id: person.id, name: person.name, role: person.role, kind: person.kind, access: person.access.try(&.to_s)).commit
       end
       snapshot.vendors.each do |vendor|
         DATABASE.insert.into(:vendors).values(org_id: org_id, id: vendor.id, name: vendor.name, bank_last4: vendor.bank_last4).commit

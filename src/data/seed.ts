@@ -15,8 +15,8 @@ export const AGENT_ID = "agent-payables";
 const BANK_AGENT_ID = "agent-bank";
 export const BILLING_AGENT_ID = "agent-billing";
 export const PEOPLE = [
-  { id: "elena", name: "Elena Ruiz", role: "Owner", kind: "human" },
-  { id: "tom", name: "Tom Adeyemi", role: "Controller", kind: "human" },
+  { id: "elena", name: "Elena Ruiz", role: "Owner", kind: "human", access: "OWNER" },
+  { id: "tom", name: "Tom Adeyemi", role: "Controller", kind: "human", access: "BOOKKEEPER" },
   { id: AGENT_ID, name: "Payables agent", role: "Reads bills", kind: "agent" },
   { id: BANK_AGENT_ID, name: "Bank agent", role: "Matches the bank", kind: "agent" },
   { id: BILLING_AGENT_ID, name: "Billing agent", role: "Drafts invoices", kind: "agent" },

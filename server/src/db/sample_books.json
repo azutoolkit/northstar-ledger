@@ -5,13 +5,15 @@
    "id": "elena",
    "name": "Elena Ruiz",
    "role": "Owner",
-   "kind": "human"
+   "kind": "human",
+   "access": "OWNER"
   },
   {
    "id": "tom",
    "name": "Tom Adeyemi",
    "role": "Controller",
-   "kind": "human"
+   "kind": "human",
+   "access": "BOOKKEEPER"
   },
   {
    "id": "agent-payables",

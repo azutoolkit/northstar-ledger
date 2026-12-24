@@ -20,6 +20,9 @@ module Northstar
     end
   end
 
+  # Something by its place in its list.
+  value PlacedRow, position : Int64, id : String
+
   value PaymentRow, id : String, invoice_id : String, on : Day, amount : Cents, entry_id : String, bank_line_id : String?
 
   # A command that was done, and what it answered.
@@ -43,6 +46,11 @@ module Northstar
       answers.first
     end
 
+    # Opens the books to look at, without holding anybody up.
+    def self.view(org_id : Int64, & : Books -> T) : T forall T
+      yield new(DATABASE.query.from(:organizations).where(id: org_id).first!(as: OrganizationRow))
+    end
+
     def initialize(@organization : OrganizationRow)
     end
 
@@ -59,8 +67,23 @@ module Northstar
       DATABASE.query.from(:organizations).where(id: org_id).first!(as: Policy)
     end
 
+    def periods : Array(Period)
+      rows(:accounting_periods).order(start_date: :asc).all(as: Period)
+    end
+
+    # Months are opened a year ahead, so a new one never starts closed.
+    def open_months_ahead : Nil
+      last = periods.last?.try(&.end) || now.at_beginning_of_month - 1.day
+      while last < now.shift(years: 1)
+        first = last.at_beginning_of_day + 1.day
+        last = first.at_end_of_month.at_beginning_of_day
+        DATABASE.insert.into(:accounting_periods)
+          .values(org_id: org_id, start_date: first, end_date: last, status: PeriodStatus::OPEN.to_s).commit
+      end
+    end
+
     def period_open?(day : Day) : Bool
-      rows(:accounting_periods).all(as: Period).any? { |period| period.status.open? && period.start <= day <= period.end }
+      periods.any?(&.takes?(day))
     end
 
     def vendor(id : String) : Vendor?
@@ -73,6 +96,14 @@ module Northstar
 
     def add_vendor(vendor : Vendor) : Nil
       DATABASE.insert.into(:vendors).values(org_id: org_id, id: vendor.id, name: vendor.name, bank_last4: vendor.bank_last4).commit
+    end
+
+    def people : Array(Person)
+      ordered(:people).all(as: Person)
+    end
+
+    def customers : Array(Customer)
+      ordered(:customers).all(as: Customer)
     end
 
     # The person work without a person is done as.
@@ -156,6 +187,11 @@ module Northstar
 
     def proposal(id : String) : Proposal?
       proposal_where(id: id)
+    end
+
+    def pending_proposals : Array(Proposal)
+      ids = ordered(:proposals).select(:id).where(status: ProposalStatus::PENDING.to_s).all(as: String)
+      ids.compact_map { |id| proposal(id) }
     end
 
     def proposal_of_bill(bill_id : String) : Proposal?
@@ -267,6 +303,25 @@ module Northstar
         org_id: org_id, id: line.id, on_date: line.on, amount_cents: line.amount, description: line.description,
         match: json(line.match), revision: line.revision,
       ).commit
+    end
+
+    def add_bank_lines(lines : Array(BankLine)) : Nil
+      values = lines.map do |line|
+        {
+          :org_id => org_id, :id => line.id, :on_date => line.on, :amount_cents => line.amount,
+          :description => line.description, :revision => line.revision,
+        } of Symbol => DB::Any
+      end
+      DATABASE.insert.into(:bank_lines).values(values).commit unless values.empty?
+    end
+
+    def bank_lines_between(first : Day, last : Day) : Array(BankLine)
+      rows(:bank_lines).where("on_date BETWEEN ? AND ?", first, last).all(as: BankLine)
+    end
+
+    # Lines nobody has touched, in the order they came. One whose match was undone is a person's to decide.
+    def new_bank_lines(after : Int64, limit : Int32) : Array(PlacedRow)
+      ordered(:bank_lines).select(:position, :id).where(match: nil, revision: 1).where("position > ?", after).limit(limit).all(as: PlacedRow)
     end
 
     def save_bank_line(line : BankLine) : Nil

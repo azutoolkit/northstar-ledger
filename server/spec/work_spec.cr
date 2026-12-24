@@ -274,6 +274,16 @@ module Northstar::Specs
       CLAUDE.requests.size.should eq(asked)
     end
 
+    it "matches the lines of an imported statement" do
+      company = Company.new
+      item = there(Books.change(company.org_id, &.waiting_items).max_by?(&.amount))
+      amount = Money.format(item.inward ? item.net : -item.net).delete(',')
+      text = "Date,Description,Amount\n2026-12-24,SPEC EXACT,#{amount}\n"
+      company.send("/v1/bank-lines/import", {name: "x.csv", content: text}).status_code.should eq(200)
+      eventually { company.books["matching"]?.nil? }
+      there(company.books["bankLines"].as_a.find { |line| line["description"] == "SPEC EXACT" })["match"]["how"]["itemIds"].should eq([item.id])
+    end
+
     it "loses nothing and does nothing twice when the worker is killed and Redis is emptied" do
       companies = Array.new(4) { Company.new }
       ids = companies.map { |company| add(company, FakeClaude.pdf(FakeClaude.answer))["id"].as_s }

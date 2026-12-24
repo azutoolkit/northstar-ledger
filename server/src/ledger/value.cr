@@ -42,6 +42,12 @@ module Northstar
     end
   end
 
+  module OptionalEnumColumn(E)
+    def self.from_rs(rs : DB::ResultSet) : E?
+      rs.read(String?).try { |name| E.parse(name) }
+    end
+  end
+
   # Commands are JSON. Azu can read a form too, and there a nested value is its JSON text.
   module JsonText
     def from_www_form(value : String) : self
@@ -54,7 +60,7 @@ module Northstar
   end
 
   COLUMN_TYPES = %w[String Int32 Int64 Bool Time]
-  ENUMS        = %w[SourceType PeriodStatus ProposalStatus InvoiceState DocumentStatus]
+  ENUMS        = %w[SourceType PeriodStatus ProposalStatus InvoiceState DocumentStatus AccessLevel]
 
   # Defines an immutable struct with one spelling per place: `vendor_id` here and in the database, `vendorId` in JSON.
   # Cents are kept in `<name>_cents`, dates are written `2026-12-24`, and any other type is a JSONB column, or comes
@@ -77,8 +83,8 @@ module Northstar
           @[JSON::Field(key: {{ key }}, converter: Northstar::Dates::WIRE)]
           @[DB::Field(key: {{ field.var.stringify == "on" ? "on_date" : field.var.stringify }})]
         {% elsif ENUMS.includes?(type) %}
-          @[JSON::Field(key: {{ key }}, converter: Northstar::EnumColumn(Northstar::{{ field.type }}))]
-          @[DB::Field(converter: Northstar::EnumColumn(Northstar::{{ field.type }}))]
+          @[JSON::Field(key: {{ key }}, converter: Northstar::EnumColumn(Northstar::{{ type.id }}))]
+          @[DB::Field(converter: Northstar::{{ (optional ? "OptionalEnumColumn" : "EnumColumn").id }}(Northstar::{{ type.id }}))]
         {% elsif COLUMN_TYPES.includes?(type) %}
           @[JSON::Field(key: {{ key }}{% if optional && type == "Int32" %}, emit_null: true{% end %})]
         {% else %}

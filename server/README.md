@@ -63,6 +63,19 @@ Files are read by Claude (`ANTHROPIC_API_KEY`; `ANTHROPIC_MODEL` picks another m
 else, has no tools, and its answer is checked as strictly as anybody's. What it thinks of its own certainty is not asked.
 If it refuses a file, the API may have another model read it.
 
+**Importing a statement.** `POST /v1/bank-lines/import` takes the CSV a bank offers for download, up to 2 MB. A file
+with a row that cannot be read changes nothing. Lines the books already have are skipped, so overlapping exports are
+safe. With `organizations.auto_match` on, the worker then matches new lines that have exactly one exact answer. It never
+matches a line again that a person has undone.
+
+**Every day** after 13:00 UTC, each company gets one round. It opens the months of the coming year and compares the
+ledger with its documents. With `organizations.send_reminders` on, it also emails customers 3, 14 and 30 days after an
+invoice was due, approvers about bills that have waited more than two days, and owners if the ledger and the documents
+disagree. Sample companies stand still in time and get no rounds.
+
+Whether a mail is still true is asked again just before it goes out. If the worker dies between handing a mail over and
+noting that, the mail is sent twice.
+
 ## Sample companies
 
 With `NORTHSTAR_SAMPLE=true`, `POST /v1/sample` creates a company and returns a token for each person in it, to anyone who

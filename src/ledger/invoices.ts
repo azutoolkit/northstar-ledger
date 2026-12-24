@@ -6,6 +6,8 @@ export interface Customer {
   readonly id: string;
   readonly name: string;
   readonly termsDays: number;
+  /** Where reminders go. */
+  readonly email?: string;
 }
 
 export interface InvoiceItem {

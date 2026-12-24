@@ -32,7 +32,13 @@ module Northstar
         card_batches: in_order(org_id, :card_batches).all(as: CardBatch),
         bill_payments: in_order(org_id, :bill_payments).all(as: BillPayment),
         documents: unfinished_documents(org_id),
+        matching: matching?(org_id),
       )
+    end
+
+    # Whether the worker is still looking at new bank lines. Nothing is said when it is not.
+    private def matching?(org_id : Int64) : Bool?
+      true if DATABASE.query.from(:job_outbox).select(:id).where(org_id: org_id, kind: "match", done_at: nil).first(as: Int64)
     end
 
     private def unfinished_documents(org_id : Int64) : Array(IncomingDocument)

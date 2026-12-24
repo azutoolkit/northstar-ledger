@@ -1,7 +1,7 @@
 import type { Books } from "@/ledger/books";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { LedgerErrorCode } from "@/ledger/result";
-import { type LedgerClient, Refused, type Request, Unreachable, type WorkClient } from "./client";
+import { type LedgerClient, Refused, type Request, type StatementImported, Unreachable, type WorkClient } from "./client";
 
 export interface Call {
   readonly method: "POST" | "PUT";
@@ -81,7 +81,7 @@ const CODES = {
 } as const satisfies Record<LedgerErrorCode, true>;
 
 /** What only the server can refuse, in words meant for people. */
-const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up"]);
+const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement"]);
 
 const isCode = (code: unknown): code is LedgerErrorCode => typeof code === "string" && Object.hasOwn(CODES, code);
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -109,6 +109,8 @@ export class HttpLedgerClient implements LedgerClient {
   readonly work: WorkClient = {
     addBill: async ({ key, actorId, name, content }) => void (await this.command(actorId, key, "POST", "/v1/documents", { name, content })),
     decideOnDocument: async ({ key, actorId, documentId, what }) => void (await this.command(actorId, key, "POST", `/v1/documents/${segment(documentId)}/${what}`, {})),
+    importStatement: async ({ key, actorId, name, content }) =>
+      (await (await this.command(actorId, key, "POST", "/v1/bank-lines/import", { name, content })).json()) as StatementImported,
   };
 
   constructor(private readonly options: HttpOptions) {}

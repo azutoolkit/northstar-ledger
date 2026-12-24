@@ -37,6 +37,13 @@ module Northstar
     DISMISSED
   end
 
+  # An owner also decides on people, limits and closing. A viewer changes nothing.
+  enum AccessLevel
+    OWNER
+    BOOKKEEPER
+    VIEWER
+  end
+
   enum InvoiceState
     DRAFT
     ISSUED
@@ -84,9 +91,19 @@ module Northstar
 
   # --- The organization
 
-  value Person, id : String, name : String, role : String, kind : String
+  # `role` is what they are called, `access` is what they may do. Agents have none: they never decide.
+  value Person, id : String, name : String, role : String, kind : String, access : AccessLevel?, email : String? do
+    def owner? : Bool
+      access.try(&.owner?) || false
+    end
+
+    def approver? : Bool
+      access.try { |level| level.owner? || level.bookkeeper? } || false
+    end
+  end
+
   value Vendor, id : String, name : String, bank_last4 : String
-  value Customer, id : String, name : String, terms_days : Int32
+  value Customer, id : String, name : String, terms_days : Int32, email : String?
 
   # The limits, and what may happen without a person.
   value Policy, auto_limit : Cents, min_confidence : Int32, dual_approval_above : Cents, sales_tax_bps : Int32,
@@ -106,6 +123,11 @@ module Northstar
     @[JSON::Field(converter: Northstar::EnumColumn(Northstar::PeriodStatus))]
     @[DB::Field(converter: Northstar::EnumColumn(Northstar::PeriodStatus))]
     getter status : PeriodStatus
+
+    # Whether entries may be posted on this day.
+    def takes?(day : Day) : Bool
+      status.open? && start <= day <= self.end
+    end
   end
 
   # --- Bills
@@ -240,6 +262,9 @@ module Northstar
   # `created_payments` are the ones the match recorded itself, so undoing it takes them back too.
   value MatchMade, how : BankMatch, by : String, at : Time, entry_ids : Array(String), created_payments : Array(CreatedPayment)
 
+  # What an import did: lines that are new, and lines that were here already.
+  value StatementImported, kind : String = "statement", added : Int32, known : Int32
+
   # Above zero came in, below zero went out.
   value BankLine, id : String, on : Day, amount : Cents, description : String, match : MatchMade?, revision : Int32 do
     def inward? : Bool
@@ -275,5 +300,6 @@ module Northstar
   value Snapshot, company : String, people : Array(Person), vendors : Array(Vendor), periods : Array(Period),
     policy : Policy, journal : Array(JournalEntry), bills : Array(Bill), proposals : Array(Proposal),
     customers : Array(Customer), invoices : Array(Invoice), bank_opening : Cents, bank_lines : Array(BankLine),
-    card_batches : Array(CardBatch), bill_payments : Array(BillPayment), documents : Array(IncomingDocument)
+    card_batches : Array(CardBatch), bill_payments : Array(BillPayment), documents : Array(IncomingDocument),
+    matching : Bool? = nil
 end

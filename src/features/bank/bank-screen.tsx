@@ -16,6 +16,7 @@ import { useRowFocus } from "@/features/shared/use-row-focus";
 import { Segmented } from "@/ui/field";
 import { Drawer, DrawerLayout } from "@/ui/sheet";
 import { EmptyState } from "@/ui/states";
+import { ImportStatement } from "./import-statement";
 import { LineMatcher } from "./line-matcher";
 import { MatchedLine } from "./matched-line";
 
@@ -57,7 +58,15 @@ function rowsFor(books: Books, filter: Filter): readonly Row[] {
 export function BankScreen() {
   const [filter, setFilter] = useState<Filter>("open");
   return (
-    <Page title="Bank" aside={<Segmented label="Show bank lines" value={filter} options={FILTERS} onChange={setFilter} />}>
+    <Page
+      title="Bank"
+      aside={
+        <div className="flex flex-wrap items-center gap-3">
+          <Segmented label="Show bank lines" value={filter} options={FILTERS} onChange={setFilter} />
+          <ImportStatement />
+        </div>
+      }
+    >
       {(books) => <Bank books={books} filter={filter} />}
     </Page>
   );
@@ -107,7 +116,7 @@ function Bank({ books, filter }: { readonly books: Books; readonly filter: Filte
 function Agreement({ books }: { readonly books: Books }) {
   const bank = bankBalance(books);
   const gap = subtract(bank, cashBalance(books));
-  const agrees = unmatchedLines(books).length === 0;
+  const agrees = !books.matching && unmatchedLines(books).length === 0;
   return (
     <div className="mb-8 px-3">
       <span className="relative inline-block pb-1.5">
@@ -116,7 +125,7 @@ function Agreement({ books }: { readonly books: Books }) {
       </span>
       <p className="mt-1 text-muted">
         In the bank
-        {agrees ? ", and the ledger agrees" : gap === 0 ? ". What is left to match adds up to zero" : <>, <Money amount={cents(Math.abs(gap))} /> {gap > 0 ? "more" : "less"} than the ledger</>}
+        {books.matching ? ". Looking for matches" : agrees ? ", and the ledger agrees" : gap === 0 ? ". What is left to match adds up to zero" : <>, <Money amount={cents(Math.abs(gap))} /> {gap > 0 ? "more" : "less"} than the ledger</>}
       </p>
     </div>
   );

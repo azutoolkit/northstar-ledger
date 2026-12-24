@@ -1,34 +1,18 @@
 "use client";
 
-import { CircleAlert, LoaderCircle, Plus } from "lucide-react";
+import { CircleAlert, LoaderCircle } from "lucide-react";
 import { AnimatePresence } from "motion/react";
-import { type ReactNode, useRef } from "react";
+import type { ReactNode } from "react";
 import type { IncomingDocument } from "@/ledger/books";
 import { CollapsingRow } from "@/features/shared/collapsing-row";
 import { Button } from "@/ui/button";
+import { FileButton } from "@/ui/file-button";
 
 export function AddBill({ onAdd }: { readonly onAdd: (files: Iterable<File>) => void }) {
-  const input = useRef<HTMLInputElement>(null);
   return (
-    <>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        aria-label="Bills to add"
-        accept="application/pdf,image/png,image/jpeg"
-        onChange={(event) => {
-          onAdd(Array.from(event.target.files ?? []));
-          // The same file can be chosen again.
-          event.target.value = "";
-        }}
-      />
-      <Button onClick={() => input.current?.click()}>
-        <Plus aria-hidden className="size-4" />
-        Add a bill
-      </Button>
-    </>
+    <FileButton label="Bills to add" accept="application/pdf,image/png,image/jpeg" multiple onChoose={onAdd}>
+      Add a bill
+    </FileButton>
   );
 }
 

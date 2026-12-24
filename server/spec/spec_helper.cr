@@ -1,6 +1,8 @@
 require "spec"
 ENV["CRYSTAL_ENV"] = "test"
 ENV["DATABASE_URL"] = ENV.fetch("TEST_DATABASE_URL", "postgres://northstar@127.0.0.1:5432/northstar_test")
+ENV["MAIL_URL"] = "memory:"
+ENV["MAIL_FROM"] = "Northstar <books@northstar.example>"
 ENV["REDIS_URL"] = ENV.fetch("TEST_REDIS_URL", "redis://127.0.0.1:6379/1")
 require "../src/northstar"
 require "azu/testing"

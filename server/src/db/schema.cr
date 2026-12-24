@@ -23,6 +23,7 @@ module Northstar
       text :name
       text :role
       text :kind
+      text :access, null: true
       text :email, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]

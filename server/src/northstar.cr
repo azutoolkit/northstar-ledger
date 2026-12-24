@@ -15,6 +15,7 @@ require "./ledger/matching"
 require "./work/worker"
 require "./http/endpoints"
 require "./http/document_endpoints"
+require "./http/statement_endpoint"
 require "./http/sample_endpoint"
 
 module Northstar

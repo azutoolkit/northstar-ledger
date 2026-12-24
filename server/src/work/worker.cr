@@ -5,6 +5,8 @@ module Northstar::Work
   class Worker
     Log  = ::Log.for("northstar.work")
     IDLE = 500.milliseconds
+    # How often to look whether a new day has begun.
+    PLANNING = 1.minute
 
     def self.configure : Nil
       JoobQ.configure do |config|
@@ -12,6 +14,9 @@ module Northstar::Work
         queue Job::QUEUE, 4, Job
       end
       Azu::Jobs.install
+      # As the server does when it starts: a mail that is only logged is lost.
+      return unless Azu.strict_environment? && Azu::Mail.config.transport.is_a?(Azu::Mail::Transport::Log | Azu::Mail::Transport::Memory)
+      raise "Set MAIL_URL to a mail server. Without one, reminders and invitations would be lost."
     end
 
     def initialize
@@ -24,6 +29,7 @@ module Northstar::Work
       @workflows.start
       spawn(name: "joobq") { JoobQ.forge(trap_signals: false) }
       spawn(name: "outbox") { hand_over }
+      spawn(name: "days") { plan_days }
     end
 
     # Work in progress gets time to finish. What does not is still open in the outbox.
@@ -32,6 +38,20 @@ module Northstar::Work
       @stopped.receive?
       @workflows.stop
       JoobQ.shutdown
+    end
+
+    private def plan_days : Nil
+      until @stopping.closed?
+        begin
+          Daily.plan
+        rescue ex
+          Log.error(exception: ex) { "Today's work could not be written down. Trying again." }
+        end
+        select
+        when @stopping.receive?
+        when timeout(PLANNING)
+        end
+      end
     end
 
     private def hand_over : Nil

@@ -10,6 +10,9 @@ export interface Person {
   readonly name: string;
   readonly role: string;
   readonly kind: "human" | "agent";
+  /** What they may do. Agents have none, because they never decide. */
+  readonly access?: "OWNER" | "BOOKKEEPER" | "VIEWER";
+  readonly email?: string;
 }
 
 export interface Vendor {
@@ -115,6 +118,8 @@ export interface Books {
   readonly cardBatches: readonly CardBatch[];
   readonly billPayments: readonly BillPayment[];
   readonly documents: readonly IncomingDocument[];
+  /** New bank lines are being compared with the books. */
+  readonly matching?: boolean;
 }
 
 export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";
