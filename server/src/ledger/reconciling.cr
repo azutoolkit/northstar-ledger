@@ -1,5 +1,4 @@
 require "./invoicing"
-require "./paying"
 
 module Northstar
   # Says what a line of the bank statement was, and takes that back.
@@ -18,7 +17,6 @@ module Northstar
     def initialize(@books : Books, @actor_id : String, @now : Time)
       @journal = JournalPoster.new(@books, @actor_id, @now)
       @invoicing = Invoicing.new(@books, @actor_id, @now)
-      @paying = Paying.new(@books, @actor_id, @now)
     end
 
     def match(id : String, revision : Int32, how : BankMatch) : BankChanged
@@ -48,7 +46,7 @@ module Northstar
     private def take_back(created : CreatedPayment) : JournalEntry?
       if id = created.bill_id
         revision = @books.bill(id).try(&.revision) || 0
-        return @paying.reverse(id, revision, created.payment_id).entry
+        return Bills::ReversePaymentService.new(@books, @actor_id, @now).call(id, revision, created.payment_id).entry
       end
       id = created.invoice_id || raise "A payment of nothing"
       revision = @books.invoice(id).try(&.revision) || 0
@@ -128,7 +126,7 @@ module Northstar
       check_amounts(line, allocations.map(&.amount))
       pay(line, allocations) do |allocation|
         bill = @books.bill(allocation.bill_id) || Northstar.refuse("not_found", "One of these bills does not exist.")
-        paid = @paying.record(bill.id, bill.revision, allocation.amount, booked_on(line))
+        paid = Bills::RecordPaymentService.new(@books, @actor_id, @now).call(bill.id, bill.revision, allocation.amount, booked_on(line))
         {paid.entry, CreatedPayment.new(bill_id: bill.id, payment_id: paid.payment.id)}
       end
     end
