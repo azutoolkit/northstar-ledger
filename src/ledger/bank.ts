@@ -17,7 +17,9 @@ export type BankMatch =
   /** Everything in a payout of a service. */
   | { readonly kind: "payout"; readonly payoutId: string }
   /** Something with no document, such as a bank fee. */
-  | { readonly kind: "account"; readonly account: AccountCode };
+  | { readonly kind: "account"; readonly account: AccountCode }
+  /** The bank took a line back, and the two undo each other. Both carry this, and nothing is posted. */
+  | { readonly kind: "cancel"; readonly lineId: string };
 
 export type CreatedPayment = { readonly paymentId: string } & ({ readonly invoiceId: string } | { readonly billId: string });
 
@@ -35,6 +37,8 @@ export interface BankLine {
     /** Payments this match recorded itself, so undoing it takes them back too. */
     readonly createdPayments: readonly CreatedPayment[];
   };
+  /** The line that this one undoes, because the bank took it back. No line is ever removed. */
+  readonly takesBack?: string;
   readonly revision: number;
 }
 
@@ -116,6 +120,17 @@ export const netOf = (item: ClearingItem): Cents => subtract(item.amount, item.f
 export const shortfallOf = (items: readonly ClearingItem[], line: BankLine): Cents => subtract(sumBy(items, netOf), sizeOf(line));
 
 export const unmatchedLines = (books: Books): readonly BankLine[] => books.bankLines.filter((line) => !line.match);
+
+/** What the bank took back after it was explained. Only a person can say what that means. */
+export const takenBackLater = (books: Books): readonly { readonly line: BankLine; readonly taken: BankLine }[] =>
+  books.bankLines.flatMap((line) => {
+    const taken = line.takesBack !== undefined && !line.match ? books.bankLines.find(({ id }) => id === line.takesBack) : undefined;
+    return taken?.match ? [{ line, taken }] : [];
+  });
+
+/** The line that this one takes back, or the one that takes this back. */
+export const counterpartOf = (books: Books, line: BankLine): BankLine | undefined =>
+  books.bankLines.find((other) => other.id === line.takesBack || other.takesBack === line.id);
 
 export const cashBalance = (books: Books): Cents => balanceOf(books, "1010");
 

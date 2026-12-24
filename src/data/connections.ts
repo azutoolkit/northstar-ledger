@@ -1,14 +1,25 @@
-import type { Service } from "@/ledger/payouts";
+import type { IsoDate } from "@/ledger/calendar";
+import type { Cents } from "@/ledger/money";
+import { SERVICE_NAMES, type Service } from "@/ledger/payouts";
 import { type Method, ask } from "./server";
+
+/** Where a bank's lines come from. */
+export type BankService = "plaid" | "mercury";
+export type Connectable = Service | BankService;
+
+/** As in the middle of a sentence. */
+export const CALLED: Readonly<Record<Connectable, string>> = { ...SERVICE_NAMES, plaid: "your bank", mercury: "Mercury" };
+
+export const isBank = (service: Connectable): service is BankService => service === "plaid" || service === "mercury";
 
 export interface Place {
   readonly id: string;
   readonly name: string;
 }
 
-/** A company's account at a payment service, as people may see it. Its keys stay on the server. */
+/** A company's account at a payment service or a bank, as people may see it. Its keys stay on the server. */
 export interface Connection {
-  readonly service: Service;
+  readonly service: Connectable;
   /** False when whoever runs Northstar has not set the service up. */
   readonly offered: boolean;
   /** Play money, for trying things out. */
@@ -22,6 +33,10 @@ export interface Connection {
   readonly by?: string;
   readonly connectedAt?: string;
   readonly workedAt?: string;
+  /** The day from which a bank's lines come in. Missing while choosing, when the books cannot tell. */
+  readonly from?: IsoDate;
+  /** What the bank said it holds. */
+  readonly balance?: Cents;
   readonly revision: number;
 }
 
@@ -32,10 +47,14 @@ export const connectionsOf = (personId: string) => {
   return {
     list: () => answer<readonly Connection[]>("GET", ""),
     /** The address where somebody allows access. */
-    begin: async (service: Service) => (await answer<{ readonly address: string }>("POST", `/${service}/begin`, {})).address,
-    finish: (state: string, code: string) => answer<Connection>("POST", "/finish", { state, code }),
+    begin: async (service: Connectable) => (await answer<{ readonly address: string }>("POST", `/${service}/begin`, {})).address,
+    /** Nobody brings a code back from a bank. The server asks what came of it. */
+    finish: (state: string, code?: string) => answer<Connection>("POST", "/finish", { state, code }),
     connectPayPal: (clientId: string, secret: string) => answer<Connection>("POST", "/paypal", { clientId, secret }),
-    choosePlace: ({ service, revision }: Connection, placeId: string) => answer<Connection>("POST", `/${service}/place`, { placeId, revision }),
-    disconnect: (service: Service) => answer<{ readonly connection: Connection; readonly revoked: boolean; readonly shared: boolean; readonly unfinished: number }>("DELETE", `/${service}`),
+    connectMercury: (token: string) => answer<Connection>("POST", "/mercury", { token }),
+    choosePlace: ({ service, revision }: Connection, placeId: string, from?: IsoDate) => answer<Connection>("POST", `/${service}/place`, { placeId, revision, from }),
+    refresh: (service: Connectable) => answer<Connection>("POST", `/${service}/refresh`, {}),
+    disconnect: (service: Connectable) =>
+      answer<{ readonly connection: Connection; readonly revoked: boolean; readonly shared: boolean; readonly unfinished: number }>("DELETE", `/${service}`),
   };
 };

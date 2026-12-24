@@ -10,6 +10,8 @@ module Northstar
     def call(id : String, revision : Int32) : BankLines::ChangeResponse
       line = line(id, revision)
       made = line.match || Northstar.refuse("wrong_state", "This bank line is not matched.")
+      how = made.how
+      return open_both(line, how.line_id) if how.is_a?(CancelMatch)
       payout = @books.payout_at(line)
       Northstar.refuse("wrong_state", "Undo the match of the payout after this one first.") if payout.try(&.passed_on)
       entry = made.entry_ids.last?.try { |entry_id| @books.entry(entry_id) }
@@ -20,6 +22,12 @@ module Northstar
         take_back(created).try { |reversal| entries << reversal }
       end
       finish("unmatch_bank_line", line, nil, entries)
+    end
+
+    private def open_both(line : BankLine, other_id : String) : BankLines::ChangeResponse
+      other = @books.bank_line(other_id)
+      @books.save_bank_line(other.copy_with(match: nil, revision: other.revision + 1)) if other
+      finish("unmatch_bank_line", line, nil, [] of JournalEntry)
     end
 
     private def take_back(created : CreatedPayment) : JournalEntry?

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AccountRefused, SignedOut, accounts } from "@/data/accounts";
-import { connectionsOf } from "@/data/connections";
+import { connectionsOf, isBank } from "@/data/connections";
 import { Intro, QuietLink } from "@/features/account/parts";
 
 const SETTINGS = "/settings#connections";
@@ -26,12 +26,12 @@ export function ConnectReturn() {
     isDone.current = true;
     const answer = new URLSearchParams(location.search);
     history.replaceState(null, "", location.pathname);
-    const [state, code] = [answer.get("state"), answer.get("code")];
+    const [state, code] = [answer.get("state"), answer.get("code") ?? undefined];
     const finish = async () => {
-      if (!state || !code) return setProblem("Nothing was connected, because access was not allowed.");
+      if (!state || answer.has("error")) return setProblem("Nothing was connected, because access was not allowed.");
       const { person } = await accounts.session();
-      await connectionsOf(person.id).finish(state, code);
-      location.replace(SETTINGS);
+      const { service } = await connectionsOf(person.id).finish(state, code);
+      location.replace(isBank(service) ? "/settings#bank" : SETTINGS);
     };
     finish().catch((error: unknown) => setProblem(problemIn(error)));
   }, []);

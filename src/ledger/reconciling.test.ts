@@ -2,6 +2,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { NOW, TODAY } from "@/data/clock";
 import { sampleBooks } from "@/data/seed";
+import { takenBackBooks } from "@/data/taken-back-books";
 import { type BankLine, type BankMatch, cashBalance, unmatchedLines, waitingItems } from "./bank";
 import { type Books, findById } from "./books";
 import { type Command, applyCommand } from "./commands";
@@ -47,6 +48,44 @@ function expectReconciled(books: Books) {
   expect(balanceOf(books, "1020")).toBe(sumBy(books.invoices, invoiceDue));
   for (const entry of books.journal) expect(checkLines(entry.lines).ok).toBe(true);
 }
+
+describe("a line the bank took back", () => {
+  const books = takenBackBooks();
+  const open = lineOf(books, "Taken back by the bank: MONTHLY SERVICE FEE");
+  const settled = books.bankLines.find((line) => line.takesBack && findById(books.bankLines, line.takesBack)?.match);
+  if (!settled) throw new Error("No matched line was taken back");
+
+  it("cancels it out, and posts nothing", () => {
+    const suggestion = suggestMatch(books, open);
+    expect(suggestion).toMatchObject({ match: { kind: "cancel", lineId: open.takesBack }, isExact: false });
+    if (!suggestion) return;
+    const done = must(books, matching(open, suggestion.match));
+    expect(done.books.journal).toEqual(books.journal);
+    expectReconciled(done.books);
+    const both = done.books.bankLines.filter((line) => line.id === open.id || line.id === open.takesBack);
+    expect(both.map((line) => line.match?.how.kind)).toEqual(["cancel", "cancel"]);
+    for (const line of both) {
+      const undone = must(done.books, undoing(line)).books;
+      expect(unmatchedLines(undone)).toHaveLength(unmatchedLines(books).length);
+    }
+  });
+
+  it("waits while the first is matched, and is never taken for a payment", () => {
+    expect(suggestMatch(books, settled)).toBeNull();
+    expect(codeOf(books, matching(settled, { kind: "cancel", lineId: settled.takesBack ?? "" }))).toBe("wrong_state");
+    const taken = findById(books.bankLines, settled.takesBack ?? "");
+    if (!taken) throw new Error("The line is gone");
+    const freed = must(books, undoing(taken)).books;
+    expect(suggestMatch(freed, settled)?.match).toEqual({ kind: "cancel", lineId: taken.id });
+    expectReconciled(must(freed, matching(settled, { kind: "cancel", lineId: taken.id })).books);
+  });
+
+  it("does not cancel anything else", () => {
+    const other = books.bankLines.find((line) => line.id !== open.id && line.id !== open.takesBack);
+    expect(codeOf(books, matching(open, { kind: "cancel", lineId: other?.id ?? "" }))).toBe("invalid_input");
+    expect(codeOf(books, matching(open, { kind: "cancel", lineId: open.id }))).toBe("invalid_input");
+  });
+});
 
 describe("the sample bank", () => {
   it("differs from the ledger only by its unmatched lines", () => expectReconciled(sample));

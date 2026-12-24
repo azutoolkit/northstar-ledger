@@ -231,6 +231,7 @@ module Northstar
       bigint :amount_cents
       text :description
       json :match, null: true
+      text :takes_back, null: true
       integer :revision
       bigint :position, null: true
       primary_key [:org_id, :id]
@@ -381,6 +382,9 @@ module Northstar
       timestamptz :renew_at, null: true
       timestamptz :worked_at, null: true
       timestamptz :synced_until, null: true
+      date :reads_from, null: true
+      text :cursor, null: true
+      bigint :balance_cents, null: true
       integer :revision
       primary_key [:org_id, :service]
     end
@@ -391,6 +395,15 @@ module Northstar
       text :person_id
       text :service
       timestamptz :expires_at
+      text :visit, null: true
+    end
+
+    table :accesses_ending do
+      bigint :org_id
+      text :id
+      text :service
+      text :sealed_keys
+      primary_key [:org_id, :id]
     end
 
     table :checkouts do

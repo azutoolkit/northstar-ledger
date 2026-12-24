@@ -113,9 +113,10 @@ module Northstar
       add List::Movements, "invoice_id = ANY($2)", ids
     end
 
-    # With what they settled.
+    # With what they settled, and the lines that take them back or that they take back.
     private def add_bank_lines(ids : Array(String)) : Nil
-      add List::BankLines, "id = ANY($2)", ids
+      add List::BankLines, "id = ANY($2) OR takes_back = ANY($2)", ids
+      add List::BankLines, "id IN (SELECT takes_back FROM bank_lines WHERE org_id = $1 AND id = ANY($2))", ids
       add_posted ids
       add List::Journal, <<-SQL, ids
         id IN (SELECT jsonb_array_elements_text(match -> 'entryIds') FROM bank_lines WHERE org_id = $1 AND id = ANY($2) AND match IS NOT NULL)

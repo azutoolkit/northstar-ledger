@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { type ReactNode, useMemo } from "react";
 import { useLedger } from "@/data/use-ledger";
 import { type BankLine, DIRECT_ACCOUNTS, netOf, sideOf } from "@/ledger/bank";
@@ -10,6 +11,7 @@ import { type Action, useActions } from "@/features/command/actions";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { dueLabel, shortDate } from "@/features/shared/format";
 import { JournalPreview } from "@/features/shared/journal-preview";
+import { linkStyle } from "@/features/shared/link-style";
 import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
 import { Field, Segmented, Switch } from "@/ui/field";
@@ -39,6 +41,7 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
 
   const isIn = sideOf(line) === "in";
   const kinds: readonly { readonly value: Kind; readonly label: string }[] = [
+    ...(draft.counterpart ? [{ value: "cancel", label: "Taken back" } as const] : []),
     { value: "clearing", label: isIn ? "Expected" : "On its way" },
     ...(draft.payouts.length > 0 ? [{ value: "payout", label: "Payouts" } as const] : []),
     { value: "documents", label: isIn ? "Invoices" : "Bills" },
@@ -61,11 +64,12 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
     >
       <div className="mt-2 mb-6">
         <Money amount={line.amount} className="text-figure font-medium" />
-        <p className="mt-1 text-pretty text-muted">{draft.reason ?? "Nothing in the books explains this yet."}</p>
+        <p className="mt-1 text-pretty text-muted">{draft.reason ?? (line.takesBack ? "The bank took a line back, and this undoes it." : "Nothing in the books explains this yet.")}</p>
       </div>
 
       <Segmented label="What this is" value={draft.kind} options={kinds} onChange={draft.setKind} />
       <div className="mt-3">
+        {draft.kind === "cancel" && draft.counterpart && <TakenBack line={line} other={draft.counterpart} />}
         {draft.kind === "clearing" && (
           <Choices label="Payments on their way" empty={isIn ? "No payment is on its way." : "No bill payment is on its way."}>
             {draft.items.map((item) => (
@@ -146,6 +150,23 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
       )}
       {past.length > 0 && <EntryHistory books={books} entries={past} />}
     </DrawerLayout>
+  );
+}
+
+/** The two lines that undo each other, and what stands in the way. */
+function TakenBack({ line, other }: { readonly line: BankLine; readonly other: BankLine }) {
+  return (
+    <div className="px-3 py-2.5">
+      <Link href={`/bank?line=${other.id}`} className={linkStyle}>{other.description}</Link>
+      <p className="text-muted">{lineSubtitle(other)}</p>
+      <p className="mt-3 max-w-prose text-pretty">
+        {!other.match
+          ? "Together they are nothing, so nothing is posted."
+          : line.takesBack
+            ? "That line is matched. If the bank was right to take it back, undo its match first, and what it paid is open again."
+            : "That line is explained on its own."}
+      </p>
+    </div>
   );
 }
 

@@ -38,7 +38,7 @@ module Northstar
       return 1.hour unless connection.live?
       age = Azu::Clock.now - checkout.started_at
       standing = Checkouts::ConfirmService.new(item.org_id).call(id, ending: over?(checkout, connection, age, item.org_id))
-      pause(age) if standing.in?(Connections::Provider::Standing::OPEN, Connections::Provider::Standing::PENDING) && !once
+      pause(age) if standing.in?(Connections::PaymentProvider::Standing::OPEN, Connections::PaymentProvider::Standing::PENDING) && !once
     rescue ex : Connections::Provider::Silent
       Outbox::Log.warn { ex.message }
       {1.minute, checkout.try { |asked| pause(Azu::Clock.now - asked.started_at) }}.to_a.compact.max

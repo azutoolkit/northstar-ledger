@@ -2,7 +2,7 @@ module Northstar
   struct Connections::IndexEndpoint
     include Azu::Endpoint(NoInput, Azu::Response::Json(Array(Connections::ShowResponse)))
     include ReadingEndpoint
-    summary "The services this company can take payments with, and which it does"
+    summary "The services this company can connect, and which it has"
     get "/v1/connections"
 
     def call : Azu::Response::Json(Array(Connections::ShowResponse))

@@ -45,7 +45,7 @@ module Northstar
     # Play money must not reach real books, and customers must not be sent to pay at another address.
     private def check_services : Nil
       return unless Azu.strict_environment?
-      wrong = %w[SQUARE_URL PAYPAL_URL].find { |name| Azu::Env.fetch?(name) }
+      wrong = %w[SQUARE_URL PAYPAL_URL PLAID_URL MERCURY_URL].find { |name| Azu::Env.fetch?(name) }
       refuse "Remove #{wrong}. It is for tests." if wrong
       return unless Connections.sandbox? || Azu::Env.fetch("SQUARE_APP_ID", "").starts_with?("sandbox-")
       refuse "This is production, and PAYMENTS_SANDBOX or SQUARE_APP_ID is for play money. Remove it."

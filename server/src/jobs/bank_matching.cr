@@ -30,7 +30,8 @@ module Northstar
       end
     end
 
-    private def match(books : Books, line : BankLine, how : BankMatch) : Bool
+    # Matches in the name of the agent, and keeps what was done and why. False when a person has to look.
+    def match(books : Books, line : BankLine, how : BankMatch) : Bool
       agent = books.agent(AGENT).id
       DATABASE.transaction do
         made = BankLines::MatchService.new(books, agent, books.now).call(line.id, line.revision, how)

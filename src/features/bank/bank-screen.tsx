@@ -2,6 +2,8 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
+import { CALLED } from "@/data/connections";
+import { useConnectedBank } from "@/data/use-connections";
 import { type HistoryState, useHistory, useOpened } from "@/data/use-ledger";
 import { type BankLine, cashBalance, netOf, unmatchedLines, waitingItems } from "@/ledger/bank";
 import { type Books, findById } from "@/ledger/books";
@@ -12,7 +14,7 @@ import { type Movement, SERVICE_NAMES, isUndecided, movementLabel, payoutDetail,
 import { useActions } from "@/features/command/actions";
 import { DocumentRow } from "@/features/shared/document-row";
 import { Group } from "@/features/shared/group";
-import { dayLabel } from "@/features/shared/format";
+import { dateTime, dayLabel } from "@/features/shared/format";
 import { Missing } from "@/features/shared/missing";
 import { Money } from "@/features/shared/money";
 import { More } from "@/features/shared/more";
@@ -188,6 +190,8 @@ function Agreement({ books }: { readonly books: Books }) {
   const bank = books.bankBalance;
   const gap = subtract(bank, cashBalance(books));
   const agrees = !books.matching && unmatchedLines(books).length === 0;
+  const { service, balance, workedAt } = useConnectedBank() ?? {};
+  const ahead = balance === undefined ? null : subtract(balance, bank);
   return (
     <div className="mb-8 px-3">
       <span className="relative inline-block pb-1.5">
@@ -198,6 +202,13 @@ function Agreement({ books }: { readonly books: Books }) {
         In the bank
         {books.matching ? ". Looking for matches" : agrees ? ", and the ledger agrees" : gap === 0 ? ". What is left to match adds up to zero" : <>, <Money amount={cents(Math.abs(gap))} /> {gap > 0 ? "more" : "less"} than the ledger</>}
       </p>
+      {/* A bank may count what it does not list yet, so this is only for people to know. */}
+      {service && balance !== undefined && ahead !== null && workedAt && (
+        <p className="mt-1 text-pretty text-muted">
+          {CALLED[service].replace(/^y/, "Y")} said <Money amount={balance} /> on {dateTime(workedAt)}
+          {ahead === 0 ? ", the same as its lines here" : <>, <Money amount={cents(Math.abs(ahead))} /> {ahead > 0 ? "more" : "less"} than its lines here</>}
+        </p>
+      )}
     </div>
   );
 }

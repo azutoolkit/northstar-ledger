@@ -45,9 +45,9 @@ module Northstar
     end
 
     # What was paid is known before a page is closed, so one that does not close holds up nothing here.
-    private def finish(org_id : Int64, checkout : Checkout, ending : Bool = false) : Connections::Provider::Standing?
+    private def finish(org_id : Int64, checkout : Checkout, ending : Bool = false) : Connections::PaymentProvider::Standing?
       Checkouts::ConfirmService.new(org_id).call(checkout.id, ending)
-    rescue ex : Connections::Provider::StillOpen
+    rescue ex : Connections::PaymentProvider::StillOpen
       Outbox::Log.warn { ex.message }
       nil
     end

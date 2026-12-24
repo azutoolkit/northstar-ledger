@@ -1,5 +1,5 @@
 import { type AccountCode, accountOf } from "./accounts";
-import { type BankLine, type BankMatch, type ClearingItem, type CreatedPayment, DIRECT_ACCOUNTS, clearingItems, directLines, settlementLines, shortfallOf, sideOf, sizeOf } from "./bank";
+import { type BankLine, type BankMatch, type ClearingItem, type CreatedPayment, DIRECT_ACCOUNTS, clearingItems, counterpartOf, directLines, settlementLines, shortfallOf, sideOf, sizeOf } from "./bank";
 import { type Books, findById } from "./books";
 import { type IsoDate, dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
@@ -225,6 +225,16 @@ function postDirect(books: Books, line: BankLine, account: AccountCode, context:
   return postLine(books, line, "BANK", directLines(line, account), context);
 }
 
+/** The bank took one of these back, so together they are nothing. */
+function cancel(books: Books, line: BankLine, otherId: string, { actorId, now }: Context): Result<Settled> {
+  const other = findById(books.bankLines, otherId);
+  if (!other) return fail("not_found", "The other bank line does not exist.");
+  if (counterpartOf(books, line)?.id !== other.id) return fail("invalid_input", "Only a line and the one that takes it back cancel each other out.");
+  if (other.match) return fail("wrong_state", "Undo the match of the other line first.");
+  const how: BankMatch = { kind: "cancel", lineId: line.id };
+  return ok({ books: saveLine(books, { ...other, match: { how, by: actorId, at: now, entryIds: [], createdPayments: [] }, revision: other.revision + 1 }), entries: [] });
+}
+
 function explain(books: Books, line: BankLine, how: BankMatch, context: Context): Result<Settled & { readonly created?: readonly CreatedPayment[] }> {
   switch (how.kind) {
     case "clearing":
@@ -237,6 +247,8 @@ function explain(books: Books, line: BankLine, how: BankMatch, context: Context)
       return settlePayout(books, line, how.payoutId, context);
     case "account":
       return postDirect(books, line, how.account, context);
+    case "cancel":
+      return cancel(books, line, how.lineId, context);
   }
 }
 
@@ -255,12 +267,22 @@ function match(books: Books, command: Extract<BankCommand, { type: "match_bank_l
   return ok({ books: saveLine(explained.value.books, line), outcome: { kind: "bank", did: command.type, line, entries } });
 }
 
+function withoutMatch(matched: BankLine): BankLine {
+  const { match: _before, ...line } = matched;
+  return { ...line, revision: line.revision + 1 };
+}
+
 /** Reverses what the match posted, last step first. */
 function unmatch(books: Books, command: Extract<BankCommand, { type: "unmatch_bank_line" }>, context: Context): Result<Applied> {
   const found = findLine(books, command);
   if (!found.ok) return found;
   const { match: made, ...rest } = found.value;
   if (!made) return fail("wrong_state", "This bank line is not matched.");
+  if (made.how.kind === "cancel") {
+    const other = findById(books.bankLines, made.how.lineId);
+    const line = withoutMatch(found.value);
+    return ok({ books: saveLine(other ? saveLine(books, withoutMatch(other)) : books, line), outcome: { kind: "bank", did: command.type, line, entries: [] } });
+  }
   const settledPayout = books.payouts.find((payout) => payout.bankLineId === rest.id);
   if (settledPayout?.passedOn) return fail("wrong_state", "Undo the match of the payout after this one first.");
   const entry = findById(books.journal, made.entryIds.at(-1) ?? "");
@@ -286,7 +308,7 @@ function unmatch(books: Books, command: Extract<BankCommand, { type: "unmatch_ba
     const { outcome } = undone.value;
     if ((outcome.kind === "invoice" || outcome.kind === "bill") && outcome.entry) entries.push(outcome.entry);
   }
-  const line: BankLine = { ...rest, revision: rest.revision + 1 };
+  const line = withoutMatch(found.value);
   return ok({ books: saveLine(current, line), outcome: { kind: "bank", did: command.type, line, entries } });
 }
 

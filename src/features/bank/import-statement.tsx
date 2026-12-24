@@ -1,7 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { CALLED } from "@/data/connections";
+import { useConnectedBank } from "@/data/use-connections";
 import { useWork } from "@/data/use-work";
+import { linkStyle } from "@/features/shared/link-style";
 import { FileButton } from "@/ui/file-button";
 import { useToasts } from "@/ui/toast";
 
@@ -17,9 +21,12 @@ function summary(added: number, known: number): string {
 /** Takes the CSV a bank offers for download. Not shown when the browser keeps the books. */
 export function ImportStatement() {
   const work = useWork();
+  const bank = useConnectedBank();
   const { show } = useToasts();
   const [isBusy, setIsBusy] = useState(false);
   if (!work) return null;
+  // Two sources for one account is how lines get counted twice.
+  if (bank) return <p className="text-muted">Lines come in from <Link href="/settings#bank" className={linkStyle}>{CALLED[bank.service]}</Link>, so statements are not imported</p>;
 
   const send = async (file: File) => {
     if (file.size > MAX_BYTES) return show({ text: "This file is larger than 2 MB. Export fewer months at a time.", tone: "problem" });
