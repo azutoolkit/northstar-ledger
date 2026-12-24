@@ -41,6 +41,26 @@ export interface StatementImported {
   readonly known: number;
 }
 
+export interface InvoiceMail {
+  readonly id: string;
+  readonly email: string;
+  readonly message?: string;
+  readonly sentBy: string;
+  readonly askedAt: string;
+  /** Waiting until a mail server took it. Refused when none will. */
+  readonly status: "WAITING" | "SENT" | "REFUSED";
+}
+
+/** How an invoice reached its customer. */
+export interface Delivery {
+  /** Whoever has it sees the invoice, without an account. */
+  readonly link?: string;
+  /** The newest first. */
+  readonly mails: readonly InvoiceMail[];
+  /** False for a sample company, whose customers are made up. */
+  readonly canMail: boolean;
+}
+
 /** Work the server does in its own time. Its results arrive with the books. */
 export interface WorkClient {
   /** `content` is the file in Base64. */
@@ -53,6 +73,11 @@ export interface WorkClient {
   takeBackOpening(request: Asked): Promise<OpeningState>;
   /** Reads a list of open invoices or unpaid bills from the text of a CSV file. Posts nothing. */
   readDocumentList(request: Asked & { readonly content: string }): Promise<readonly ListedDocument[]>;
+  delivery(readerId: string, invoiceId: string): Promise<Delivery>;
+  sendInvoice(request: Asked & { readonly invoiceId: string; readonly email: string; readonly message: string }): Promise<Delivery>;
+  /** Makes a link. An earlier one stops working. */
+  renewLink(request: Asked & { readonly invoiceId: string }): Promise<Delivery>;
+  invoicePdf(readerId: string, invoiceId: string): Promise<Blob>;
 }
 
 /** Everything the interface needs from whoever keeps the books. */

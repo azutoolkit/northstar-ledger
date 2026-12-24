@@ -117,13 +117,31 @@ module Northstar
       ).where(id: org_id).commit
     end
 
+    def letterhead : Letterhead
+      DATABASE.query.from(:organizations).where(id: org_id).first!(as: Letterhead)
+    end
+
+    def change_letterhead(letterhead : Letterhead) : Nil
+      DATABASE.update.table(:organizations).set(
+        color: letterhead.color, address: letterhead.address, instructions: letterhead.instructions, logo: letterhead.logo,
+      ).where(id: org_id).commit
+    end
+
+    def logo : Bytes?
+      DATABASE.query.from(:logos).select(:content).where(org_id: org_id).first(as: {content: Bytes}).try(&.[:content]) if letterhead.logo
+    end
+
+    def save_logo(content : Bytes) : Nil
+      DATABASE.with_connection(&.exec("INSERT INTO logos (org_id, content) VALUES ($1, $2) ON CONFLICT (org_id) DO UPDATE SET content = $2", org_id, content))
+    end
+
     def add_customer(customer : Customer) : Nil
       DATABASE.insert.into(:customers)
-        .values(org_id: org_id, id: customer.id, name: customer.name, terms_days: customer.terms_days, email: customer.email).commit
+        .values(org_id: org_id, id: customer.id, name: customer.name, terms_days: customer.terms_days, email: customer.email, address: customer.address).commit
     end
 
     def save_customer(customer : Customer) : Nil
-      update(:customers, customer.id).set(terms_days: customer.terms_days, email: customer.email).commit
+      update(:customers, customer.id).set(terms_days: customer.terms_days, email: customer.email, address: customer.address).commit
     end
 
     def customers : Array(Customer)

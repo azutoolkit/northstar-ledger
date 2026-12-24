@@ -3,6 +3,7 @@ import { type IsoDate, daysBetween } from "./calendar";
 import type { BankLine, BillPayment, CardBatch } from "./bank";
 import type { Customer, Invoice } from "./invoices";
 import type { Ledger } from "./journal";
+import type { Letterhead } from "./letterhead";
 import { type Cents, ZERO, subtract } from "./money";
 
 export interface Person {
@@ -128,6 +129,7 @@ export interface Books extends Ledger {
   readonly people: readonly Person[];
   readonly vendors: readonly Vendor[];
   readonly policy: PolicySettings;
+  readonly letterhead: Letterhead;
   readonly bills: readonly Bill[];
   readonly proposals: readonly Proposal[];
   readonly customers: readonly Customer[];

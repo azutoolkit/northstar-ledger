@@ -1,4 +1,5 @@
 import type { Person } from "@/ledger/books";
+import type { Paper } from "@/ledger/paper";
 import { type Method, ask } from "./server";
 
 /** Who is signed in, and what time it is in their books. */
@@ -21,6 +22,12 @@ export interface LinkShown {
 export interface TeamMember {
   readonly person: Person;
   readonly joined: boolean;
+}
+
+/** What a private link shows. The picture comes along as a data address. */
+export interface SharedInvoice {
+  readonly paper: Paper;
+  readonly logo?: string;
 }
 
 export type Access = NonNullable<Person["access"]>;
@@ -80,4 +87,10 @@ export const accounts = {
     const response = await ask("POST", "/v1/links/use", { token, password });
     return ((await response.json()) as { signedIn: boolean }).signedIn;
   },
+};
+
+/** For whoever holds an invoice's link, and has no account. */
+export const sharedInvoices = {
+  look: async (token: string): Promise<SharedInvoice> => (await (await ask("POST", "/v1/shared-invoices/look", { token })).json()) as SharedInvoice,
+  pdf: async (token: string): Promise<Blob> => (await ask("POST", "/v1/shared-invoices/pdf", { token })).blob(),
 };

@@ -124,6 +124,12 @@ finding duplicates but not as evidence for automatic posting. `POST /v1/opening/
 day, until the month is locked or one of the documents was paid or credited. `POST /v1/opening/list` reads a CSV list of
 invoices or bills and posts nothing.
 
+**Invoices for customers.** `POST /v1/invoices/:id/send` mails a finalized invoice, with a link and a PDF, at most 50 times
+in 15 minutes for one company. The token of a link is only kept sealed and as a digest, and it is in the part of the address
+after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new one, and the old one stops working.
+`/v1/shared-invoices` answers whoever has a link, without a session, and nothing but that invoice.
+`src/work/pdf.cr` writes the PDFs itself, with the fonts in `src/work/fonts`. A sample company sends no mail.
+
 **Closing a month.** `POST /v1/periods/:start/lock` is for owners, one month after the other, once the month is over. It
 is refused while the ledger and its documents disagree, and it cannot be taken back: corrections go into a later month.
 

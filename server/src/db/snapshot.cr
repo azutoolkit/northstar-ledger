@@ -84,6 +84,7 @@ module Northstar
         vendors: books.vendors,
         periods: periods,
         policy: books.policy,
+        letterhead: books.letterhead,
         journal: slice.journal,
         balances: of(org_id, :account_balances).all(as: BalanceRow).to_h { |row| {row.account, row.balance} },
         last_entry: books.last_entry_number,

@@ -15,13 +15,22 @@ module Northstar::Work
 
     def perform(item : Item) : Nil
       letter = Books.view(item.org_id) { |books| Letters.new(books).write(item.input) }
-      return unless letter
+      return settle(item, "REFUSED") unless letter
       letter.deliver
+      settle(item, "SENT")
     rescue Azu::Mail::InvalidAddress
+      settle(item, "REFUSED")
       Log.warn { "Mail #{item.id} has no usable address" }
     rescue ex : Azu::Mail::DeliveryError
       raise ex if ex.retry?
+      settle(item, "REFUSED")
       Log.warn { "Mail #{item.id} was refused for good: #{ex.message}" }
+    end
+
+    # Whoever sent an invoice sees what became of it.
+    private def settle(item : Item, status : String) : Nil
+      mail_id = item.input["mailId"]?.try(&.as_s) || return
+      DATABASE.update.table(:invoice_mails).set(status: status).where(org_id: item.org_id, id: mail_id).commit
     end
   end
 end

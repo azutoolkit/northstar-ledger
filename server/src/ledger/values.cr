@@ -118,7 +118,10 @@ module Northstar
   value BankChange, from : String, proposal_id : String, undone : Bool? = nil
   # `bank_changes` are those that were undone and matter still, then those that stand, the newest last.
   value Vendor, id : String, name : String, bank_last4 : String, bank_changes : Array(BankChange) = [] of Northstar::BankChange
-  value Customer, id : String, name : String, terms_days : Int32, email : String?
+  value Customer, id : String, name : String, terms_days : Int32, email : String?, address : String? = nil
+
+  # What a company's invoices look like, and how to pay them. `logo` is where the picture is.
+  value Letterhead, color : String, address : String?, instructions : String?, logo : String?
 
   # The limits, and what may happen without a person.
   value Policy, auto_limit : Cents, min_confidence : Int32, dual_approval_above : Cents, sales_tax_bps : Int32,
@@ -364,7 +367,7 @@ module Northstar
 
   # The totals are of everything. The lists that never stop growing hold only what matters now.
   value Snapshot, company : String, people : Array(Person), vendors : Array(Vendor), periods : Array(Period),
-    policy : Policy, journal : Array(JournalEntry), balances : Hash(String, Cents), last_entry : Int64,
+    policy : Policy, letterhead : Letterhead, journal : Array(JournalEntry), balances : Hash(String, Cents), last_entry : Int64,
     bills : Array(Bill), proposals : Array(Proposal), customers : Array(Customer), invoices : Array(Invoice), last_invoice : Int32, bank_balance : Cents, bank_lines : Array(BankLine),
     card_batches : Array(CardBatch), bill_payments : Array(BillPayment), documents : Array(IncomingDocument),
     matching : Bool? = nil

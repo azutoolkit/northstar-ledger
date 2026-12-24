@@ -8,6 +8,7 @@ import { Automation, Limits } from "./policy-settings";
 import { Account } from "./account";
 import { Company } from "./company";
 import { Customers } from "./customers";
+import { InvoiceLook } from "./invoice-look";
 import { People } from "./people";
 import { Group } from "@/features/shared/group";
 
@@ -16,12 +17,13 @@ export function SettingsScreen() {
   const isOwner = actor.access === "OWNER";
   return (
     <Page title="Settings">
-      {({ policy, customers }) => (
+      {({ policy, customers, letterhead }) => (
         <div className="space-y-12">
           {ON_SERVER && !sample && <Company key={company} isOwner={isOwner} />}
           <Automation policy={policy} isOwner={isOwner} />
           {/* Typed limits start over when somebody else changes them. */}
           <Limits key={[policy.autoLimit, policy.minConfidence, policy.dualApprovalAbove, policy.salesTaxBps, isOwner].join()} policy={policy} isOwner={isOwner} />
+          <InvoiceLook key={[letterhead.color, letterhead.address, letterhead.instructions].join()} letterhead={letterhead} salesTaxBps={policy.salesTaxBps} isOwner={isOwner} />
           <Customers customers={customers} />
           {ON_SERVER && !sample ? (
             <>

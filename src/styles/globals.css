@@ -3,7 +3,8 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* Elevation is tone, not shadow. Green means one thing: it balances, go. Red means one thing: stopped. */
-:root {
+:root,
+.paper {
   color-scheme: light;
   --canvas: var(--color-zinc-50);
   --surface: #fff;
@@ -125,6 +126,14 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+}
+
+/* A field of several lines, as tall as its text. */
+@utility field-text {
+  height: auto !important;
+  field-sizing: content;
+  padding-block: 0.5rem;
+  resize: none;
 }
 
 @keyframes breathe {

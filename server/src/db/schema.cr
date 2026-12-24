@@ -23,6 +23,36 @@ module Northstar
       boolean :auto_post
       boolean :auto_match
       boolean :send_reminders
+      text :color
+      text :address, null: true
+      text :instructions, null: true
+      text :logo, null: true
+    end
+
+    table :invoice_links do
+      bigint :org_id
+      text :invoice_id
+      text :digest
+      text :sealed_token
+      primary_key [:org_id, :invoice_id]
+    end
+
+    table :invoice_mails do
+      bigint :org_id
+      text :id
+      text :invoice_id
+      text :email
+      text :message, null: true
+      text :sent_by
+      timestamptz :asked_at
+      text :status
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :logos do
+      primary :org_id, Int64, auto_increment: false
+      blob :content
     end
 
     table :people do
@@ -104,6 +134,7 @@ module Northstar
       text :name
       integer :terms_days
       text :email, null: true
+      text :address, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end

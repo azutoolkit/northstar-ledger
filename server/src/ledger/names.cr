@@ -64,6 +64,13 @@ module Northstar
       name unless name.empty? || name.size > longest || name.matches?(LINK)
     end
 
+    # A few lines, like an address: each made plain, without empty ones. Nil when it is more than there is room for.
+    def lines(text : String, most : Int32, longest : Int32) : String?
+      lines = text.split(/\r\n|\r|\n/).map { |line| plain(line) }.reject(&.empty?)
+      clean = lines.join('\n')
+      clean unless lines.size > most || clean.size > longest
+    end
+
     # "INV-2041" and "inv 2041" are one number. PostgreSQL's `plain_number` leaves out the same characters.
     def number(text : String) : String
       text.downcase.gsub(NOT_IN_A_NUMBER, "")

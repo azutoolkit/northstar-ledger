@@ -11,6 +11,7 @@ import { ZERO, formatMoney } from "@/ledger/money";
 import { type Span, neighbour, readSpan, spanAround, spanKey, spanName } from "@/ledger/spans";
 import { STATEMENTS, type SpanTotals, statementsCsv, unusedUp } from "@/ledger/statements";
 import { Button, IconButton } from "@/ui/button";
+import { saveFile } from "@/ui/save-file";
 import { EmptyState, SkeletonRows } from "@/ui/states";
 import { SpanPicker } from "./span-picker";
 import { StatementTable } from "./statement-table";
@@ -103,10 +104,5 @@ function Statements({ books, span, earlier, now, before }: StatementsProps) {
 
 function download(name: string, text: string): void {
   // The mark at the start tells Excel that this is UTF-8.
-  const url = URL.createObjectURL(new Blob(["\uFEFF", text], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
+  saveFile(new Blob(["\uFEFF", text], { type: "text/csv;charset=utf-8" }), name);
 }

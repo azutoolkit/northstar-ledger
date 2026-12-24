@@ -33,6 +33,7 @@ module Northstar
         dual_approval_above_cents: policy.dual_approval_above, sales_tax_bps: policy.sales_tax_bps,
         bank_opening_cents: opening, bank_balance_cents: opening, fixed_now: NOW, auto_post: policy.auto_post,
         auto_match: policy.auto_match, send_reminders: policy.send_reminders,
+        color: snapshot.letterhead.color, address: snapshot.letterhead.address, instructions: snapshot.letterhead.instructions,
       ).last_insert_id
     end
 
@@ -45,7 +46,7 @@ module Northstar
         DATABASE.insert.into(:vendors).values(org_id: org_id, id: vendor.id, name: vendor.name, bank_last4: vendor.bank_last4).commit
       end
       snapshot.customers.each do |customer|
-        DATABASE.insert.into(:customers).values(org_id: org_id, id: customer.id, name: customer.name, terms_days: customer.terms_days).commit
+        DATABASE.insert.into(:customers).values(org_id: org_id, id: customer.id, name: customer.name, terms_days: customer.terms_days, address: customer.address).commit
       end
     end
 

@@ -93,9 +93,10 @@ module Northstar::Http
     @[JSON::Field(key: "termsDays")]
     getter terms_days : Int32
     getter email : String?
+    getter address : String?
 
     def customer : Customer
-      Customer.new(id: id, name: name, terms_days: terms_days, email: email)
+      Customer.new(id: id, name: name, terms_days: terms_days, email: email, address: address)
     end
   end
 
@@ -104,5 +105,20 @@ module Northstar::Http
     @[JSON::Field(key: "termsDays")]
     getter terms_days : Int32
     getter email : String?
+    getter address : String?
+  end
+
+  # An empty text takes away what was there. What is not named stays.
+  struct LetterheadRequest
+    include Azu::Request
+    getter color : String?
+    getter address : String?
+    getter instructions : String?
+  end
+
+  struct LogoRequest
+    include Azu::Request
+    # A JPEG in Base64, or empty for none.
+    getter logo : String
   end
 end

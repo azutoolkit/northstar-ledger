@@ -1,4 +1,5 @@
 require "../db/books"
+require "./letterhead"
 require "./names"
 require "./outcomes"
 
@@ -32,15 +33,15 @@ module Northstar
       name = Names.clean(typed.name, LONGEST_NAME) || Northstar.refuse("invalid_input", "Give the customer a name, without a link.")
       Northstar.refuse("invalid_input", "This customer cannot be added again.") if !ID.matches?(typed.id) || @books.customer(typed.id)
       Northstar.refuse("invalid_input", "#{name} is a customer already.") if @books.customers.any? { |other| other.name.downcase == name.downcase }
-      customer = Customer.new(id: typed.id, name: name, terms_days: terms(typed.terms_days), email: email(typed.email))
+      customer = Customer.new(id: typed.id, name: name, terms_days: terms(typed.terms_days), email: email(typed.email), address: LetterheadDesk.address(typed.address))
       @books.add_customer(customer)
       CustomerAdded.new(customer: customer)
     end
 
     # The name stays: invoices went out under it. Invoices already written keep their due date.
-    def change_customer(id : String, terms_days : Int32, email : String?) : CustomerChanged
+    def change_customer(id : String, terms_days : Int32, email : String?, address : String?) : CustomerChanged
       customer = @books.customer(id) || Northstar.refuse("not_found", "This customer is not in these books.")
-      customer = customer.copy_with(terms_days: terms(terms_days), email: email(email))
+      customer = customer.copy_with(terms_days: terms(terms_days), email: email(email), address: LetterheadDesk.address(address))
       @books.save_customer(customer)
       CustomerChanged.new(customer: customer)
     end

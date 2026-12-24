@@ -107,6 +107,23 @@ module Northstar::Http
     end
   end
 
+  struct ShowLogoEndpoint
+    include Azu::Endpoint(NoInput, OriginalResponse)
+    humans_only!
+    require_role :viewer
+    summary "The picture on the company's invoices"
+    get "/v1/logos/:digest"
+
+    def call : OriginalResponse
+      logo = Books.view(principal!.as(Member).org_id, &.logo)
+      raise Http.error(HTTP::Status::NOT_FOUND, "not_found", "There is no logo.") unless logo
+      content_type "image/jpeg"
+      header "Cache-Control", "private, max-age=3600"
+      header "X-Content-Type-Options", "nosniff"
+      OriginalResponse.new(logo)
+    end
+  end
+
   struct ShowOriginalEndpoint
     include Azu::Endpoint(NoInput, OriginalResponse)
     humans_only!

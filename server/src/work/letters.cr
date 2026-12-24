@@ -1,5 +1,7 @@
 require "azu/mail"
 require "../db/accounts"
+require "../db/deliveries"
+require "./invoice_letter"
 require "./reminders"
 
 module Northstar::Work
@@ -17,6 +19,7 @@ module Northstar::Work
       case letter = input["letter"].as_s
       when "overdue"      then overdue(input["invoiceId"].as_s, input["step"].as_i)
       when "waiting"      then waiting(input["personId"].as_s)
+      when "invoice"      then invoice(input["mailId"].as_s)
       when "link"         then link(input["personId"].as_s)
       when "disagreement" then disagreement(input["personId"].as_s, input["problems"].as_a.map(&.as_s))
       else                     raise "Unknown letter: #{letter}"
@@ -36,16 +39,27 @@ module Northstar::Work
       return unless customer && (email = customer.email)
       late = (Dates.of(@books.now) - invoice.due_date).days
       reply_to = answers_for(invoice).try(&.email)
+      link = Deliveries.new(@books).link(invoice.id)
       message email, "Invoice #{invoice.called} from #{company} is #{late} days late", <<-TEXT, reply_to
         Hello #{customer.name},
 
-        Invoice #{invoice.called} was due on #{long(invoice.due_date)}. #{Money.format(invoice.due)} US dollars are still open.
+        Invoice #{invoice.called} was due on #{long(invoice.due_date)}. #{Money.format(invoice.due)} US dollars are still open.#{"\n\nSee it online: #{link}" if link}
 
         If you have paid in the last few days, thank you, and please ignore this. If something about the invoice is not
         right, reply to this email.
 
         #{company}
         TEXT
+    end
+
+    # Somebody chose to send it, so it goes out also when it was paid meanwhile. A void one asks for nothing any more.
+    private def invoice(mail_id : String) : Azu::Mail::Message?
+      desk = Deliveries.new(@books)
+      mail = desk.mail(mail_id) || return
+      invoice = @books.invoice(mail.invoice_id)
+      return if invoice.nil? || invoice.state.void?
+      sender = person(mail.sent_by)
+      InvoiceLetter.new(Paper.of(@books, invoice), desk.link(invoice.id), mail, @books.logo).message(reply_to: sender.try(&.email))
     end
 
     # Whoever prepared the invoice, or an owner once they have left.

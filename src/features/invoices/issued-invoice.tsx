@@ -26,10 +26,12 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { DrawerLayout } from "@/ui/sheet";
 import { percent } from "./describe";
+import { InvoiceDelivery } from "./invoice-delivery";
 import { InvoiceStatusText } from "./invoice-status";
+import { SendInvoice } from "./send-invoice";
 import { useInvoiceCommands } from "./use-invoice-commands";
 
-type Mode = "read" | "payment" | "credit" | "void" | "write_off";
+type Mode = "read" | "payment" | "credit" | "void" | "write_off" | "send";
 
 interface IssuedInvoiceProps {
   readonly books: Books;
@@ -55,23 +57,27 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
     return allowed.ok ? undefined : allowed.error.message;
   };
   const canSettle = mayChange && isOwed;
+  const canSend = mayChange && invoice.state !== "VOID";
 
   const actions = useMemo<readonly Action[]>(
-    () =>
-      canSettle
-        ? [
+    () => [
+      ...(canSettle
+        ? ([
             { id: "record-payment", label: "Record a payment", shortcut: "P", group: "Here", run: () => setMode("payment") },
             { id: "credit-invoice", label: "Credit this invoice", shortcut: "C", group: "Here", run: () => setMode("credit") },
-          ]
-        : [],
-    [canSettle],
+          ] as const)
+        : []),
+      ...(canSend ? ([{ id: "send-invoice", label: "Send this invoice", shortcut: "S", group: "Here", run: () => setMode("send") }] as const) : []),
+    ],
+    [canSettle, canSend],
   );
   useActions(actions);
 
   const preview = previewLines(books, invoice, mode, amount.value);
   const back = () => setMode("read");
   const footer = {
-    read: canSettle ? <Choices invoice={invoice} onChoose={setMode} /> : undefined,
+    read: canSettle || canSend ? <Choices invoice={invoice} canSettle={canSettle} canSend={canSend} onChoose={setMode} /> : undefined,
+    send: undefined,
     payment: (
       <PaymentForm
         periods={books.periods} of="invoice" dateLabel="Received on" notBefore={invoice.issueDate} amountText={amountText} amountError={amount.error} date={date} onAmount={setAmountText} onDate={setDate} onCancel={back}
@@ -88,6 +94,7 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
     write_off: <Confirm text="You stop expecting this money. This cannot be undone here." problem={tooMuch(due)} label="Write off" onCancel={back} onConfirm={() => send({ type: "write_off_invoice", ...on })} />,
   }[mode];
 
+  if (mode === "send") return <SendInvoice books={books} invoice={invoice} onDone={back} />;
   return (
     <DrawerLayout title={customerName(books, invoice.customerId)} subtitle={invoiceLabel(invoice)} footer={footer}>
       <div className="mt-2 mb-6">
@@ -110,6 +117,7 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
         ]}
       />
       <Items invoice={invoice} />
+      <InvoiceDelivery books={books} invoice={invoice} />
       <EntryHistory
         books={books}
         entries={entriesOf(books.journal, invoice)}
@@ -130,6 +138,7 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
 function previewLines(books: Books, invoice: Invoice, mode: Mode, amount: Cents | null): readonly JournalLine[] | null {
   switch (mode) {
     case "read":
+    case "send":
       return null;
     case "payment":
       return amount && paymentLines(amount);
@@ -188,13 +197,21 @@ function TotalRow({ label, amount }: { readonly label: string; readonly amount: 
   );
 }
 
-function Choices({ invoice, onChoose }: { readonly invoice: Invoice; readonly onChoose: (mode: Mode) => void }) {
+interface ChoicesProps {
+  readonly invoice: Invoice;
+  readonly canSettle: boolean;
+  readonly canSend: boolean;
+  readonly onChoose: (mode: Mode) => void;
+}
+
+function Choices({ invoice, canSettle, canSend, onChoose }: ChoicesProps) {
   return (
     <div className="flex flex-wrap gap-2">
-      <Button variant="primary" shortcut="P" className="flex-1" onClick={() => onChoose("payment")}>Record payment</Button>
-      <Button shortcut="C" onClick={() => onChoose("credit")}>Credit</Button>
-      {invoiceStatus(invoice, today()) === "Overdue" && <Button variant="danger" onClick={() => onChoose("write_off")}>Write off</Button>}
-      {voidable(invoice).ok && <Button variant="danger" onClick={() => onChoose("void")}>Void</Button>}
+      {canSettle && <Button variant="primary" shortcut="P" className="flex-1" onClick={() => onChoose("payment")}>Record payment</Button>}
+      {canSend && <Button shortcut="S" onClick={() => onChoose("send")}>Send</Button>}
+      {canSettle && <Button shortcut="C" onClick={() => onChoose("credit")}>Credit</Button>}
+      {canSettle && invoiceStatus(invoice, today()) === "Overdue" && <Button variant="danger" onClick={() => onChoose("write_off")}>Write off</Button>}
+      {canSettle && voidable(invoice).ok && <Button variant="danger" onClick={() => onChoose("void")}>Void</Button>}
     </div>
   );
 }

@@ -29,12 +29,40 @@ module Northstar::Http
   struct ChangeCustomerEndpoint
     include Azu::Endpoint(CustomerTermsRequest, Azu::Response::Json(CustomerChanged))
     include CommandEndpoint
-    summary "Change how long a customer has to pay, and where reminders go. No email, no reminders"
+    summary "Change how long a customer has to pay, where mail to them goes and their address. No email, no reminders"
     put "/v1/customers/:id"
 
     def call : Azu::Response::Json(CustomerChanged)
       input = customer_terms_request
-      perform(input, CustomerChanged) { |books, actor, _now| CompanyDesk.new(books, actor).change_customer(params["id"], input.terms_days, input.email) }
+      perform(input, CustomerChanged) { |books, actor, _now| CompanyDesk.new(books, actor).change_customer(params["id"], input.terms_days, input.email, input.address) }
+    end
+  end
+
+  struct ChangeLetterheadEndpoint
+    include Azu::Endpoint(LetterheadRequest, Azu::Response::Json(LetterheadChanged))
+    include CommandEndpoint
+    summary "Change the color, the address and the payment instructions on invoices"
+    put "/v1/letterhead"
+
+    def call : Azu::Response::Json(LetterheadChanged)
+      input = letterhead_request
+      perform(input, LetterheadChanged) { |books, actor, _now| LetterheadDesk.new(books, actor).change(input.color, input.address, input.instructions) }
+    end
+  end
+
+  struct ChangeLogoEndpoint
+    include Azu::Endpoint(LogoRequest, Azu::Response::Json(LetterheadChanged))
+    include CommandEndpoint
+    max_body_size 262_144
+    summary "Change the picture on invoices, or take it away"
+    put "/v1/logo"
+
+    def call : Azu::Response::Json(LetterheadChanged)
+      picture = Base64.decode(logo_request.logo)
+      # The command is kept for good, and its digest is enough to tell a repeat.
+      perform({digest: Digest::SHA256.hexdigest(picture)}, LetterheadChanged) { |books, actor, _now| LetterheadDesk.new(books, actor).change_logo(picture) }
+    rescue Base64::Error
+      raise Http.error(HTTP::Status::UNPROCESSABLE_ENTITY, "invalid_input", "This is not a picture that can be used.")
     end
   end
 
