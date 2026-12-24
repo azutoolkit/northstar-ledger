@@ -30,6 +30,7 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
 |---|---|
 | `ledger/` | Rules that need no database, and the twins of `src/ledger/*.ts` |
 | `models/` | Values, and `Books`: reading and writing one company's books under its lock |
+| `services/connections/` | `Provider`, what every payment service can do, and one file for each service |
 | `services/security/` | Sessions, links, passwords, codes, sealing, counting attempts |
 | `jobs/` | The outbox and what the worker does; `worker.cr` is the process |
 | `mailers/`, `pdfs/` | Mails, and invoices on paper |
@@ -45,6 +46,11 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
 - **Models are values, not `ActiveRecord`.** `save!` would work without the lock, the key and the revision. Write through `Books`.
 - **Posted entries are never changed or removed.** A correction is a new entry. Keys and foreign keys start with `org_id`.
 - **Work goes through `Outbox.add`, in the transaction of the change.** Never `enqueue` a job from a request.
+- **Connecting a service and paying an invoice are not commands.** A command keeps its request and its answer, and these hold keys
+  and addresses to pay at. `ConnectingEndpoint` and `SharedInvoices::PayEndpoint` do without a key.
+- **Never ask a service while the books are locked.** Ask first, then write under the lock, and look there whether it is still true.
+  `Outbox.perform` runs a whole job in one transaction, so a job that asks a service goes through `Outbox.attend`: no
+  transaction, it may run twice, and its block answers when to run again, or nil when it is done.
 - **Do not run `azu db:migrate` or `azu generate scaffold`, `model` or `migration` here.** The first rewrites `db/schema.cr`
   and skips `Grants`. Write a migration and its table in `db/schema.cr` by hand, and apply it with `northstar migrate`.
 - **Every route names the least role it takes, and refuses agents.** A `public!` route counts attempts first (`Attempts.count`).
@@ -53,8 +59,8 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
 
 ## Names that outlive a version
 
-Do not rename these with a type: the steps of `BillIntake`, the queue `northstar`, the `kind` and `key` of outbox rows, what
-`Sealed` seals for, the fields of answers (a repeated command gets the stored one), and migrations.
+Do not rename these with a type: the steps of `BillIntake`, the names of services (`square`, `paypal`), the queue `northstar`,
+the `kind` and `key` of outbox rows, what `Sealed` seals for, the fields of answers (a repeated command gets the stored one), and migrations.
 `spec/moving_spec.cr` holds the steps, stored answers and the guards of every route.
 
 ## Before you say it is done
