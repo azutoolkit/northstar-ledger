@@ -18,6 +18,7 @@ class AddConnections < CQL::Migration(20261224000017)
         problem TEXT,
         connected_by TEXT NOT NULL,
         connected_at TIMESTAMPTZ NOT NULL,
+        began_at TIMESTAMPTZ NOT NULL,
         renew_at TIMESTAMPTZ,
         worked_at TIMESTAMPTZ,
         synced_until TIMESTAMPTZ,
@@ -47,7 +48,7 @@ class AddConnections < CQL::Migration(20261224000017)
         invoice_id TEXT NOT NULL,
         service TEXT NOT NULL CHECK (service IN ('square', 'paypal')),
         amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
-        status TEXT NOT NULL CHECK (status IN ('STARTING', 'OPEN', 'PAID', 'ENDED')),
+        status TEXT NOT NULL CHECK (status IN ('STARTING', 'OPEN', 'PENDING', 'PAID', 'ENDED')),
         outside_id TEXT,
         link_id TEXT,
         address TEXT,
@@ -55,11 +56,11 @@ class AddConnections < CQL::Migration(20261224000017)
         position BIGINT GENERATED ALWAYS AS IDENTITY,
         PRIMARY KEY (org_id, id),
         CONSTRAINT checkout_once UNIQUE (org_id, service, outside_id),
-        CONSTRAINT open_checkout_leads_somewhere CHECK (status NOT IN ('OPEN', 'PAID') OR (outside_id IS NOT NULL AND address IS NOT NULL)),
+        CONSTRAINT open_checkout_leads_somewhere CHECK (status NOT IN ('OPEN', 'PENDING', 'PAID') OR (outside_id IS NOT NULL AND address IS NOT NULL)),
         FOREIGN KEY (org_id, invoice_id) REFERENCES invoices
       )
       SQL
-    schema.exec "CREATE UNIQUE INDEX one_checkout_at_a_time ON checkouts (org_id, invoice_id, service) WHERE status IN ('STARTING', 'OPEN')"
+    schema.exec "CREATE UNIQUE INDEX one_checkout_at_a_time ON checkouts (org_id, invoice_id, service) WHERE status IN ('STARTING', 'OPEN', 'PENDING')"
     # Sample companies connect to nothing, so they need nobody to sign for it.
     schema.exec <<-SQL
       INSERT INTO people (org_id, id, name, role, kind)

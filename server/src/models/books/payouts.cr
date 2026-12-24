@@ -23,6 +23,71 @@ module Northstar
       ).commit
     end
 
+    def payout_called(service : String, outside_id : String) : Payout?
+      rows(:payouts).where(service: service, outside_id: outside_id).first(as: Payout)
+    end
+
+    # What a service calls the payouts that are known.
+    def payouts_known(service : String) : Set(String)
+      rows(:payouts).select(:outside_id).where(service: service).all(as: String).to_set
+    end
+
+    # The last payout that left something behind which no other has taken along yet.
+    def payout_with_rest(service : String) : Payout?
+      sent = rows(:payouts).where(service: service, status: PayoutStatus::SENT.to_s).order(position: :desc).limit(1).first(as: Payout)
+      sent if sent && sent.left != 0
+    end
+
+    # What was in a payout that came back, and waits to be sent again.
+    def payouts_returned(service : String) : Array(Payout)
+      ordered(:payouts).where(service: service, status: PayoutStatus::FAILED.to_s).all(as: Payout).select do |payout|
+        payments_in(payout).present? || movements_in(payout).present?
+      end
+    end
+
+    def fail_payout(payout : Payout) : Nil
+      update(:payouts, payout.id).set(status: PayoutStatus::FAILED.to_s).commit
+    end
+
+    # The invoice a payment at a service was for, also when the payment was taken back here since.
+    def invoice_paid_by(service : String, payment_id : String) : String?
+      rows(:invoice_payments).select(:invoice_id).where(service: service, outside_id: payment_id).first(as: String) ||
+        movement_called(service, payment_id).try(&.invoice_id)
+    end
+
+    # Whether the books have heard of a payment at a service.
+    def payment_known?(service : String, payment_id : String) : Bool
+      !invoice_paid_by(service, payment_id).nil? || !movement_called(service, payment_id).nil?
+    end
+
+    # A payment that counts and is in no payout yet.
+    def payment_waiting(service : String, payment_id : String) : InvoicePayment?
+      rows(:invoice_payments).where(service: service, outside_id: payment_id, reversal_id: nil, payout_id: nil).first(as: InvoicePayment)
+    end
+
+    # What the service calls payments whose fee it has not told yet.
+    def payments_without_fee(service : String) : Array(String)
+      rows(:invoice_payments).select(:outside_id).where(service: service, fee_cents: nil, reversal_id: nil).order(position: :asc).all(as: String)
+    end
+
+    def save_fee(payment : InvoicePayment, fee : Cents) : Nil
+      update(:invoice_payments, payment.id).set(fee_cents: fee).commit
+      touch_invoices rows(:invoice_payments).select(:invoice_id).where(id: payment.id).all(as: String)
+    end
+
+    def put_in(payout : Payout, payment : InvoicePayment, fee : Cents) : Nil
+      update(:invoice_payments, payment.id).set(payout_id: payout.id, fee_cents: fee).commit
+      touch_invoices rows(:invoice_payments).select(:invoice_id).where(id: payment.id).all(as: String)
+    end
+
+    def put_in(payout : Payout, movement : Movement, fee : Cents) : Nil
+      update(:movements, movement.id).set(payout_id: payout.id, fee_cents: fee, revision: movement.revision + 1).commit
+    end
+
+    def movement_called(service : String, outside_id : String) : Movement?
+      rows(:movements).where(service: service, outside_id: outside_id).first(as: Movement)
+    end
+
     def payments_in(payout : Payout) : Array(InvoicePayment)
       ordered(:invoice_payments).where(payout_id: payout.id).all(as: InvoicePayment)
     end

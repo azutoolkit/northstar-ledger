@@ -15,6 +15,38 @@ module Northstar
     # Whose account the keys open. Raises `Locked` unless they allow everything that is needed.
     abstract def account : Account
 
+    enum Standing
+      OPEN
+      # Somebody paid, and the money is not certain yet.
+      PENDING
+      PAID
+      ENDED
+    end
+
+    record Started, outside_id : String, address : String, link_id : String? = nil
+    record Look, standing : Standing, payments : Array(OnlinePayment)
+
+    # Makes a page where the amount can be paid, once. Asked again for the same checkout, it answers the same page.
+    # `back` is where the customer goes afterwards.
+    abstract def start(checkout : Checkout, title : String, back : String) : Started
+
+    # What became of it.
+    abstract def look(checkout : Checkout) : Look
+
+    # Takes the money of a customer who agreed, where that is a step of its own.
+    def collect(checkout : Checkout) : Look
+      look(checkout)
+    end
+
+    # Makes sure nobody can pay it any more, if they have not yet.
+    abstract def close(checkout : Checkout) : Nil
+
+    # How long a page can be handed out again.
+    abstract def lasting : Time::Span
+
+    # Everything new. `known` are payouts the books have, and `without_fee` payments whose fee is missing.
+    abstract def news(since : Time, known : Set(String), without_fee : Array(String)) : ServiceNews
+
     # Gives up the access. False when the service has no way to.
     abstract def revoke : Bool
   end

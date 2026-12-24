@@ -13,7 +13,7 @@ module Northstar
       fields = {
         account_id: connection.account_id, account_name: connection.account_name, place_id: connection.place_id, places: json(connection.places),
         sealed_keys: connection.sealed_keys, status: connection.status.to_s, problem: connection.problem, connected_by: connection.connected_by,
-        connected_at: connection.connected_at, renew_at: connection.renew_at, worked_at: connection.worked_at,
+        connected_at: connection.connected_at, began_at: connection.began_at, renew_at: connection.renew_at, worked_at: connection.worked_at,
         synced_until: connection.synced_until, revision: connection.revision,
       }
       if connection(connection.service)

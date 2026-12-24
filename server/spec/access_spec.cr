@@ -14,7 +14,7 @@ module Northstar::Specs
 
     it "says how it is and what it offers without one" do
       JSON.parse(client.get("/health").body).should eq({"status" => "ok"})
-      JSON.parse(client.get("/v1/openapi.json").body)["paths"].size.should eq 71
+      JSON.parse(client.get("/v1/openapi.json").body)["paths"].size.should eq 73
     end
 
     it "refuses a session that is unknown or has expired" do

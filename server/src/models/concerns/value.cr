@@ -60,7 +60,7 @@ module Northstar
   end
 
   COLUMN_TYPES = %w[String Int32 Int64 Bool Time]
-  ENUMS        = %w[SourceType PeriodStatus ProposalStatus InvoiceState DocumentStatus AccessLevel LinkKind PayoutStatus MovementKind ConnectionStatus]
+  ENUMS        = %w[SourceType PeriodStatus ProposalStatus InvoiceState DocumentStatus AccessLevel LinkKind PayoutStatus MovementKind ConnectionStatus CheckoutStatus]
 
   # Defines an immutable struct with one spelling per place: `vendor_id` here and in the database, `vendorId` in JSON.
   # Cents are kept in `<name>_cents`, dates are written `2026-12-24`, and any other type is a JSONB column, or comes

@@ -17,6 +17,7 @@ module Northstar
       when "waiting"      then waiting(input["personId"].as_s)
       when "invoice"      then invoice(input["mailId"].as_s)
       when "link"         then link(input["personId"].as_s)
+      when "reconnect"    then reconnect(input["personId"].as_s, input["service"].as_s)
       when "disagreement" then disagreement(input["personId"].as_s, input["problems"].as_a.map(&.as_s))
       else                     raise "Unknown letter: #{letter}"
       end
@@ -102,6 +103,23 @@ module Northstar
 
         No month can be locked until it is resolved. This should not happen, so please pass it on to whoever runs
         Northstar for you.
+        TEXT
+    end
+
+    # Whoever connected it again meanwhile needs no mail.
+    private def reconnect(person_id : String, service : String) : Azu::Mail::Message?
+      person = person(person_id) || return
+      email = person.email
+      return unless email && person.owner? && person.left_at.nil?
+      return unless @books.connection(service).try(&.status.broken?)
+      name = PaymentService::NAMES[service]
+      message email, "#{name} needs to be connected again", <<-TEXT
+        Hello #{person.name},
+
+        #{name} does not let Northstar in any more. Until somebody connects it again, customers of #{company} cannot
+        pay with it, and its payments do not come into the books. Nothing is lost.
+
+        #{Letters.address}/settings#connections
         TEXT
     end
 

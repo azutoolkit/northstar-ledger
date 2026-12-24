@@ -376,6 +376,7 @@ module Northstar
       text :problem, null: true
       text :connected_by
       timestamptz :connected_at
+      timestamptz :began_at
       timestamptz :renew_at, null: true
       timestamptz :worked_at, null: true
       timestamptz :synced_until, null: true

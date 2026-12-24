@@ -43,10 +43,11 @@ module Northstar
         connection = Connection.new(
           service: service, account_id: account.id, account_name: account.name, place_id: place, places: account.places || [] of Place,
           sealed_keys: Connections.seal(books.org_id, service, keys), status: waits ? ConnectionStatus::CHOOSING : ConnectionStatus::CONNECTED,
-          problem: nil, connected_by: @member.id, connected_at: books.now, renew_at: renew_at, worked_at: books.now,
+          problem: nil, connected_by: @member.id, connected_at: books.now, began_at: same.try(&.began_at) || books.now, renew_at: renew_at, worked_at: books.now,
           synced_until: same.try(&.synced_until), revision: (before.try(&.revision) || 0) + 1,
         )
         books.save_connection(connection)
+        ProviderSync.begin(books, connection)
         Connections::ShowResponse.of(books, service)
       end
     end

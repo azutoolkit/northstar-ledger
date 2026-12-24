@@ -11,7 +11,9 @@ module Northstar
         Northstar.refuse("stale", "This changed while you were looking. Review it again.") if connection.revision != revision
         Northstar.refuse("wrong_state", "The location is chosen already. To change it, disconnect first.") unless connection.status.choosing?
         Northstar.refuse("invalid_input", "This location is not in your account.") unless connection.places.any? { |place| place.id == place_id }
-        books.save_connection(connection.copy_with(place_id: place_id, status: ConnectionStatus::CONNECTED, revision: revision + 1))
+        chosen = connection.copy_with(place_id: place_id, status: ConnectionStatus::CONNECTED, revision: revision + 1)
+        books.save_connection(chosen)
+        ProviderSync.begin(books, chosen)
         Connections::ShowResponse.of(books, service)
       end
     end

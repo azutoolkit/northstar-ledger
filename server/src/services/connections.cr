@@ -5,6 +5,8 @@ module Northstar
   module Connections
     extend self
 
+    SECRET_CHANGED = "The server's own secret changed, so the keys cannot be read any more. Connect it again."
+
     # Play money, for trying things out. It must never reach real books, so production has none of it.
     def sandbox? : Bool
       Azu::Env.bool("PAYMENTS_SANDBOX", false)
@@ -33,7 +35,29 @@ module Northstar
       else               raise "Unknown service: #{connection.service}"
       end
     rescue Sealed::Broken
-      raise Provider::Locked.new("The server's own secret changed, so the keys cannot be read any more.")
+      raise Provider::Locked.new(SECRET_CHANGED)
+    end
+
+    # New keys for old ones, sealed.
+    def renewed(org_id : Int64, connection : Connection) : String
+      sealed = connection.sealed_keys || raise Provider::Locked.new("It is not connected.")
+      keys = Square::Keys.from_json(Sealed.open(sealed, purpose(org_id, connection.service)))
+      seal(org_id, connection.service, Square.renewed(keys))
+    rescue Sealed::Broken
+      raise Provider::Locked.new(SECRET_CHANGED)
+    end
+
+    # Notes that a service does not let us in any more, and tells the owners. Nobody is told twice.
+    def lost(org_id : Int64, connection : Connection, why : Provider::Locked) : Nil
+      Books.change(org_id) do |books|
+        found = books.connection(connection.service)
+        next unless found && found.live? && found.connected_at == connection.connected_at
+        books.save_connection(found.copy_with(status: ConnectionStatus::BROKEN, problem: why.message, revision: found.revision + 1))
+        books.people.each do |person|
+          next unless person.owner?
+          Outbox.add(org_id, Mailing::KIND, "reconnect-#{found.service}-#{found.revision}-#{person.id}", {letter: "reconnect", personId: person.id, service: found.service})
+        end
+      end
     end
 
     private def purpose(org_id : Int64, service : String) : String

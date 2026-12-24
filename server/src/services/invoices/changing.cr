@@ -17,6 +17,8 @@ module Northstar
 
     private def store(invoice : Invoice) : Invoice
       @books.invoice(invoice.id) ? @books.save_invoice(invoice) : @books.add_invoice(invoice)
+      # Whoever is paying it right now must not pay what is no longer owed.
+      CheckoutWatching.look_again(@books, invoice)
       invoice
     end
 

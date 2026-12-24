@@ -29,6 +29,25 @@ module Northstar
       raise Silent.new("PayPal's answer about the account made no sense")
     end
 
+    def start(checkout : Checkout, title : String, back : String) : Started
+      raise Silent.new("Paying with PayPal is not built yet")
+    end
+
+    def look(checkout : Checkout) : Look
+      raise Silent.new("Paying with PayPal is not built yet")
+    end
+
+    def close(checkout : Checkout) : Nil
+    end
+
+    def lasting : Time::Span
+      1.hour
+    end
+
+    def news(since : Time, known : Set(String), without_fee : Array(String)) : ServiceNews
+      ServiceNews.new([] of ServiceNews::Move, [] of ServiceNews::Sent, {} of String => Cents)
+    end
+
     # Only the company can delete its app.
     def revoke : Bool
       false

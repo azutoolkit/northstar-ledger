@@ -62,7 +62,9 @@ POST /v1/proposals/:id/undo bookkeeper forbidden 65536
 POST /v1/sample public  16384
 POST /v1/search viewer forbidden
 POST /v1/session public  16384
+POST /v1/shared-invoices/confirm public  16384
 POST /v1/shared-invoices/look public  16384
+POST /v1/shared-invoices/pay public  16384
 POST /v1/shared-invoices/pdf public  16384
 POST /v1/two-step viewer forbidden 16384
 POST /v1/two-step/off viewer forbidden 16384

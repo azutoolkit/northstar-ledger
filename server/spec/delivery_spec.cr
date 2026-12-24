@@ -1,28 +1,10 @@
 require "./spec_helper"
-require "./support/office"
+require "./support/billing"
 
 module Northstar::Specs
-  # An office with one finalized invoice.
-  private class Billing
-    getter office = Office.new
-    getter visitor = Visitor.new
-    getter stranger = Visitor.new
-
-    def initialize
-      @visitor.sign_in(@office.email)
-      @visitor.command("/v1/letterhead", {address: "1 Quay\nPort", instructions: "To account 12"}, "PUT")
-      @visitor.command("/v1/customers", {id: "c1", name: "Harbor Inn", termsDays: 30, email: "pay@harbor.example"})
-      today = Time.utc.to_s("%F")
-      terms = {customerId: "c1", issueDate: today, dueDate: today, items: [{description: "Beans", quantity: 2, unitPrice: 1500}], taxBps: 0}
-      @visitor.command("/v1/invoices/i1/finalize", {revision: 0, terms: terms})[0].should eq 200
-    end
-
+  private class Sending < Billing
     def send(email = "Pay@Harbor.example ", message = "") : {Int32, JSON::Any}
       @visitor.command("/v1/invoices/i1/send", {email: email, message: message})
-    end
-
-    def token(delivery : JSON::Any) : String
-      delivery["link"].as_s.split("/i#").last
     end
 
     # What the worker does with the mail that was asked for last.
@@ -37,7 +19,7 @@ module Northstar::Specs
 
   describe Invoices::SendService do
     it "mails an invoice with its link and the PDF, and says what became of it" do
-      billing = Billing.new
+      billing = Sending.new
       status, delivery = billing.send(message: "Thank you <3\n\n see you")
       status.should eq 200
       delivery["mails"][0]["email"].should eq "pay@harbor.example"
@@ -56,14 +38,14 @@ module Northstar::Specs
     end
 
     it "escapes a customer's name in the mail" do
-      billing = Billing.new
+      billing = Sending.new
       Specs.sql("UPDATE customers SET name = 'Harbor <b>Inn</b>' WHERE org_id = $1", billing.office.org_id)
       billing.send
       billing.work.as(Azu::Mail::Message).html.to_s.should_not contain("<b>Inn")
     end
 
     it "sends nothing about an invoice that was voided meanwhile" do
-      billing = Billing.new
+      billing = Sending.new
       billing.send
       billing.visitor.command("/v1/invoices/i1/void", {revision: 1})[0].should eq 200
       billing.work.should be_nil
@@ -72,7 +54,7 @@ module Northstar::Specs
     end
 
     it "shows a stranger with the link the invoice and nothing else, until there is a newer link" do
-      billing = Billing.new
+      billing = Sending.new
       token = billing.token(billing.visitor.command("/v1/invoices/i1/link")[1])
       status, shared = billing.stranger.send("/v1/shared-invoices/look", {token: token})
       status.should eq 200
@@ -86,7 +68,7 @@ module Northstar::Specs
     end
 
     it "sends no drafts, no invoices of others, nothing for a viewer and no mail for a sample" do
-      billing, other = Billing.new, Office.new
+      billing, other = Sending.new, Office.new
       visitor = Visitor.new
       visitor.sign_in(other.email)
       visitor.command("/v1/invoices/i1/send", {email: "a@b.example"})[0].should eq 404
