@@ -102,7 +102,7 @@ module Northstar::Specs
       mine, theirs = Company.new, Company.new
       mine.send("/v1/entries/je-0/reverse", {} of String => String).status_code.should eq 404
       DATABASE.transaction { entry(theirs.org_id, "theirs"); pair(theirs.org_id, "theirs") }
-      refused_by("journal_lines_org_id_entry_id_fkey") { line(mine.org_id, "theirs", 3, "5100", 1_i64, 0_i64) }
+      refused_by("is not in these books") { line(mine.org_id, "theirs", 3, "5100", 1_i64, 0_i64) }
     end
 
     it "does not let periods overlap" do

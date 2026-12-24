@@ -36,7 +36,7 @@ export function disagreements(books: Books): readonly Disagreement[] {
     ["2020", onTheWay("out")],
   ];
   return expected.flatMap(([code, documents]) => {
-    const ledger = balanceOf(books.journal, code);
+    const ledger = balanceOf(books, code);
     return ledger === documents ? [] : [{ account: accountOf(code).name, ledger, documents }];
   });
 }

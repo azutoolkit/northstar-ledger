@@ -11,6 +11,7 @@ module Northstar
       bigint :dual_approval_above_cents
       integer :sales_tax_bps
       bigint :bank_opening_cents
+      bigint :bank_balance_cents
       timestamptz :fixed_now, null: true
       boolean :auto_post
       boolean :auto_match
@@ -122,7 +123,16 @@ module Northstar
       text :account
       bigint :debit_cents
       bigint :credit_cents
+      date :posting_date, null: true
+      bigint :entry_number, null: true
       primary_key [:org_id, :entry_id, :line]
+    end
+
+    table :account_balances do
+      bigint :org_id
+      text :account
+      bigint :balance_cents
+      primary_key [:org_id, :account]
     end
 
     table :bills do

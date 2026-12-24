@@ -9,6 +9,7 @@ import { ZERO } from "./money";
 import { assess, billLines } from "./policy";
 import { type BankCommand, type BankOutcome, applyBankCommand } from "./reconciling";
 import { type Result, fail, ok } from "./result";
+import type { Ref } from "./working-set";
 
 export type Command =
   | {
@@ -36,6 +37,15 @@ export type Outcome =
   | BankOutcome
   | CloseOutcome
   | CompanyOutcome;
+
+/** The document a command is about, for those that are about one. */
+export function subjectOf(command: Command): Ref | null {
+  if ("proposalId" in command) return { list: "proposals", id: command.proposalId };
+  if ("entryId" in command) return { list: "journal", id: command.entryId };
+  if ("invoiceId" in command) return { list: "invoices", id: command.invoiceId };
+  if ("lineId" in command) return { list: "bankLines", id: command.lineId };
+  return null;
+}
 
 export interface Applied {
   readonly books: Books;
@@ -70,8 +80,7 @@ const sameTerms = (a: ProposalTerms, b: ProposalTerms): boolean =>
 export function postBill(books: Books, proposal: Proposal, context: Context): Result<{ books: Books; bill: Bill; entry: JournalEntry }> {
   const billId = `bill-${proposal.id}-r${proposal.revision}`;
   const posted = post(
-    books.journal,
-    books.periods,
+    books,
     {
       postingDate: proposal.postingDate,
       source: { type: "BILL", id: billId },
@@ -83,7 +92,7 @@ export function postBill(books: Books, proposal: Proposal, context: Context): Re
     context.now,
   );
   if (!posted.ok) return posted;
-  const { journal, entry } = posted.value;
+  const { ledger, entry } = posted.value;
   const bill: Bill = {
     id: billId,
     vendorId: proposal.vendorId,
@@ -97,7 +106,7 @@ export function postBill(books: Books, proposal: Proposal, context: Context): Re
     entryId: entry.id,
     proposalId: proposal.id,
   };
-  return ok({ books: { ...books, journal, bills: [...books.bills, bill] }, bill, entry });
+  return ok({ books: { ...books, ...ledger, bills: [...books.bills, bill] }, bill, entry });
 }
 
 function approve(books: Books, command: Extract<Command, { type: "approve" }>, context: Context): Result<Applied> {
@@ -187,8 +196,7 @@ function reverseBill(books: Books, entry: JournalEntry, context: Context): Resul
   const bill = reversibleBill(books, entry);
   if (!bill.ok) return bill;
   const posted = post(
-    books.journal,
-    books.periods,
+    books,
     {
       postingDate: dateOf(context.now),
       source: { type: "REVERSAL", id: bill.value.id },
@@ -203,7 +211,7 @@ function reverseBill(books: Books, entry: JournalEntry, context: Context): Resul
   if (!posted.ok) return posted;
   const next: Books = {
     ...books,
-    journal: posted.value.journal,
+    ...posted.value.ledger,
     bills: replace(books.bills, { ...bill.value, voided: true }),
   };
   return ok({ books: next, reversal: posted.value.entry });

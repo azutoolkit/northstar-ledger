@@ -38,12 +38,12 @@ const OVERDUE = "inv-bluebird-2026-11-20";
 
 function expectSound(books: Books) {
   for (const entry of books.journal) expect(checkLines(entry.lines).ok).toBe(true);
-  expect(balanceOf(books.journal, "1020")).toBe(sumBy(books.invoices, invoiceDue));
+  expect(balanceOf(books, "1020")).toBe(sumBy(books.invoices, invoiceDue));
   for (const invoice of books.invoices) {
     if (invoice.state === "ISSUED") expect(invoiceDue(invoice)).toBeGreaterThanOrEqual(0);
   }
   const waiting = waitingItems(books).filter((item) => item.side === "in");
-  expect(balanceOf(books.journal, "1030")).toBe(sumBy(waiting, (item) => item.amount));
+  expect(balanceOf(books, "1030")).toBe(sumBy(waiting, (item) => item.amount));
 }
 
 describe("the sample invoices", () => {
@@ -136,14 +136,14 @@ describe("a finalized invoice", () => {
   it("returns exactly the tax charged, however many notes the credit is split into", () => {
     fc.assert(
       fc.property(fc.array(fc.integer({ min: 1, max: 4000 }), { maxLength: 8 }), (amounts) => {
-        const taxBefore = balanceOf(sample.journal, "2100");
+        const taxBefore = balanceOf(sample, "2100");
         const credit = (books: Books, amount: number) =>
           must(books, { type: "credit_invoice", ...on(books, "x"), amount: cents(amount), reason: "Damaged" });
         let books = issuedBooks;
         for (const amount of amounts) if (amount <= invoiceDue(get(books, "x"))) books = credit(books, amount);
         const rest = invoiceDue(get(books, "x"));
         if (rest > 0) books = credit(books, rest);
-        expect(balanceOf(books.journal, "2100")).toBe(taxBefore);
+        expect(balanceOf(books, "2100")).toBe(taxBefore);
         expect(invoiceStatus(get(books, "x"), TODAY)).toBe("Credited");
         expectSound(books);
       }),

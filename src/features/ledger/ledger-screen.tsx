@@ -2,11 +2,14 @@
 
 import { ChevronDown, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { useHistory } from "@/data/use-ledger";
 import { ACCOUNTS, type AccountCode, accountOf } from "@/ledger/accounts";
 import type { Books } from "@/ledger/books";
-import { type JournalEntry, balanceOf } from "@/ledger/journal";
+import { rowsOf } from "@/ledger/history";
+import { type JournalEntry, balanceOf, effectOn } from "@/ledger/journal";
 import { useActions } from "@/features/command/actions";
 import { Money } from "@/features/shared/money";
+import { More } from "@/features/shared/more";
 import { Page } from "@/features/shared/page";
 import { useOpenItem } from "@/features/shared/use-open-item";
 import { useRowFocus } from "@/features/shared/use-row-focus";
@@ -34,13 +37,10 @@ export function LedgerScreen() {
 function Journal({ books, account }: { readonly books: Books; readonly account: AccountCode | null }) {
   const { id: openId, open, close } = useOpenItem("entry");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const entries = useMemo(
-    () =>
-      books.journal
-        .filter((entry) => !account || entry.lines.some((line) => line.account === account))
-        .toSorted((a, b) => b.postingDate.localeCompare(a.postingDate) || b.number - a.number),
-    [books.journal, account],
-  );
+  const history = useMemo(() => ({ list: "entries" as const, ...(account ? { account } : {}) }), [account]);
+  const past = useHistory(history);
+  // Entries of open work may be known from long ago. They wait until the list has come that far.
+  const entries = useMemo(() => (past.hasArrived ? rowsOf(books, history, past.end) : []), [books, history, past.hasArrived, past.end]);
   const reversed = useMemo(() => new Set(books.journal.map((entry) => entry.reversesId)), [books.journal]);
   const ids = useMemo(() => entries.map((entry) => entry.id), [entries]);
   const { register, remember, restore, actions } = useRowFocus(ids, openId ? open : undefined);
@@ -58,11 +58,11 @@ function Journal({ books, account }: { readonly books: Books; readonly account: 
     <>
       {account && (
         <div className="mb-8 px-3">
-          <Money amount={balanceOf(books.journal, account)} className="text-figure font-medium" />
+          <Money amount={balanceOf(books, account)} className="text-figure font-medium" />
           <p className="mt-1 text-muted">{accountOf(account).name} balance</p>
         </div>
       )}
-      {entries.length === 0 && <EmptyState title="Nothing posted here yet">No entry has touched this account.</EmptyState>}
+      {past.hasArrived && entries.length === 0 && <EmptyState title="Nothing posted here yet">No entry has touched this account.</EmptyState>}
       {byMonth(entries).map(([month, group]) => (
         <section key={month} className="not-first:mt-9">
           <h2 className="mb-1.5 px-3 font-medium">{month}</h2>
@@ -72,7 +72,7 @@ function Journal({ books, account }: { readonly books: Books; readonly account: 
                 key={entry.id}
                 ref={register(entry.id)}
                 entry={entry}
-                effect={account ? balanceOf([entry], account) : null}
+                effect={account ? effectOn(account, entry) : null}
                 isReversed={reversed.has(entry.id)}
                 isExpanded={expanded.has(entry.id)}
                 onToggle={() => toggle(entry.id)}
@@ -86,6 +86,7 @@ function Journal({ books, account }: { readonly books: Books; readonly account: 
           </ul>
         </section>
       ))}
+      <More past={past} />
       <EntryDrawer books={books} id={openId} onOpen={open} onClose={close} onClosed={restore} />
     </>
   );

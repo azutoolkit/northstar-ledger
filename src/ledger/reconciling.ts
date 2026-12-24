@@ -69,8 +69,7 @@ function mark(books: Books, itemIds: readonly string[], lineId: string | undefin
 
 function postLine(books: Books, line: BankLine, type: "SETTLEMENT" | "BANK", lines: readonly JournalLine[], context: Context): Result<Settled> {
   const posted = post(
-    books.journal,
-    books.periods,
+    books,
     {
       postingDate: line.on, source: { type, id: line.id }, description: line.description, lines, actorId: context.actorId,
       idempotencyKey: `${line.id}-r${line.revision}`,
@@ -78,7 +77,7 @@ function postLine(books: Books, line: BankLine, type: "SETTLEMENT" | "BANK", lin
     context.now,
   );
   if (!posted.ok) return posted;
-  return ok({ books: { ...books, journal: posted.value.journal }, entries: [posted.value.entry] });
+  return ok({ books: { ...books, ...posted.value.ledger }, entries: [posted.value.entry] });
 }
 
 function checkItems(line: BankLine, items: readonly ClearingItem[], acceptFee: boolean): Result<readonly ClearingItem[]> {
@@ -187,8 +186,7 @@ function unmatch(books: Books, command: Extract<BankCommand, { type: "unmatch_ba
   const entry = findById(books.journal, made.entryIds.at(-1) ?? "");
   if (!entry) return fail("not_found", "The entry behind this match is missing.");
   const posted = post(
-    books.journal,
-    books.periods,
+    books,
     {
       postingDate: dateOf(context.now), source: { type: "REVERSAL", id: rest.id }, description: `Reversal of ${entry.description}`,
       lines: reversedLines(entry.lines), actorId: context.actorId, idempotencyKey: `reverse-${entry.id}`, reversesId: entry.id,
@@ -198,7 +196,7 @@ function unmatch(books: Books, command: Extract<BankCommand, { type: "unmatch_ba
   if (!posted.ok) return posted;
 
   const settledIds = clearingItems(books).filter((item) => item.bankLineId === rest.id).map((item) => item.id);
-  let current = mark({ ...books, journal: posted.value.journal }, settledIds, undefined);
+  let current = mark({ ...books, ...posted.value.ledger }, settledIds, undefined);
   const entries = [posted.value.entry];
   for (const { invoiceId, paymentId } of made.createdPayments) {
     const revision = findById(current.invoices, invoiceId)?.revision ?? 0;

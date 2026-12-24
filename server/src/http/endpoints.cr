@@ -1,6 +1,5 @@
 require "./command_endpoint"
 require "./requests"
-require "../db/snapshot"
 
 module Northstar::Http
   struct ChangePolicyEndpoint
@@ -24,19 +23,6 @@ module Northstar::Http
     def call : Azu::Response::Json(CustomerAdded)
       input = customer_request
       perform(input, CustomerAdded) { |books, actor, _now| CompanyDesk.new(books, actor).add_customer(input.customer) }
-    end
-  end
-
-  struct ShowBooksEndpoint
-    include Azu::Endpoint(NoInput, Azu::Response::Json(Snapshot))
-    humans_only!
-    require_role :viewer
-    summary "Everything in the caller's books"
-    get "/v1/books"
-
-    def call : Azu::Response::Json(Snapshot)
-      header "Cache-Control", "no-store"
-      Azu::Response::Json(Snapshot).new(SnapshotReader.read(principal!.as(Member).org_id))
     end
   end
 

@@ -3,6 +3,7 @@ import { isPeriodOpen } from "./calendar";
 import { type Bill, type Books, type Proposal, type ProposalTerms, findById } from "./books";
 import { type JournalLine, credit, debit } from "./journal";
 import { type Cents, cents, formatMoney, sumBy } from "./money";
+import { newestFirst, placeOfBill } from "./order";
 
 export interface Signal {
   readonly id: "history" | "amount" | "account" | "expected" | "document";
@@ -38,18 +39,37 @@ const median = (amounts: readonly Cents[]): number => {
   return sorted.length % 2 === 1 ? upper : ((sorted[middle - 1] ?? 0) + upper) / 2;
 };
 
-const priorBills = (books: Books, proposal: Proposal): readonly Bill[] =>
-  books.bills.filter((bill) => bill.vendorId === proposal.vendorId && !bill.voided && bill.proposalId !== proposal.id);
+/** What a vendor usually sends is what they sent lately. */
+export const RECENT_BILLS = 12;
+
+const billsOf = (books: Pick<Books, "bills">, vendorId: string): readonly Bill[] => books.bills.filter((bill) => bill.vendorId === vendorId && !bill.voided);
+
+/** A vendor's last bills that count, the newest first. */
+export const recentBills = (books: Pick<Books, "bills">, vendorId: string): readonly Bill[] =>
+  newestFirst(billsOf(books, vendorId), placeOfBill).slice(0, RECENT_BILLS);
+
+const isAnother = (bill: Bill, proposal: Proposal): boolean => bill.proposalId !== proposal.id;
+
+export const duplicateOf = (books: Pick<Books, "bills">, proposal: Proposal): Bill | undefined => {
+  const number = proposal.billNumber.toLowerCase();
+  return billsOf(books, proposal.vendorId).find((bill) => bill.number.toLowerCase() === number && isAnother(bill, proposal));
+};
+
+function historyOf(count: number): string {
+  if (count === 0) return "First bill from this vendor";
+  const earlier = `earlier ${count === 1 ? "bill" : "bills"}`;
+  return count < FAMILIAR_BILLS ? `Only ${count} ${earlier}` : count < RECENT_BILLS ? `${count} ${earlier}` : `The last ${count} bills`;
+}
 
 /**
  * How sure the ledger is, from facts it can check itself. What the agent says about its own confidence is not an
  * input: an agent must not be able to talk its way past the limit.
  */
 export function weighEvidence(books: Books, proposal: Proposal): readonly Signal[] {
-  const prior = priorBills(books, proposal);
+  const prior = recentBills(books, proposal.vendorId).filter((bill) => isAnother(bill, proposal));
   const usual = median(prior.map((bill) => bill.amount));
   const inRange = usual > 0 && Math.abs(proposal.amount - usual) <= usual * USUAL_RANGE;
-  const usualAccount = prior.at(-1)?.account;
+  const usualAccount = prior[0]?.account;
   const documentTotal = sumBy(proposal.document.lines, (line) => line.amount);
   const order = proposal.purchaseOrder;
   const isRecurring = prior.length >= FAMILIAR_BILLS && inRange;
@@ -58,7 +78,7 @@ export function weighEvidence(books: Books, proposal: Proposal): readonly Signal
     {
       id: "history",
       label: "Regular vendor",
-      detail: prior.length === 0 ? "First bill from this vendor" : `${prior.length < FAMILIAR_BILLS ? "Only " : ""}${prior.length} earlier ${prior.length === 1 ? "bill" : "bills"}`,
+      detail: historyOf(prior.length),
       weight: 25,
       passed: prior.length >= FAMILIAR_BILLS,
     },
@@ -101,8 +121,7 @@ export function weighEvidence(books: Books, proposal: Proposal): readonly Signal
 
 export function findStops(books: Books, proposal: Proposal): readonly HardStop[] {
   const stops: HardStop[] = [];
-  const number = proposal.billNumber.toLowerCase();
-  const duplicate = priorBills(books, proposal).find((bill) => bill.number.toLowerCase() === number);
+  const duplicate = duplicateOf(books, proposal);
   if (duplicate) stops.push({ kind: "duplicate", bill: duplicate });
 
   const onFile = findById(books.vendors, proposal.vendorId)?.bankLast4;

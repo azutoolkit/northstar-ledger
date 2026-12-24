@@ -65,7 +65,7 @@ module Northstar
     end
 
     private def account_for(vendor : Vendor, facts : BillFacts) : String
-      @books.last_bill_account(vendor.id) || guess_of(facts) || FALLBACK
+      @books.recent_bills(vendor.id).first?.try(&.account) || guess_of(facts) || FALLBACK
     end
 
     private def guess_of(facts : BillFacts) : String?

@@ -1,11 +1,14 @@
-import type { Books } from "@/ledger/books";
+import type { Books, Slice } from "@/ledger/books";
 import { type Outcome, applyCommand } from "@/ledger/commands";
+import { type History, type HistoryPage, pageOf } from "@/ledger/history";
+import { searchBooks } from "@/ledger/search";
+import { type Ref, closureOf, workingSet } from "@/ledger/working-set";
 import { Refused, type Request, type SampleClient, Unreachable } from "./client";
 import { NOW } from "./clock";
 import { sampleBooks } from "./seed";
 
 /** The number goes up when the shape of the books changes, so an older save is left alone instead of misread. */
-export const STORAGE_KEY = "northstar:books:4";
+export const STORAGE_KEY = "northstar:books:5";
 
 interface Saved {
   readonly books: Books;
@@ -22,7 +25,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 function isSaved(value: unknown): value is Saved {
   if (!isRecord(value) || !isRecord(value.receipts) || !isRecord(value.books)) return false;
   const { books } = value;
-  return isRecord(books.policy) && LISTS.every((list) => Array.isArray(books[list]));
+  return isRecord(books.policy) && isRecord(books.balances) && LISTS.every((list) => Array.isArray(books[list]));
 }
 
 export interface MockOptions {
@@ -38,7 +41,24 @@ export class MockLedgerClient implements SampleClient {
 
   async load(): Promise<Books> {
     await this.arrive();
-    return this.read().books;
+    return workingSet(this.read().books, NOW);
+  }
+
+  async page(_readerId: string, history: History, after?: string): Promise<HistoryPage> {
+    await this.arrive();
+    const page = pageOf(this.read().books, history, after);
+    if (!page.ok) throw new Refused(page.error);
+    return page.value;
+  }
+
+  async open(_readerId: string, { list, id }: Ref): Promise<Slice> {
+    await this.arrive();
+    return closureOf(this.read().books, { [list]: [id] });
+  }
+
+  async search(_readerId: string, text: string): Promise<Slice> {
+    await this.arrive();
+    return searchBooks(this.read().books, text);
   }
 
   async execute({ key, actorId, command }: Request): Promise<Outcome> {

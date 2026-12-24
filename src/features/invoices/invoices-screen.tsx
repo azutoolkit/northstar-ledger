@@ -3,13 +3,16 @@
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { today } from "@/data/clock";
-import { useLedger } from "@/data/use-ledger";
+import { type HistoryState, useHistory, useLedger } from "@/data/use-ledger";
 import { type Books, customerName } from "@/ledger/books";
-import { type Invoice, invoiceDue, invoiceTotal } from "@/ledger/invoices";
+import { type Invoice, invoiceDue, invoiceLabel, invoiceTotal } from "@/ledger/invoices";
+import { type History, rowsOf } from "@/ledger/history";
 import { sumBy } from "@/ledger/money";
+import { newestFirst, placeOfInvoice } from "@/ledger/order";
 import { useActions } from "@/features/command/actions";
 import { DocumentRow } from "@/features/shared/document-row";
 import { Money } from "@/features/shared/money";
+import { More } from "@/features/shared/more";
 import { Page } from "@/features/shared/page";
 import { useOpenItem } from "@/features/shared/use-open-item";
 import { useRowFocus } from "@/features/shared/use-row-focus";
@@ -17,7 +20,6 @@ import { Button } from "@/ui/button";
 import { Segmented } from "@/ui/field";
 import { Drawer } from "@/ui/sheet";
 import { EmptyState } from "@/ui/states";
-import { invoiceLabel, isDiscarded } from "./describe";
 import { InvoiceDetails } from "./invoice-details";
 import { InvoiceStatusText } from "./invoice-status";
 import { NEW_INVOICE } from "./use-invoice-draft";
@@ -36,11 +38,19 @@ const EMPTY: Readonly<Record<Filter, readonly [title: string, text: string]>> = 
   all: ["No invoices yet", "Create one to bill a customer."],
 };
 
-const matches = (invoice: Invoice, filter: Filter): boolean => {
-  if (isDiscarded(invoice)) return false;
-  if (filter === "all") return true;
-  return filter === "drafts" ? invoice.state === "DRAFT" : invoiceDue(invoice) > 0;
-};
+/** Only this list goes back further than the work that is open. */
+const ALL: History = { list: "invoices" };
+
+function rowsFor(books: Books, filter: Filter, past: HistoryState): readonly Invoice[] {
+  switch (filter) {
+    case "unpaid":
+      return books.invoices.filter((invoice) => invoiceDue(invoice) > 0).toSorted((a, b) => a.dueDate.localeCompare(b.dueDate));
+    case "drafts":
+      return newestFirst(books.invoices.filter((invoice) => invoice.state === "DRAFT"), placeOfInvoice);
+    case "all":
+      return past.hasArrived ? rowsOf(books, { list: "invoices" }, past.end) : [];
+  }
+}
 
 export function InvoicesScreen() {
   const [filter, setFilter] = useState<Filter>("unpaid");
@@ -75,13 +85,8 @@ interface InvoicesProps {
 }
 
 function Invoices({ books, filter, openId, onOpen, onClose }: InvoicesProps) {
-  const invoices = useMemo(
-    () =>
-      books.invoices
-        .filter((invoice) => matches(invoice, filter))
-        .toSorted((a, b) => (filter === "unpaid" ? a.dueDate.localeCompare(b.dueDate) : b.issueDate.localeCompare(a.issueDate) || (b.number ?? Infinity) - (a.number ?? Infinity))),
-    [books.invoices, filter],
-  );
+  const past = useHistory(filter === "all" ? ALL : null);
+  const invoices = useMemo(() => rowsFor(books, filter, past), [books, filter, past]);
   const ids = useMemo(() => invoices.map((invoice) => invoice.id), [invoices]);
   const { register, remember, restore, actions } = useRowFocus(ids, openId ? onOpen : undefined);
   useActions(actions);
@@ -99,7 +104,7 @@ function Invoices({ books, filter, openId, onOpen, onClose }: InvoicesProps) {
           </p>
         </div>
       )}
-      {invoices.length === 0 ? (
+      {!past.hasArrived ? null : invoices.length === 0 ? (
         <EmptyState title={emptyTitle}>{emptyText}</EmptyState>
       ) : (
         <ul>
@@ -120,6 +125,7 @@ function Invoices({ books, filter, openId, onOpen, onClose }: InvoicesProps) {
           ))}
         </ul>
       )}
+      <More past={past} />
       <Drawer open={openId !== null} onClose={onClose} onClosed={restore}>
         {openId && <InvoiceDetails books={books} id={openId} onDone={onClose} />}
       </Drawer>

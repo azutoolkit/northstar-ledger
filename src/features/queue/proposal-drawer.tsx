@@ -5,7 +5,7 @@ import Link from "next/link";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { today } from "@/data/clock";
 import { useSession } from "@/data/session";
-import { useLedger } from "@/data/use-ledger";
+import { useLedger, useOpened } from "@/data/use-ledger";
 import { type Books, type Proposal, findById, personName, vendorName } from "@/ledger/books";
 import { ZERO, formatMoney } from "@/ledger/money";
 import { assess, billLines, findStops } from "@/ledger/policy";
@@ -13,12 +13,12 @@ import { type Action, useActions } from "@/features/command/actions";
 import { Facts, Section } from "@/features/shared/facts";
 import { dateTime, dueLabel, shortDate } from "@/features/shared/format";
 import { JournalPreview } from "@/features/shared/journal-preview";
+import { Missing } from "@/features/shared/missing";
 import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { SETTLE } from "@/ui/motion";
 import { Drawer, DrawerLayout } from "@/ui/sheet";
-import { EmptyState } from "@/ui/states";
 import { EditForm } from "./edit-form";
 import { Evidence } from "./evidence";
 import { StopNotice } from "./stop-notice";
@@ -36,13 +36,12 @@ interface ProposalDrawerProps {
 }
 
 export function ProposalDrawer({ books, id, intent, onClose, onClosed }: ProposalDrawerProps) {
+  const state = useOpened("proposals", id);
   const proposal = id ? findById(books.proposals, id) : undefined;
   return (
     <Drawer open={id !== null} onClose={onClose} onClosed={onClosed}>
       {!proposal ? (
-        <DrawerLayout title="Not found">
-          <EmptyState title="This proposal does not exist">The link may come from other sample data.</EmptyState>
-        </DrawerLayout>
+        <Missing state={state} title="This proposal does not exist" />
       ) : proposal.status === "PENDING" ? (
         // A new version is a new review: whatever was typed against the old one is dropped.
         <Review key={`${proposal.id}-${proposal.revision}`} books={books} proposal={proposal} intent={intent} onDone={onClose} />

@@ -6,7 +6,7 @@ import { findById } from "@/ledger/books";
 import { type Customer, type InvoiceItem, type InvoiceTerms, invoiceTotal } from "@/ledger/invoices";
 import { type IsoDate, addDays } from "@/ledger/calendar";
 import { type EntryDraft, type JournalLine, credit, debit, post } from "@/ledger/journal";
-import { ZERO, cents, share, sumBy } from "@/ledger/money";
+import { ZERO, add, cents, share, sumBy } from "@/ledger/money";
 import { type Command, applyCommand, postBill } from "@/ledger/commands";
 import type { Result } from "@/ledger/result";
 import { TODAY } from "./clock";
@@ -151,8 +151,8 @@ const postStep = (draft: Omit<EntryDraft, "idempotencyKey">): Step => ({
   on: draft.postingDate,
   run: (books) => {
     const key = `${draft.source.type}-${draft.source.id}-${draft.description}`;
-    const { journal } = must(post(books.journal, books.periods, { ...draft, idempotencyKey: key }, at(draft.postingDate)));
-    return { ...books, journal };
+    const { ledger } = must(post(books, { ...draft, idempotencyKey: key }, at(draft.postingDate)));
+    return { ...books, ...ledger };
   },
 });
 
@@ -161,7 +161,7 @@ const entryStep = (on: IsoDate, type: EntryDraft["source"]["type"], id: string, 
 
 function arrive(books: Books, on: IsoDate, description: string, amount: number): { readonly books: Books; readonly line: BankLine } {
   const line: BankLine = { id: `line-${books.bankLines.length + 1}`, on, description, amount: cents(amount), revision: 1 };
-  return { books: { ...books, bankLines: [...books.bankLines, line] }, line };
+  return { books: { ...books, bankLines: [...books.bankLines, line], bankBalance: add(books.bankBalance, line.amount) }, line };
 }
 
 /** A bank line that is matched the day it arrives: by the agent when only one answer fits, as it would be for real. */
@@ -193,11 +193,11 @@ function billSteps([vendorId, number, billDate, days, amount, account, paidOn]: 
         actorId: "tom",
         idempotencyKey: id,
       };
-      const { journal, entry } = must(post(books.journal, books.periods, draft, at(billDate)));
+      const { ledger, entry } = must(post(books, draft, at(billDate)));
       const bill: Bill = {
         id, vendorId, number, billDate, dueDate: addDays(billDate, days), amount: total, paid: ZERO, account, voided: false, entryId: entry.id,
       };
-      return { ...books, journal, bills: [...books.bills, bill] };
+      return { ...books, ...ledger, bills: [...books.bills, bill] };
     },
   };
   if (!paidOn) return [arrival];
@@ -209,10 +209,10 @@ function billSteps([vendorId, number, billDate, days, amount, account, paidOn]: 
         postingDate: paidOn, source: { type: "BILL_PAYMENT", id }, description: `Payment to ${name}, bill ${number}`,
         lines: [debit("2010", total), credit("2020", total)], actorId: "tom", idempotencyKey: key,
       };
-      const { journal, entry } = must(post(books.journal, books.periods, draft, at(paidOn)));
+      const { ledger, entry } = must(post(books, draft, at(paidOn)));
       return {
         ...books,
-        journal,
+        ...ledger,
         bills: books.bills.map((bill) => (bill.id === id ? { ...bill, paid: total } : bill)),
         billPayments: [...books.billPayments, { id: key, billId: id, on: paidOn, amount: total, entryId: entry.id }],
       };
@@ -235,8 +235,8 @@ function salesSteps(): readonly Step[] {
           postingDate: on, source: { type: "CARD_SALES", id }, description: "Card sales for the week",
           lines: [debit("1030", amount), credit("4010", amount)], actorId: "tom", idempotencyKey: id,
         };
-        const { journal, entry } = must(post(books.journal, books.periods, draft, at(on)));
-        return { ...books, journal, cardBatches: [...books.cardBatches, { id, on, amount, fee, entryId: entry.id }] };
+        const { ledger, entry } = must(post(books, draft, at(on)));
+        return { ...books, ...ledger, cardBatches: [...books.cardBatches, { id, on, amount, fee, entryId: entry.id }] };
       },
     };
     return [sale, arriveAndMatch(addDays(on, 3), "CARD PROCESSOR PAYOUT", gross - fee)];
@@ -388,11 +388,14 @@ export function sampleBooks(): Books {
     policy: { autoLimit: cents(100000), minConfidence: 90, dualApprovalAbove: cents(1000000), salesTaxBps: SALES_TAX_BPS, autoPost: true, autoMatch: true, sendReminders: false },
     documents: [],
     journal: [],
+    balances: {},
+    lastEntry: 0,
     bills: [],
     proposals: [],
     customers: CUSTOMERS,
     invoices: [],
-    bankOpening: cents(4825000),
+    lastInvoice: 0,
+    bankBalance: cents(4825000),
     bankLines: [],
     cardBatches: [],
     billPayments: [],

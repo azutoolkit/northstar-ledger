@@ -1,6 +1,8 @@
-import type { Books } from "@/ledger/books";
+import type { Books, Slice } from "@/ledger/books";
 import type { Command, Outcome } from "@/ledger/commands";
+import type { History, HistoryPage } from "@/ledger/history";
 import type { LedgerErrorCode } from "@/ledger/result";
+import { EMPTY, type Ref } from "@/ledger/working-set";
 import { OURS, SignedOut, errorIn } from "./server";
 import { type LedgerClient, Refused, type Request, type StatementImported, Unreachable, type WorkClient } from "./client";
 
@@ -71,6 +73,20 @@ function invoiceCall(command: InvoiceCommand): Call {
   }
 }
 
+const PATHS = { journal: "entries", bills: "bills", invoices: "invoices", bankLines: "bank-lines", proposals: "proposals" } as const satisfies Record<Ref["list"], string>;
+
+export const pathTo = ({ list, id }: Ref): string => `/v1/${PATHS[list]}/${segment(id)}`;
+
+export function pathOf(history: History, after?: string): string {
+  const query = new URLSearchParams({
+    ...(history.list === "entries" && history.account ? { account: history.account } : {}),
+    ...(history.list === "bills" ? { show: history.show } : {}),
+    ...(after === undefined ? {} : { after }),
+  });
+  const path = `/v1/${history.list === "bankLines" ? "bank-lines" : history.list}`;
+  return query.size > 0 ? `${path}?${query}` : path;
+}
+
 const CODES = {
   not_found: true,
   already_decided: true,
@@ -124,10 +140,32 @@ export class HttpLedgerClient implements LedgerClient {
 
   /** Everybody in a company sees the same books. */
   async load(readerId: string): Promise<Books> {
-    const response = await this.send(readerId, "GET", "/v1/books");
+    return (await this.read(readerId, "/v1/books")) as Books;
+  }
+
+  async page(readerId: string, history: History, after?: string): Promise<HistoryPage> {
+    return (await this.read(readerId, pathOf(history, after))) as HistoryPage;
+  }
+
+  async open(readerId: string, ref: Ref): Promise<Slice> {
+    return this.read(readerId, pathTo(ref)).then(
+      (slice) => slice as Slice,
+      (error: unknown) => {
+        if (error instanceof Refused && error.reason.code === "not_found") return EMPTY;
+        throw error;
+      },
+    );
+  }
+
+  async search(readerId: string, text: string): Promise<Slice> {
+    return (await this.read(readerId, `/v1/search?${new URLSearchParams({ q: text })}`)) as Slice;
+  }
+
+  /** The server is ours, and its specs check its answers against the interface's types. */
+  private async read(readerId: string, path: string): Promise<unknown> {
+    const response = await this.send(readerId, "GET", path);
     if (!response.ok) throw await refusalIn(response);
-    // The server is ours and its answers are checked against the interface's types by its specs.
-    return (await response.json()) as Books;
+    return response.json();
   }
 
   async execute({ key, actorId, command }: Request): Promise<Outcome> {

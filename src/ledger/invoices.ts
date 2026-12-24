@@ -97,3 +97,8 @@ export function creditLines(invoice: Invoice, amount: Cents): readonly JournalLi
 }
 
 export const writeOffLines = (amount: Cents): readonly JournalLine[] => [debit("1025", amount), credit("1020", amount)];
+
+export const invoiceLabel = (invoice: Pick<Invoice, "number">): string => (invoice.number === null ? "Draft invoice" : `Invoice ${invoice.number}`);
+
+/** A draft that was thrown away. It never reached the ledger, so no list mentions it. */
+export const isDiscarded = (invoice: Pick<Invoice, "state" | "number">): boolean => invoice.state === "VOID" && invoice.number === null;

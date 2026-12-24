@@ -2,6 +2,7 @@ import { type BankLine, type BankMatch, type ClearingItem, itemLabel, netOf, sid
 import { type Books, customerName } from "./books";
 import { type Invoice, invoiceDue } from "./invoices";
 import { type Cents, cents, formatMoney, subtract, sumBy } from "./money";
+import { newestFirst, placeOfLine } from "./order";
 
 export interface Suggestion {
   readonly match: BankMatch;
@@ -80,8 +81,15 @@ function fromInvoices(books: Books, line: BankLine): Suggestion | null {
   };
 }
 
+/** The newest line with the same words, going the same way, that went straight to an account. */
+export function lastLike(books: Pick<Books, "bankLines">, line: BankLine): BankLine | undefined {
+  const words = plain(line.description);
+  const like = books.bankLines.filter((other) => other.match?.how.kind === "account" && sideOf(other) === sideOf(line) && plain(other.description) === words);
+  return newestFirst(like, placeOfLine)[0];
+}
+
 function fromHabit(books: Books, line: BankLine): Suggestion | null {
-  const before = books.bankLines.findLast((other) => other.match?.how.kind === "account" && plain(other.description) === plain(line.description) && sideOf(other) === sideOf(line));
+  const before = lastLike(books, line);
   return before?.match?.how.kind === "account" ? { match: before.match.how, reason: "The same as last time", isExact: false } : null;
 }
 

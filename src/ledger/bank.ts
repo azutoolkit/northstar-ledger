@@ -2,7 +2,7 @@ import type { AccountCode } from "./accounts";
 import { type Books, customerName, vendorName } from "./books";
 import type { IsoDate } from "./calendar";
 import { type JournalLine, balanceOf, credit, debit } from "./journal";
-import { type Cents, ZERO, add, cents, subtract, sumBy } from "./money";
+import { type Cents, ZERO, cents, subtract, sumBy } from "./money";
 
 /** What a bank line turned out to be. */
 export type BankMatch =
@@ -97,8 +97,7 @@ export const shortfallOf = (items: readonly ClearingItem[], line: BankLine): Cen
 
 export const unmatchedLines = (books: Books): readonly BankLine[] => books.bankLines.filter((line) => !line.match);
 
-export const bankBalance = (books: Books): Cents => add(books.bankOpening, sumBy(books.bankLines, (line) => line.amount));
-export const cashBalance = (books: Books): Cents => balanceOf(books.journal, "1010");
+export const cashBalance = (books: Books): Cents => balanceOf(books, "1010");
 
 /** Cash moves between clearing and the bank. What the processor or the bank kept is a fee. */
 export function settlementLines(side: "in" | "out", gross: Cents, net: Cents): readonly JournalLine[] {

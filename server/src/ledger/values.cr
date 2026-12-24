@@ -309,11 +309,19 @@ module Northstar
     end
   end
 
-  # --- Everything, as the interface loads it
+  # --- The books, as the interface loads them
 
+  # The lists that never stop growing, or a part of them.
+  value Slice, journal : Array(JournalEntry), bills : Array(Bill), proposals : Array(Proposal), invoices : Array(Invoice),
+    bank_lines : Array(BankLine), card_batches : Array(CardBatch), bill_payments : Array(BillPayment)
+
+  # `next` is the place of the last row, when there are more.
+  value HistoryPage, rows : Slice, next : String?
+
+  # The totals are of everything. The lists that never stop growing hold only what matters now.
   value Snapshot, company : String, people : Array(Person), vendors : Array(Vendor), periods : Array(Period),
-    policy : Policy, journal : Array(JournalEntry), bills : Array(Bill), proposals : Array(Proposal),
-    customers : Array(Customer), invoices : Array(Invoice), bank_opening : Cents, bank_lines : Array(BankLine),
+    policy : Policy, journal : Array(JournalEntry), balances : Hash(String, Cents), last_entry : Int64,
+    bills : Array(Bill), proposals : Array(Proposal), customers : Array(Customer), invoices : Array(Invoice), last_invoice : Int32, bank_balance : Cents, bank_lines : Array(BankLine),
     card_batches : Array(CardBatch), bill_payments : Array(BillPayment), documents : Array(IncomingDocument),
     matching : Bool? = nil
 end

@@ -70,7 +70,10 @@ fail unless it gives the same ones. After changing a rule, run `npx vitest run -
 
 With the server, `src/app/(auth)` holds the screens for signing in, and `src/data/session.tsx` who is signed in.
 
-`load` still returns the whole books, and has to be split into pages for real volumes.
+`load` answers with the working set (`src/ledger/working-set.ts`): the work that is open and whatever the rules need to
+judge it, with every account's balance. It grows with open work and not with the years. Lists that go back further come
+50 rows at a time (`src/ledger/history.ts`), a drawer asks for its own document, and the palette searches everything.
+`use-ledger.tsx` lays these parts over each other, so commands and Undo work on all of them alike.
 
 ## Checks
 

@@ -2,7 +2,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { NOW, TODAY } from "@/data/clock";
 import { sampleBooks } from "@/data/seed";
-import { type BankLine, type BankMatch, bankBalance, cashBalance, unmatchedLines, waitingItems } from "./bank";
+import { type BankLine, type BankMatch, cashBalance, unmatchedLines, waitingItems } from "./bank";
 import { type Books, findById } from "./books";
 import { type Command, applyCommand } from "./commands";
 import { invoiceDue, invoiceStatus } from "./invoices";
@@ -40,11 +40,11 @@ const withLine = (amount: number, description = "SOMETHING", on = TODAY): Books 
 
 function expectReconciled(books: Books) {
   // Whatever separates the bank from the ledger is exactly the lines nobody has explained yet.
-  expect(bankBalance(books) - cashBalance(books)).toBe(sumBy(unmatchedLines(books), (line) => line.amount));
+  expect(books.bankBalance - cashBalance(books)).toBe(sumBy(unmatchedLines(books), (line) => line.amount));
   const waiting = (side: "in" | "out") => sumBy(waitingItems(books).filter((item) => item.side === side), (item) => item.amount);
-  expect(balanceOf(books.journal, "1030")).toBe(waiting("in"));
-  expect(balanceOf(books.journal, "2020")).toBe(waiting("out"));
-  expect(balanceOf(books.journal, "1020")).toBe(sumBy(books.invoices, invoiceDue));
+  expect(balanceOf(books, "1030")).toBe(waiting("in"));
+  expect(balanceOf(books, "2020")).toBe(waiting("out"));
+  expect(balanceOf(books, "1020")).toBe(sumBy(books.invoices, invoiceDue));
   for (const entry of books.journal) expect(checkLines(entry.lines).ok).toBe(true);
 }
 
@@ -62,7 +62,7 @@ describe("the sample bank", () => {
   it("agrees to the cent once every line is explained", () => {
     let books = sample;
     for (const line of unmatchedLines(sample)) books = must(books, matching(line, suggestMatch(books, line)?.match ?? { kind: "account", account: "4010" })).books;
-    expect(bankBalance(books)).toBe(cashBalance(books));
+    expect(books.bankBalance).toBe(cashBalance(books));
     expectReconciled(books);
   });
 });

@@ -97,29 +97,28 @@ function postFor(
   context: Context,
 ): Result<{ books: Books; entry: JournalEntry }> {
   const { type, ...rest } = draft;
-  const posted = post(books.journal, books.periods, { ...rest, source: { type, id: invoice.id }, actorId: context.actorId }, context.now);
+  const posted = post(books, { ...rest, source: { type, id: invoice.id }, actorId: context.actorId }, context.now);
   if (!posted.ok) return posted;
-  return ok({ books: { ...books, journal: posted.value.journal }, entry: posted.value.entry });
+  return ok({ books: { ...books, ...posted.value.ledger }, entry: posted.value.entry });
 }
 
 function finish(books: Books, did: InvoiceCommand["type"], invoice: Invoice, entry?: JournalEntry): Result<Applied> {
   return ok({ books: save(books, invoice), outcome: { kind: "invoice", did, invoice, ...(entry ? { entry } : {}) } });
 }
 
-const nextNumber = (books: Books): number => books.invoices.reduce((next, { number }) => Math.max(next, (number ?? 0) + 1), FIRST_NUMBER);
-
 function finalize(books: Books, command: Extract<InvoiceCommand, { type: "finalize_invoice" }>, context: Context): Result<Applied> {
   const draft = draftWith(books, command, context);
   if (!draft.ok) return draft;
   if (draft.value.issueDate > dateOf(context.now)) return fail("invalid_input", "An invoice cannot be dated in the future.");
-  const invoice: Invoice = { ...draft.value, number: nextNumber(books), state: "ISSUED" };
+  const number = Math.max(books.lastInvoice + 1, FIRST_NUMBER);
+  const invoice: Invoice = { ...draft.value, number, state: "ISSUED" };
   const posted = postFor(
     books, invoice,
     { type: "INVOICE", postingDate: invoice.issueDate, description: labelOf(books, invoice), lines: issueLines(invoice), idempotencyKey: `invoice-${invoice.id}` },
     context,
   );
   if (!posted.ok) return posted;
-  return finish(posted.value.books, command.type, { ...invoice, entryId: posted.value.entry.id }, posted.value.entry);
+  return finish({ ...posted.value.books, lastInvoice: number }, command.type, { ...invoice, entryId: posted.value.entry.id }, posted.value.entry);
 }
 
 function checkAmount(invoice: Invoice, amount: Cents): Result<Cents> {

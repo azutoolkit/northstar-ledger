@@ -2,13 +2,13 @@
 
 import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
-import { type Books, customerName, vendorName } from "@/ledger/books";
-import { invoiceTotal } from "@/ledger/invoices";
-import { type SourceType, totalDebit } from "@/ledger/journal";
-import { formatMoney } from "@/ledger/money";
-import { invoiceLabel, isDiscarded } from "@/features/invoices/describe";
+import { useSearch } from "@/data/use-search";
+import { type Books, type Slice, customerName, vendorName } from "@/ledger/books";
+import { invoiceLabel, invoiceTotal } from "@/ledger/invoices";
+import { newestFirst, placeOfBill, placeOfEntry, placeOfInvoice, placeOfLine, placeOfProposal } from "@/ledger/order";
+import { totalDebit } from "@/ledger/journal";
 import { shortDate } from "@/features/shared/format";
 import { Money } from "@/features/shared/money";
 import { Kbd } from "@/ui/kbd";
@@ -17,9 +17,6 @@ import { type Action, useActionRegistry } from "./actions";
 
 const MOVES = new Set(["row-next", "row-previous"]);
 const GROUP_ORDER = ["Here", "Go to", "Settings"] as const satisfies readonly Action["group"][];
-const MAX_RESULTS = 6;
-/** Entries whose document is found by the same words. */
-const FOUND_ELSEWHERE: ReadonlySet<SourceType> = new Set(["BILL", "INVOICE", "SETTLEMENT", "BANK"]);
 
 interface CommandPaletteProps {
   readonly open: boolean;
@@ -54,42 +51,29 @@ interface Hit {
   readonly href: string;
 }
 
-function search(books: Books, text: string): readonly Hit[] {
-  const wanted = text.trim().toLowerCase();
-  if (wanted.length < 2) return [];
-  const has = (...fields: string[]) => fields.some((field) => field.toLowerCase().includes(wanted));
-  const proposals = books.proposals
-    .filter((proposal) => proposal.status === "PENDING" && has(vendorName(books, proposal.vendorId), proposal.billNumber))
-    .map((proposal): Hit => ({
-      id: proposal.id, title: `${vendorName(books, proposal.vendorId)}, ${proposal.billNumber}, in the queue`,
-      detail: <Money amount={proposal.amount} />, href: `/?proposal=${proposal.id}`,
-    }));
-  const bills = books.bills
-    .filter((bill) => has(vendorName(books, bill.vendorId), bill.number))
-    .toReversed()
-    .map((bill): Hit => ({
-      id: bill.id, title: `${vendorName(books, bill.vendorId)}, bill ${bill.number}`,
-      detail: <Money amount={bill.amount} />, href: `/bills?bill=${bill.id}`,
-    }));
-  const invoices = books.invoices
-    .filter((invoice) => !isDiscarded(invoice) && has(customerName(books, invoice.customerId), invoiceLabel(invoice)))
-    .toReversed()
-    .map((invoice): Hit => ({
-      id: invoice.id, title: `${customerName(books, invoice.customerId)}, ${invoiceLabel(invoice).toLowerCase()}`,
-      detail: <Money amount={invoiceTotal(invoice)} />, href: `/invoices?invoice=${invoice.id}`,
-    }));
-  const bankLines = books.bankLines
-    .filter((line) => has(line.description, formatMoney(line.amount)))
-    .toReversed()
-    .map((line): Hit => ({ id: line.id, title: `Bank, ${line.description}, ${shortDate(line.on)}`, detail: <Money amount={line.amount} />, href: `/bank?line=${line.id}` }));
-  const entries = books.journal
-    .filter((entry) => !FOUND_ELSEWHERE.has(entry.source.type) && has(entry.description, String(entry.number)))
-    .toReversed()
-    .map((entry): Hit => ({
-      id: entry.id, title: `Entry ${entry.number}, ${entry.description}`,
-      detail: <Money amount={totalDebit(entry.lines)} />, href: `/ledger?entry=${entry.id}`,
-    }));
-  return [proposals, bills, invoices, bankLines, entries].flatMap((hits) => hits.slice(0, MAX_RESULTS));
+/** What was found, as lines of the palette, the newest of each kind first. */
+function hitsIn(found: Slice, books: Books): readonly Hit[] {
+  const proposals = newestFirst(found.proposals, placeOfProposal).map((proposal): Hit => ({
+    id: proposal.id, title: `${vendorName(books, proposal.vendorId)}, ${proposal.billNumber}, in the queue`,
+    detail: <Money amount={proposal.amount} />, href: `/?proposal=${proposal.id}`,
+  }));
+  const bills = newestFirst(found.bills, placeOfBill).map((bill): Hit => ({
+    id: bill.id, title: `${vendorName(books, bill.vendorId)}, bill ${bill.number}`,
+    detail: <Money amount={bill.amount} />, href: `/bills?bill=${bill.id}`,
+  }));
+  const invoices = newestFirst(found.invoices, placeOfInvoice).map((invoice): Hit => ({
+    id: invoice.id, title: `${customerName(books, invoice.customerId)}, ${invoiceLabel(invoice).toLowerCase()}`,
+    detail: <Money amount={invoiceTotal(invoice)} />, href: `/invoices?invoice=${invoice.id}`,
+  }));
+  const bankLines = newestFirst(found.bankLines, placeOfLine).map((line): Hit => ({
+    id: line.id, title: `Bank, ${line.description}, ${shortDate(line.on)}`,
+    detail: <Money amount={line.amount} />, href: `/bank?line=${line.id}`,
+  }));
+  const entries = newestFirst(found.journal, placeOfEntry).map((entry): Hit => ({
+    id: entry.id, title: `Entry ${entry.number}, ${entry.description}`,
+    detail: <Money amount={totalDebit(entry.lines)} />, href: `/ledger?entry=${entry.id}`,
+  }));
+  return [...proposals, ...bills, ...invoices, ...bankLines, ...entries];
 }
 
 function Palette({ onChoose }: { readonly onChoose: (run: () => void) => void }) {
@@ -101,24 +85,43 @@ function Palette({ onChoose }: { readonly onChoose: (run: () => void) => void })
   const [actions] = useState(() => registry.current().filter((action) => !MOVES.has(action.id) && action.isReady?.() !== false));
   const wanted = text.trim().toLowerCase();
   const matching = actions.filter((action) => action.label.toLowerCase().includes(wanted));
-  const hits = useMemo(() => (books ? search(books, text) : []), [books, text]);
+  const { found, state } = useSearch(text);
+  const hits = useMemo(() => (books ? hitsIn(found, books) : []), [books, found]);
+  const goTo = useCallback((hit: Hit) => onChoose(() => router.push(hit.href)), [onChoose, router]);
+
+  // Enter can come before the answer does. It is kept for what was typed, not spent on what was found before.
+  const [isWaiting, setWaiting] = useState(false);
+  const chooseWhenFound = (event: KeyboardEvent) => {
+    if (event.key !== "Enter" || state !== "searching" || (hits.length === 0 && matching.length > 0)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setWaiting(true);
+  };
+  const [first] = hits;
+  useEffect(() => {
+    if (isWaiting && state === "ready" && first) goTo(first);
+  }, [isWaiting, state, first, goTo]);
+
   const groups = GROUP_ORDER.map((group) => [group, matching.filter((action) => action.group === group)] as const).filter(([, items]) => items.length > 0);
 
   return (
-    <Command label="Command palette" shouldFilter={false} loop className="flex max-h-[inherit] flex-col">
+    <Command label="Command palette" shouldFilter={false} loop onKeyDownCapture={chooseWhenFound} className="flex max-h-[inherit] flex-col">
       <Command.Input
         data-autofocus
         value={text}
-        onValueChange={setText}
+        onValueChange={(next) => {
+          setWaiting(false);
+          setText(next);
+        }}
         placeholder="Search or type a command"
         className="h-13 w-full shrink-0 border-b bg-transparent px-5 text-base outline-none placeholder:text-muted"
       />
       <Command.List className="overflow-y-auto overscroll-contain p-1.5">
-        <Command.Empty className="px-4 py-10 text-center text-muted">Nothing matches “{text}”</Command.Empty>
+        <Command.Empty className="px-4 py-10 text-center text-muted">{state === "searching" ? "Searching" : state === "failed" ? "The ledger could not be reached" : `Nothing matches “${text}”`}</Command.Empty>
         {hits.length > 0 && (
           <PaletteGroup heading="Found">
             {hits.map((hit) => (
-              <PaletteItem key={hit.id} value={hit.id} onSelect={() => onChoose(() => router.push(hit.href))}>
+              <PaletteItem key={hit.id} value={hit.id} onSelect={() => goTo(hit)}>
                 <span className="truncate">{hit.title}</span>
                 {hit.detail}
               </PaletteItem>

@@ -1,8 +1,8 @@
 import type { AccountCode } from "./accounts";
-import { type IsoDate, type Period, daysBetween } from "./calendar";
+import { type IsoDate, daysBetween } from "./calendar";
 import type { BankLine, BillPayment, CardBatch } from "./bank";
 import type { Customer, Invoice } from "./invoices";
-import type { JournalEntry } from "./journal";
+import type { Ledger } from "./journal";
 import { type Cents, ZERO, subtract } from "./money";
 
 export interface Person {
@@ -102,20 +102,23 @@ export interface IncomingDocument {
   readonly addedAt: string;
 }
 
-/** Everything the ledger knows. Commands take one and answer with the next. */
-export interface Books {
+/**
+ * What the ledger knows. Commands take one and answer with the next. The lists in `Slice` grow for ever, so the books may
+ * hold only the part that matters now (`working-set.ts`); everything else is always whole.
+ */
+export interface Books extends Ledger {
   readonly company: string;
   readonly people: readonly Person[];
   readonly vendors: readonly Vendor[];
-  readonly periods: readonly Period[];
   readonly policy: PolicySettings;
-  readonly journal: readonly JournalEntry[];
   readonly bills: readonly Bill[];
   readonly proposals: readonly Proposal[];
   readonly customers: readonly Customer[];
   readonly invoices: readonly Invoice[];
-  /** What the bank account held before its first line here. */
-  readonly bankOpening: Cents;
+  /** The number of the invoice finalized last, or 0. */
+  readonly lastInvoice: number;
+  /** What the bank account holds, with every line that came in. */
+  readonly bankBalance: Cents;
   readonly bankLines: readonly BankLine[];
   readonly cardBatches: readonly CardBatch[];
   readonly billPayments: readonly BillPayment[];
@@ -123,6 +126,10 @@ export interface Books {
   /** New bank lines are being compared with the books. */
   readonly matching?: boolean;
 }
+
+/** The lists that grow with every day of business. */
+export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments"] as const;
+export type Slice = Pick<Books, (typeof GROWING)[number]>;
 
 export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";
 

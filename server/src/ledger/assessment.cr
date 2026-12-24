@@ -70,8 +70,7 @@ module Northstar
     end
 
     def duplicate_of(proposal : Proposal) : Bill?
-      number = proposal.bill_number.downcase
-      @books.other_bills(proposal).find { |bill| bill.number.downcase == number }
+      @books.duplicate_of(proposal)
     end
 
     private def bank_changed?(proposal : Proposal) : Bool
@@ -81,14 +80,14 @@ module Northstar
     end
 
     private def evidence(proposal : Proposal) : Array(String)
-      earlier = @books.other_bills(proposal)
+      earlier = @books.recent_bills(proposal.vendor_id).reject { |bill| bill.proposal_id == proposal.id }
       familiar = earlier.size >= FAMILIAR_BILLS
       usual = usual_amount?(proposal.amount, earlier)
       order = proposal.purchase_order
       {
         "history"  => familiar,
         "amount"   => usual,
-        "account"  => earlier.last?.try(&.account) == proposal.account,
+        "account"  => earlier.first?.try(&.account) == proposal.account,
         "expected" => order ? order.amount == proposal.amount : familiar && usual,
         "document" => proposal.document.lines.sum(&.amount) == proposal.amount,
       }.select { |_, passed| passed }.keys

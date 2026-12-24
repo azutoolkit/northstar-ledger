@@ -3,7 +3,7 @@ require "../ledger/values"
 require "../ledger/refusal"
 
 module Northstar
-  value OrganizationRow, id : Int64, name : String, bank_opening : Cents, fixed_now : Time?
+  value OrganizationRow, id : Int64, name : String, bank_balance : Cents, fixed_now : Time?
   value EntryRow, id : String, number : Int64, posting_date : Day, source_type : SourceType, source_id : String,
     description : String, actor_id : String, idempotency_key : String, reverses_id : String?, posted_at : Time do
     def with(lines : Array(JournalLine)) : JournalEntry
@@ -184,13 +184,23 @@ module Northstar
       rows(:bills).where(id: id).first(as: Bill)
     end
 
-    # The bills of a vendor that count, without the one this proposal may have become itself.
-    def other_bills(proposal : Proposal) : Array(Bill)
-      ordered(:bills).where(vendor_id: proposal.vendor_id, voided: false).all(as: Bill).reject { |bill| bill.proposal_id == proposal.id }
+    # How far back a vendor's bills say anything about the next one.
+    RECENT_BILLS = 12
+
+    # A vendor's last bills that count, the newest first.
+    def recent_bills(vendor_id : String) : Array(Bill)
+      ids = ids_from(<<-SQL, vendor_id)
+        SELECT id FROM bills WHERE org_id = $1 AND vendor_id = $2 AND NOT voided ORDER BY bill_date DESC, id COLLATE "C" DESC LIMIT #{RECENT_BILLS}
+        SQL
+      ids.compact_map { |id| bill(id) }
     end
 
-    def last_bill_account(vendor_id : String) : String?
-      rows(:bills).select(:account).where(vendor_id: vendor_id, voided: false).order(position: :desc).limit(1).first(as: String)
+    # Another bill of this vendor with the same number.
+    def duplicate_of(proposal : Proposal) : Bill?
+      ids_from(<<-SQL, proposal.vendor_id, proposal.bill_number, proposal.id).first?.try { |id| bill(id) }
+        SELECT id FROM bills
+        WHERE org_id = $1 AND vendor_id = $2 AND lower(number) = lower($3) AND NOT voided AND proposal_id IS DISTINCT FROM $4
+        SQL
     end
 
     def add_bill(bill : Bill) : Nil
@@ -414,11 +424,17 @@ module Northstar
 
     # What a line with the same words, going the same way, was last charged to.
     def last_account_match(line : BankLine) : AccountMatch?
-      wanted = Matching.plain(line.description)
-      rows(:bank_lines).where_not_null(:match).order(position: :desc).all(as: BankLine).each do |other|
-        how = other.match.try(&.how)
-        return how if how.is_a?(AccountMatch) && other.inward? == line.inward? && Matching.plain(other.description) == wanted
-      end
+      id = ids_from(Books.habit("$2", "$3"), Matching.plain(line.description), line.inward?).first?
+      id.try { |found| bank_line(found) }.try(&.match).try(&.how).as?(AccountMatch)
+    end
+
+    # Finds the newest line with these words, going this way, that went straight to an account.
+    def self.habit(words : String, inward : String) : String
+      <<-SQL
+        SELECT id FROM bank_lines WHERE org_id = $1 AND match #>> '{how,kind}' = 'account'
+          AND md5(plain_words(description)) = md5(#{words}) AND (amount_cents > 0) = #{inward}
+        ORDER BY on_date DESC, id COLLATE "C" DESC LIMIT 1
+        SQL
     end
 
     # Points clearing items at the bank line that settled them, or frees them again. An invoice whose payment moved
@@ -446,6 +462,10 @@ module Northstar
       DATABASE.insert.into(:commands).values(
         org_id: org_id, key: key, actor_id: receipt.actor_id, command: receipt.command, outcome: receipt.outcome, done_at: now,
       ).commit
+    end
+
+    private def ids_from(sql : String, *args) : Array(String)
+      DATABASE.with_connection(&.query_all(sql, org_id, *args, as: String))
     end
 
     private def rows(table : Symbol) : CQL::Query

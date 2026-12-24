@@ -34,6 +34,13 @@ module Northstar
       ) ORDER BY invoice.id
       SQL
 
+    MISKEPT = <<-SQL
+      SELECT COALESCE(kept.account, line.account) FROM (SELECT * FROM account_balances WHERE org_id = $1) AS kept
+      FULL JOIN (SELECT account, SUM(debit_cents - credit_cents) AS total FROM journal_lines WHERE org_id = $1 GROUP BY account) AS line
+        ON line.account = kept.account
+      WHERE kept.balance_cents IS DISTINCT FROM line.total ORDER BY 1
+      SQL
+
     def organizations : Array(Int64)
       DATABASE.query.from(:organizations).select(:id).order(id: :asc).all(as: Int64)
     end
@@ -49,6 +56,9 @@ module Northstar
         next if balance == expected
         found << "#{Chart.find(account).name} is #{Money.format(balance)}, and its documents come to #{Money.format(expected)}"
       end
+      found.concat ids(MISKEPT, org_id).map { |code| "The kept balance of #{Chart.find(code).name} is not the sum of its lines" }
+      kept = amount("SELECT bank_balance_cents - bank_opening_cents FROM organizations WHERE id = $1", org_id)
+      found << "The kept bank balance is not the sum of the bank's lines" unless kept == amount("SELECT SUM(amount_cents) FROM bank_lines WHERE org_id = $1", org_id)
       found
     end
 

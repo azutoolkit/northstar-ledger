@@ -1,6 +1,8 @@
-import type { Books } from "@/ledger/books";
+import type { Books, Slice } from "@/ledger/books";
 import type { Command, Outcome } from "@/ledger/commands";
+import type { History, HistoryPage } from "@/ledger/history";
 import type { LedgerError } from "@/ledger/result";
+import type { Ref } from "@/ledger/working-set";
 
 /** The ledger looked at the request and said no. Trying again unchanged gives the same answer. */
 export class Refused extends Error {
@@ -48,8 +50,14 @@ export interface WorkClient {
 export interface LedgerClient {
   /** Missing when nobody is there to do it. */
   readonly work?: WorkClient;
-  /** The books as this person may see them. */
+  /** The part of the books that matters now, as this person may see it. */
   load(readerId: string): Promise<Books>;
+  /** What came before: the rows after a place in a list, and all their drawers show. */
+  page(readerId: string, history: History, after?: string): Promise<HistoryPage>;
+  /** One document with all its drawer shows. Empty when there is none. */
+  open(readerId: string, ref: Ref): Promise<Slice>;
+  /** The newest few of everything that mentions a text. */
+  search(readerId: string, text: string): Promise<Slice>;
   execute(request: Request): Promise<Outcome>;
 }
 

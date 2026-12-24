@@ -21,7 +21,7 @@ module Northstar::Specs
   end
 
   private def self.judgements(org_id : Int64) : NamedTuple(proposals: Array(JSON::Any), bankLines: Array(JSON::Any))
-    snapshot = SnapshotReader.read(org_id)
+    snapshot = SnapshotReader.read_all(org_id)
     Books.change(org_id) do |books|
       assessor, matching = Assessor.new(books), Matching.new(books)
       proposals = snapshot.proposals.map do |proposal|
@@ -34,6 +34,43 @@ module Northstar::Specs
         json({id: line.id, suggestion: {match: found.match, reason: found.reason, isExact: found.exact}})
       end
       {proposals: proposals, bankLines: lines}
+    end
+  end
+
+  LISTS = %w[journal bills proposals invoices bankLines cardBatches billPayments]
+
+  # Which rows of each list were sent. That each is sent as it is, is compared with the whole books.
+  private def self.ids_in(slice : JSON::Any, whole : Hash(String, JSON::Any)) : JSON::Any
+    ids = LISTS.to_h do |list|
+      rows = slice[list].as_a
+      rows.each { |row| row.should eq whole["#{list}/#{row["id"]}"] }
+      {list, rows.map(&.["id"])}
+    end
+    json(ids)
+  end
+
+  # Every page, a few opened documents and some searches, as the interface answered them from its own copy.
+  private def self.compare_reading(company : Company, reading : JSON::Any) : Nil
+    books = company.books
+    whole = LISTS.flat_map { |list| books[list].as_a.map { |row| {"#{list}/#{row["id"]}", row} } }.to_h
+    reading["pages"].as_a.each do |list|
+      path = list["path"].as_s
+      after = nil
+      list["pages"].as_a.each do |page|
+        address = after ? "#{path}#{path.includes?('?') ? '&' : '?'}#{URI::Params.encode({"after" => after})}" : path
+        answer = JSON.parse(company.get(address).body)
+        after = answer["next"]?.try(&.as_s)
+        {address, ids_in(answer["rows"], whole), after}.should eq({address, page["rows"], page["next"]?.try(&.as_s)})
+      end
+      after.should be_nil
+    end
+    reading["opened"].as_a.each do |one|
+      path = one["path"].as_s
+      {path, ids_in(JSON.parse(company.get(path).body), whole)}.should eq({path, one["rows"]})
+    end
+    reading["searches"].as_a.each do |search|
+      text = search["text"].as_s
+      {text, ids_in(JSON.parse(company.get("/v1/search?#{URI::Params.encode({"q" => text})}").body), whole)}.should eq({text, search["rows"]})
     end
   end
 
@@ -63,11 +100,15 @@ module Northstar::Specs
           here = judgements(company.org_id)
           {where, here[:proposals]}.should eq({where, judged["proposals"].as_a})
           {where, here[:bankLines]}.should eq({where, judged["bankLines"].as_a})
+          open_books = company.open_books
+          part = json(LISTS.to_h { |list| {list, open_books[list].as_a.map(&.["id"])} })
+          {where, part}.should eq({where, judged["part"]})
         end
         books = company.books
         expected(JSON.parse(SampleCompany::BOOKS), walk["changes"]).as_h.each do |list, items|
           {list, books[list]}.should eq({list, items})
         end
+        compare_reading(company, walk["reading"])
         LedgerCheck.problems(company.org_id).should be_empty
       end
     end

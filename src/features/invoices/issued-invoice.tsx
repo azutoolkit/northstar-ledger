@@ -7,7 +7,7 @@ import { useLedger } from "@/data/use-ledger";
 import { type Books, customerName, findById, personName } from "@/ledger/books";
 import { isIsoDate, isPeriodOpen } from "@/ledger/calendar";
 import {
-  type Invoice, amountCredited, amountPaid, creditLines, invoiceDue, invoiceStatus, invoiceTotal, itemTotal, paymentLines, salesTax, subtotal, writeOffLines,
+  type Invoice, amountCredited, amountPaid, creditLines, invoiceDue, invoiceLabel, invoiceStatus, invoiceTotal, itemTotal, paymentLines, salesTax, subtotal, writeOffLines,
 } from "@/ledger/invoices";
 import { voidable } from "@/ledger/invoicing";
 import { type JournalLine, entriesOf, reversedLines } from "@/ledger/journal";
@@ -22,7 +22,7 @@ import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { DrawerLayout } from "@/ui/sheet";
-import { invoiceLabel, percent } from "./describe";
+import { percent } from "./describe";
 import { InvoiceStatusText } from "./invoice-status";
 import { useInvoiceCommands } from "./use-invoice-commands";
 

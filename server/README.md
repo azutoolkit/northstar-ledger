@@ -45,6 +45,18 @@ and so on. `GET /v1/openapi.json` describes them all.
   That keeps entry numbers without gaps and limits one organization to as many commands as the database can run in a row.
 - A refusal is `{"error": {"code", "message"}}` and leaves nothing behind.
 
+## Reading
+
+- `GET /v1/books` answers with the work that is open, whatever the rules look at to judge it, and every account's
+  balance. It grows with open work, not with history.
+- `GET /v1/entries`, `/v1/bills`, `/v1/invoices` and `/v1/bank-lines` go back to the first day, newest first, 50 rows at
+  a time. `next` is the place of the last row: send it as `after`. What is posted meanwhile neither hides a row nor shows
+  one twice.
+- Each row comes with what belongs to it, and so does one document: `GET /v1/entries/:id` and the like.
+- `GET /v1/search?q=` finds the newest few of everything that mentions a text.
+
+Balances are kept by triggers as entries are posted, and `northstar check` compares them with the lines they came from.
+
 ## Signing in
 
 There is no sign-up page. `bin/northstar company:create "Harbor Coffee" "Ada Marsh" ada@harbor.example` makes a company
@@ -67,6 +79,8 @@ arrive.
 
 `northstar work` does what nobody should wait for. PostgreSQL says what there is to do and what is done; Redis only
 carries it.
+
+After restoring PostgreSQL from a backup, empty Redis as well: it remembers work the restored database has not done yet.
 
 - A change that needs work adds a row to `job_outbox` in its own transaction. The worker hands rows to JoobQ, and hands
   over again whatever is still open after ten minutes. An empty Redis delays work and loses none.

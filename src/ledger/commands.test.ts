@@ -34,13 +34,13 @@ function expectSound(books: Books) {
   const lines = books.journal.flatMap((entry) => entry.lines);
   expect(totalDebit(lines)).toBe(totalCredit(lines));
   for (const entry of books.journal) expect(checkLines(entry.lines).ok).toBe(true);
-  expect(balanceOf(books.journal, "2010")).toBe(sumBy(books.bills, amountDue));
+  expect(balanceOf(books, "2010")).toBe(sumBy(books.bills, amountDue));
 }
 
 describe("the sample books", () => {
   it("balance, and payables equal the open bills", () => expectSound(sample));
   it("have no overdrawn or unsettled account", () => {
-    for (const { code } of ACCOUNTS) expect(balanceOf(sample.journal, code)).toBeGreaterThanOrEqual(0);
+    for (const { code } of ACCOUNTS) expect(balanceOf(sample, code)).toBeGreaterThanOrEqual(0);
   });
   it("hold one proposal for each reason to look", () => {
     const tiers = sample.proposals.map((proposal) => [proposal.id, assess(sample, proposal).tier, assess(sample, proposal).stops.map((s) => s.kind).join()]);

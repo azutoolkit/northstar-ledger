@@ -14,24 +14,24 @@ module Northstar
     def create(snapshot : Snapshot = Snapshot.from_json(BOOKS)) : Int64
       DATABASE.transaction do
         org_id = add_organization(snapshot)
-        Books.new(OrganizationRow.new(id: org_id, name: snapshot.company, bank_opening: snapshot.bank_opening, fixed_now: NOW)).try do |books|
-          add_parties(org_id, snapshot)
-          # The history was posted while its months were open.
-          snapshot.periods.each { |period| add_period(org_id, period) }
-          snapshot.journal.each { |entry| books.add_entry(entry) }
-          add_documents(books, snapshot)
-          lock_periods(org_id, snapshot.periods)
-        end
+        books = Books.view(org_id, &.itself)
+        add_parties(org_id, snapshot)
+        # The history was posted while its months were open.
+        snapshot.periods.each { |period| add_period(org_id, period) }
+        snapshot.journal.each { |entry| books.add_entry(entry) }
+        add_documents(books, snapshot)
+        lock_periods(org_id, snapshot.periods)
         org_id
       end || raise "The sample company could not be created"
     end
 
     private def add_organization(snapshot : Snapshot) : Int64
       policy = snapshot.policy
+      opening = snapshot.bank_balance - snapshot.bank_lines.sum(&.amount)
       DATABASE.insert.into(:organizations).values(
         name: snapshot.company, auto_limit_cents: policy.auto_limit, min_confidence: policy.min_confidence,
         dual_approval_above_cents: policy.dual_approval_above, sales_tax_bps: policy.sales_tax_bps,
-        bank_opening_cents: snapshot.bank_opening, fixed_now: NOW, auto_post: policy.auto_post,
+        bank_opening_cents: opening, bank_balance_cents: opening, fixed_now: NOW, auto_post: policy.auto_post,
         auto_match: policy.auto_match, send_reminders: policy.send_reminders,
       ).last_insert_id
     end

@@ -2,19 +2,23 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { type BankLine, bankBalance, cashBalance, netOf, unmatchedLines, waitingItems } from "@/ledger/bank";
+import { type HistoryState, useHistory, useOpened } from "@/data/use-ledger";
+import { type BankLine, cashBalance, netOf, unmatchedLines, waitingItems } from "@/ledger/bank";
 import { type Books, findById } from "@/ledger/books";
+import { type History, rowsOf } from "@/ledger/history";
 import { suggestMatch } from "@/ledger/matching";
 import { cents, subtract } from "@/ledger/money";
 import { useActions } from "@/features/command/actions";
 import { DocumentRow } from "@/features/shared/document-row";
 import { dayLabel } from "@/features/shared/format";
+import { Missing } from "@/features/shared/missing";
 import { Money } from "@/features/shared/money";
+import { More } from "@/features/shared/more";
 import { Page } from "@/features/shared/page";
 import { useOpenItem } from "@/features/shared/use-open-item";
 import { useRowFocus } from "@/features/shared/use-row-focus";
 import { Segmented } from "@/ui/field";
-import { Drawer, DrawerLayout } from "@/ui/sheet";
+import { Drawer } from "@/ui/sheet";
 import { EmptyState } from "@/ui/states";
 import { ImportStatement } from "./import-statement";
 import { LineMatcher } from "./line-matcher";
@@ -42,13 +46,16 @@ interface Row {
   readonly on: BankLine["on"];
 }
 
-function rowsFor(books: Books, filter: Filter): readonly Row[] {
+/** Only this list goes back further than the work that is open. */
+const MATCHED: History = { list: "bankLines" };
+
+function rowsFor(books: Books, filter: Filter, past: HistoryState): readonly Row[] {
   if (filter === "waiting") {
     return waitingItems(books).map((item) => ({
       id: item.entryId, title: item.name, detail: item.detail, amount: item.side === "in" ? netOf(item) : cents(-item.amount), on: item.on,
     }));
   }
-  const lines = filter === "open" ? unmatchedLines(books) : books.bankLines.filter((line) => line.match).toReversed();
+  const lines = filter === "open" ? unmatchedLines(books) : past.hasArrived ? rowsOf(books, { list: "bankLines" }, past.end) : [];
   return lines.map((line) => ({
     id: line.id, title: line.description, amount: line.amount, on: line.on,
     detail: filter === "open" ? (suggestMatch(books, line)?.reason ?? "Nothing explains this yet") : line.amount > 0 ? "Money in" : "Money out",
@@ -77,7 +84,10 @@ export function BankScreen() {
 function Bank({ books, filter }: { readonly books: Books; readonly filter: Filter }) {
   const router = useRouter();
   const { id: openId, open, close } = useOpenItem("line");
-  const rows = useMemo(() => rowsFor(books, filter), [books, filter]);
+  const state = useOpened("bankLines", openId);
+  const line = openId ? findById(books.bankLines, openId) : undefined;
+  const past = useHistory(filter === "matched" ? MATCHED : null);
+  const rows = useMemo(() => rowsFor(books, filter, past), [books, filter, past]);
   const ids = useMemo(() => rows.map((row) => row.id), [rows]);
   const { register, remember, restore, actions } = useRowFocus(ids, openId ? open : undefined);
   useActions(actions);
@@ -86,7 +96,7 @@ function Bank({ books, filter }: { readonly books: Books; readonly filter: Filte
   return (
     <>
       {filter === "open" && <Agreement books={books} />}
-      {rows.length === 0 ? (
+      {!past.hasArrived ? null : rows.length === 0 ? (
         <EmptyState title={emptyTitle}>{emptyText}</EmptyState>
       ) : (
         <ul>
@@ -107,8 +117,9 @@ function Bank({ books, filter }: { readonly books: Books; readonly filter: Filte
           ))}
         </ul>
       )}
+      <More past={past} />
       <Drawer open={openId !== null} onClose={close} onClosed={restore}>
-        {openId && <LineDetails books={books} line={findById(books.bankLines, openId)} onDone={close} />}
+        {line ? <LineDetails books={books} line={line} onDone={close} /> : <Missing state={state} title="This bank line does not exist" />}
       </Drawer>
     </>
   );
@@ -116,7 +127,7 @@ function Bank({ books, filter }: { readonly books: Books; readonly filter: Filte
 
 /** What the bank holds, and how far the ledger is from it. */
 function Agreement({ books }: { readonly books: Books }) {
-  const bank = bankBalance(books);
+  const bank = books.bankBalance;
   const gap = subtract(bank, cashBalance(books));
   const agrees = !books.matching && unmatchedLines(books).length === 0;
   return (
@@ -133,14 +144,7 @@ function Agreement({ books }: { readonly books: Books }) {
   );
 }
 
-function LineDetails({ books, line, onDone }: { readonly books: Books; readonly line: BankLine | undefined; readonly onDone: () => void }) {
-  if (!line) {
-    return (
-      <DrawerLayout title="Not found">
-        <EmptyState title="This bank line does not exist">The link may come from other sample data.</EmptyState>
-      </DrawerLayout>
-    );
-  }
+function LineDetails({ books, line, onDone }: { readonly books: Books; readonly line: BankLine; readonly onDone: () => void }) {
   const key = `${line.id}-${line.revision}`;
   return line.match ? <MatchedLine key={key} books={books} line={line} match={line.match} /> : <LineMatcher key={key} books={books} line={line} onDone={onDone} />;
 }

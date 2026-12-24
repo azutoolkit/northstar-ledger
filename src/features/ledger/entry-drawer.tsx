@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
-import { useLedger } from "@/data/use-ledger";
+import { useLedger, useOpened } from "@/data/use-ledger";
 import { type Books, findById, personName } from "@/ledger/books";
 import { reversibleBill } from "@/ledger/commands";
 import { type JournalEntry, type SourceType, findReversal, totalDebit } from "@/ledger/journal";
@@ -10,10 +10,10 @@ import { Facts, Section } from "@/features/shared/facts";
 import { dateTime, longDate } from "@/features/shared/format";
 import { JournalPreview } from "@/features/shared/journal-preview";
 import { linkStyle } from "@/features/shared/link-style";
+import { Missing } from "@/features/shared/missing";
 import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
 import { Drawer, DrawerLayout } from "@/ui/sheet";
-import { EmptyState } from "@/ui/states";
 import { useToasts } from "@/ui/toast";
 
 export const SOURCE_LABELS: Readonly<Record<SourceType, string>> = {
@@ -39,15 +39,14 @@ interface EntryDrawerProps {
 }
 
 export function EntryDrawer({ books, id, onOpen, onClose, onClosed }: EntryDrawerProps) {
+  const state = useOpened("journal", id);
   const entry = id ? findById(books.journal, id) : undefined;
   return (
     <Drawer open={id !== null} onClose={onClose} onClosed={onClosed}>
       {entry ? (
         <Entry key={entry.id} books={books} entry={entry} onOpen={onOpen} />
       ) : (
-        <DrawerLayout title="Not found">
-          <EmptyState title="This entry does not exist">The link may come from other sample data.</EmptyState>
-        </DrawerLayout>
+        <Missing state={state} title="This entry does not exist" />
       )}
     </Drawer>
   );

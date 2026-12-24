@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { today } from "@/data/clock";
+import { useHistory, useOpened } from "@/data/use-ledger";
 import { accountOf } from "@/ledger/accounts";
 import { type Bill, type BillStatus, type Books, amountDue, billStatus, findById, vendorName } from "@/ledger/books";
+import { type History, rowsOf } from "@/ledger/history";
 import { entriesOf } from "@/ledger/journal";
 import { sumBy } from "@/ledger/money";
 import { useActions } from "@/features/command/actions";
@@ -13,7 +15,9 @@ import { EntryHistory } from "@/features/shared/entry-history";
 import { Facts } from "@/features/shared/facts";
 import { dueLabel, longDate, partlyPaidLabel } from "@/features/shared/format";
 import { linkStyle } from "@/features/shared/link-style";
+import { Missing } from "@/features/shared/missing";
 import { Money } from "@/features/shared/money";
+import { More } from "@/features/shared/more";
 import { Page } from "@/features/shared/page";
 import { useOpenItem } from "@/features/shared/use-open-item";
 import { useRowFocus } from "@/features/shared/use-row-focus";
@@ -30,8 +34,13 @@ const FILTERS = [
 ] as const satisfies readonly { value: Filter; label: string }[];
 
 const isUnpaid = (bill: Bill): boolean => amountDue(bill) > 0;
-const matches = (bill: Bill, filter: Filter): boolean =>
-  filter === "all" || (filter === "unpaid" ? isUnpaid(bill) : billStatus(bill, today()) === "Paid");
+
+/** What is unpaid is always at hand, and shown by when it is due. The rest goes back for ever, newest first. */
+const HISTORY = {
+  unpaid: null,
+  paid: { list: "bills", show: "paid" },
+  all: { list: "bills", show: "all" },
+} as const satisfies Record<Filter, History | null>;
 
 export function BillsScreen() {
   const [filter, setFilter] = useState<Filter>("unpaid");
@@ -44,14 +53,14 @@ export function BillsScreen() {
 
 function Bills({ books, filter }: { readonly books: Books; readonly filter: Filter }) {
   const { id: openId, open, close } = useOpenItem("bill");
-  const bills = useMemo(
-    () =>
-      books.bills
-        .filter((bill) => matches(bill, filter))
-        // Unpaid: what is due first. Otherwise: what is newest.
-        .toSorted((a, b) => (filter === "unpaid" ? a.dueDate.localeCompare(b.dueDate) : b.billDate.localeCompare(a.billDate))),
-    [books.bills, filter],
-  );
+  const past = useHistory(HISTORY[filter]);
+  const bills = useMemo(() => {
+    const history = HISTORY[filter];
+    if (!history) return books.bills.filter(isUnpaid).toSorted((a, b) => a.dueDate.localeCompare(b.dueDate));
+    return past.hasArrived ? rowsOf(books, history, past.end) : [];
+  }, [books, filter, past.hasArrived, past.end]);
+  const state = useOpened("bills", openId);
+  const bill = openId ? findById(books.bills, openId) : undefined;
   const ids = useMemo(() => bills.map((bill) => bill.id), [bills]);
   const { register, remember, restore, actions } = useRowFocus(ids, openId ? open : undefined);
   useActions(actions);
@@ -64,7 +73,7 @@ function Bills({ books, filter }: { readonly books: Books; readonly filter: Filt
           <p className="mt-1 text-muted">Owed to vendors</p>
         </div>
       )}
-      {bills.length === 0 ? (
+      {!past.hasArrived ? null : bills.length === 0 ? (
         <EmptyState title="No bills here">{filter === "unpaid" ? "Everything has been paid." : "Bills appear once they are approved in the queue."}</EmptyState>
       ) : (
         <ul>
@@ -85,8 +94,9 @@ function Bills({ books, filter }: { readonly books: Books; readonly filter: Filt
           ))}
         </ul>
       )}
+      <More past={past} />
       <Drawer open={openId !== null} onClose={close} onClosed={restore}>
-        <BillDetails books={books} bill={openId ? findById(books.bills, openId) : undefined} />
+        {bill ? <BillDetails books={books} bill={bill} /> : <Missing state={state} title="This bill does not exist" />}
       </Drawer>
     </>
   );
@@ -101,14 +111,7 @@ function StatusText({ bill }: { readonly bill: Bill }) {
   );
 }
 
-function BillDetails({ books, bill }: { readonly books: Books; readonly bill: Bill | undefined }) {
-  if (!bill) {
-    return (
-      <DrawerLayout title="Not found">
-        <EmptyState title="This bill does not exist">The link may come from other sample data.</EmptyState>
-      </DrawerLayout>
-    );
-  }
+function BillDetails({ books, bill }: { readonly books: Books; readonly bill: Bill }) {
   return (
     <DrawerLayout title={vendorName(books, bill.vendorId)} subtitle={`Bill ${bill.number}`}>
       <div className="mt-2 mb-6">

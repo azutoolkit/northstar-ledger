@@ -34,7 +34,13 @@ module Northstar::Specs
       @client.cookies["northstar"]?.to_s
     end
 
+    # Everything the company has, as no route answers it.
     def books : JSON::Any
+      JSON.parse(SnapshotReader.read_all(@org_id).to_json)
+    end
+
+    # What the interface starts with.
+    def open_books : JSON::Any
       JSON.parse(get("/v1/books").body)
     end
 
