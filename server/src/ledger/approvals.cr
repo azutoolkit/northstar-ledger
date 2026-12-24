@@ -19,7 +19,7 @@ module Northstar
       proposal = found.copy_with(
         amount: terms.amount, account: terms.account, posting_date: terms.posting_date, due_date: terms.due_date,
         approvals: approvals, revision: found.revision + 1,
-        bank_verified_by: bank_verified ? @actor_id : found.bank_verified_by,
+        bank_verified_by: bank_verified && assessor.bank_change(found) ? @actor_id : found.bank_verified_by,
       )
       check_stops(proposal)
       if approvals.any? { |approval| approval.by == @actor_id }
@@ -27,7 +27,7 @@ module Northstar
       end
 
       proposal = proposal.copy_with(approvals: approvals + [Decision.new(by: @actor_id, at: @now)])
-      if proposal.approvals.size < approvals_required(proposal)
+      if proposal.approvals.size < (assessor.second_person(proposal) ? 2 : 1)
         @books.save_proposal(proposal)
         return Approved.new(kind: "awaiting_second", proposal: proposal)
       end
@@ -38,7 +38,7 @@ module Northstar
     # allows it. Otherwise it stays in the queue and the answer is nil.
     def post_automatically(id : String) : Approved?
       return unless (proposal = @books.proposal(id)) && proposal.status.pending? && proposal.approvals.empty?
-      return unless @books.policy.auto_post && Assessor.new(@books).assess(proposal).tier.automatic?
+      return unless @books.policy.auto_post && assessor.assess(proposal).tier.automatic?
       apply(proposal.copy_with(revision: proposal.revision + 1), ProposalStatus::AUTO_APPLIED)
     end
 
@@ -81,13 +81,15 @@ module Northstar
 
     private def check_terms(terms : ProposalTerms) : Nil
       Northstar.refuse("invalid_input", "The amount must be above zero.") if terms.amount <= 0
-      return if Chart.billable?(terms.account)
-      Northstar.refuse("invalid_input", "A bill cannot be charged to #{Chart.find(terms.account).name}.")
+      Northstar.refuse("invalid_input", "This is more than one bill can be for.") if terms.amount > Money::MOST
+      unless Chart.billable?(terms.account)
+        Northstar.refuse("invalid_input", "A bill cannot be charged to #{Chart.find(terms.account).name}.")
+      end
+      Northstar.refuse("invalid_input", "A bill cannot be posted in the future.") if terms.posting_date > Dates.of(@now)
     end
 
     # What must be resolved before anybody can approve.
     private def check_stops(proposal : Proposal) : Nil
-      assessor = Assessor.new(@books)
       if duplicate = assessor.duplicate_of(proposal)
         Northstar.refuse("duplicate_bill", "Bill #{duplicate.number} is already in the books.")
       end
@@ -96,14 +98,35 @@ module Northstar
       Northstar.refuse("period_closed", "The posting date is in a closed period.") if stops.includes?(Assessment::Stop::Period)
     end
 
-    private def approvals_required(proposal : Proposal) : Int32
-      proposal.amount > @books.policy.dual_approval_above ? 2 : 1
+    # The bank details this bill was approved with are the vendor's from now on.
+    private def change_bank(vendor : Vendor, change : BankChange, last4 : String) : Nil
+      @books.change_bank(vendor.copy_with(bank_last4: last4, bank_changes: vendor.bank_changes.reject(&.proposal_id.== change.proposal_id) + [change]))
+    end
+
+    # As if this bill had never changed any: a later change then started from what was there before.
+    private def restore_bank(proposal : Proposal) : Nil
+      return unless vendor = @books.vendor(proposal.vendor_id)
+      past, changes = vendor.bank_changes.partition(&.undone)
+      return unless index = changes.index { |change| change.proposal_id == proposal.id }
+      undone = changes.delete_at(index)
+      past << undone.copy_with(undone: true) if undone.from.empty?
+      if later = changes[index]?
+        changes[index] = later.copy_with(from: undone.from)
+        @books.change_bank(vendor.copy_with(bank_changes: past + changes))
+      else
+        @books.change_bank(vendor.copy_with(bank_last4: undone.from, bank_changes: past + changes))
+      end
+    end
+
+    private def assessor : Assessor
+      Assessor.new(@books)
     end
 
     # Posts the bill's entry and records the bill.
     private def apply(proposal : Proposal, status : ProposalStatus = ProposalStatus::APPROVED) : Approved
       bill_id = "bill-#{proposal.id}-r#{proposal.revision}"
       vendor = @books.vendor(proposal.vendor_id) || raise "Vendor #{proposal.vendor_id} is missing"
+      bank_change = assessor.bank_change(proposal)
       entry = @journal.post EntryDraft.new(
         posting_date: proposal.posting_date,
         source: Source.new(type: SourceType::BILL, id: bill_id),
@@ -119,7 +142,7 @@ module Northstar
       decided = proposal.copy_with(status: status, decided_at: @now, bill_id: bill_id)
       @books.save_proposal(decided)
       IncomingDocuments.new(@books).tell_run(decided)
-      @books.change_bank(vendor, proposal.bank_last4) if proposal.bank_verified_by
+      change_bank(vendor, bank_change, proposal.bank_last4) if bank_change
       Approved.new(kind: "posted", proposal: decided, entry: entry)
     end
 
@@ -135,7 +158,7 @@ module Northstar
       Reopened.new(proposal: withdrawn, reversal: nil)
     end
 
-    # Back to the queue as it arrived, minus who decided what. The journal and the commands keep the full story.
+    # Back to the queue with the terms it was decided on, minus who decided. The journal and the commands keep the full story.
     private def reopen(proposal : Proposal) : Proposal
       reopened = proposal.copy_with(
         status: ProposalStatus::PENDING, approvals: [] of Decision, bank_verified_by: nil, rejection: nil, decided_at: nil,
@@ -143,6 +166,7 @@ module Northstar
         revision: proposal.revision + 1,
       )
       @books.save_proposal(reopened)
+      restore_bank(proposal)
       reopened
     end
 

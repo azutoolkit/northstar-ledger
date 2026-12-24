@@ -1,4 +1,5 @@
 require "../db/books"
+require "./names"
 require "./outcomes"
 
 module Northstar
@@ -8,9 +9,9 @@ module Northstar
 
   # Changes to the company itself. None of them posts anything.
   class CompanyDesk
-    MOST_CENTS = 9_999_999_999
-    ID         = /\A[A-Za-z0-9-]{1,64}\z/
-    EMAIL      = /\A[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+\z/
+    LONGEST_NAME = 200
+    ID           = /\A[A-Za-z0-9-]{1,64}\z/
+    EMAIL        = /\A[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+\z/
 
     def self.email?(text : String) : Bool
       text.size <= 254 && EMAIL.matches?(text)
@@ -28,10 +29,9 @@ module Northstar
     end
 
     def add_customer(typed : Customer) : CustomerAdded
-      name = typed.name.strip
+      name = Names.clean(typed.name, LONGEST_NAME) || Northstar.refuse("invalid_input", "Give the customer a name, without a link.")
       email = typed.email.try(&.strip.downcase).presence
       Northstar.refuse("invalid_input", "This customer cannot be added again.") if !ID.matches?(typed.id) || @books.customer(typed.id)
-      Northstar.refuse("invalid_input", "Give the customer a name.") if name.empty? || name.size > 200
       Northstar.refuse("invalid_input", "#{name} is a customer already.") if @books.customers.any? { |other| other.name.downcase == name.downcase }
       Northstar.refuse("invalid_input", "This is not an email address.") if email && !CompanyDesk.email?(email)
       Northstar.refuse("invalid_input", "Give them between 0 and 365 days to pay.") unless 0 <= typed.terms_days <= 365
@@ -41,8 +41,8 @@ module Northstar
     end
 
     private def possible?(changes : PolicyChanges) : Bool
-      {changes.auto_limit, changes.dual_approval_above}.all? { |cents| cents.nil? || 0 <= cents <= MOST_CENTS } &&
-        (0..100).includes?(changes.min_confidence || 0) && (0..10_000).includes?(changes.sales_tax_bps || 0)
+      {changes.auto_limit, changes.dual_approval_above}.all? { |cents| cents.nil? || 0 <= cents <= Money::MOST } &&
+        (50..100).includes?(changes.min_confidence || 50) && (0..10_000).includes?(changes.sales_tax_bps || 0)
     end
 
     private def changed(policy : Policy, changes : PolicyChanges) : Policy

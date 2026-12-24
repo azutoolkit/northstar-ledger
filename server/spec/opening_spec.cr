@@ -162,6 +162,27 @@ module Northstar::Specs
     end
   end
 
+  describe "Trying opening balances" do
+    it "in one month after another leaves no month out" do
+      office = Office.new
+      owner = owner_of(office)
+      [11, 5, 8].each do |back|
+        post(owner, opening(first_day(back), invoices: [] of String, bills: [] of String, balances: [{account: "3010", amount: 5_000_00}])).first.should eq 200
+        periods = Books.view(office.org_id, &.periods)
+        periods.each_cons_pair { |one, following| following.start.should eq(one.end + 1.day) }
+        owner.command("/v1/opening/take-back", {} of String => String).first.should eq 200
+      end
+    end
+
+    it "gives a vendor written two ways one name, as later bills do" do
+      office = Office.new
+      owner = owner_of(office)
+      bills = [{"Oakdale Supply Inc", "OS-1"}, {"OAKDALE SUPPLY, INC.", "OS-2"}].map { |vendor, number| {vendor: vendor, number: number, billDate: day(90), dueDate: day(60), due: 100_00} }
+      post(owner, opening(invoices: [] of String, bills: bills, balances: [{account: "3010", amount: 4_800_00}])).first.should eq 200
+      Books.view(office.org_id, &.vendors).map(&.name).should eq(["Oakdale Supply Inc"])
+    end
+  end
+
   describe DocumentList do
     it "reads what the old books export, and leaves what it cannot read to a person" do
       rows = DocumentList.read("A/R Aging Detail\n\nCustomer,Num,Date,Due Date,Amount,Open Balance\nHarbor Inn,12,11/02/2026,12/02/2026,500.00,\"1,250.50\"\nMill,13,soon,,9,x\nTOTAL,,,,,1250.50\n")

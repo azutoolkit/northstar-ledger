@@ -6,9 +6,8 @@ module Northstar
   # What a company brings along from the books it kept before: one entry on the first day of its first month here, with
   # the invoices and bills that were open then.
   class Opening
-    MOST_DOCUMENTS =             1_000
-    MOST_MONTHS    =                12
-    MOST_CENTS     = 9_999_999_999_i64
+    MOST_DOCUMENTS = 1_000
+    MOST_MONTHS    =    12
     # Banks and accounts may hold more than one document is ever for.
     MOST_BALANCE = 999_999_999_999_i64
     LONGEST_NAME =                 200
@@ -104,7 +103,7 @@ module Northstar
       refuse("#{named}: the date must be before the books start, on #{start.to_s("%B %-d, %Y")}.") unless OLDEST <= issued < start
       refuse("#{named}: the due date is before its date.") if due_date < issued
       refuse("#{named}: the due date is too far away.") if due_date > @now.shift(years: 5)
-      refuse("#{named}: what is still owed must be above zero.") unless due.in?(1..MOST_CENTS)
+      refuse("#{named}: what is still owed must be above zero.") unless due.in?(1..Money::MOST)
     end
 
     private def check_twice(what : String, documents : Array({String, String})) : Nil
@@ -180,10 +179,12 @@ module Northstar
     end
 
     private def add_bills(bills : Array(OpeningBill), entry : JournalEntry) : Nil
-      known = @books.vendors.to_h { |vendor| {vendor.name.downcase, vendor.id} }
+      # As with bills that arrive later, or those would not find these.
+      known = Names::Directory(String).new
+      @books.vendors.each { |vendor| known.add(vendor.name, vendor.id) }
       bills.each do |bill|
         name = Names.plain(bill.vendor)
-        vendor_id = known[name.downcase] ||= add_vendor(name)
+        vendor_id = known.find(name) || known.add(name, add_vendor(name))
         number = Names.plain(bill.number)
         refuse("Bill #{number} from #{name} is in these books already.") if @books.bill_numbered(vendor_id, number)
         @books.add_bill Bill.new(

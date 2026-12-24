@@ -64,6 +64,48 @@ module Northstar::Specs
       expect_raises(Attempts::TooMany) { Accounts.sign_in(office.email, PASSWORD, nil, "home") }
     end
 
+    it "counts a larger IPv6 network too" do
+      office = Office.new
+      Accounts::TRIES_PER_NETWORK.times { |i| expect_raises(Refusal) { Accounts.sign_in(office.email, "not the password", nil, "stranger-#{i}", "2001:db8:1::/48") } }
+      expect_raises(Attempts::TooMany) { Accounts.sign_in(office.email, PASSWORD, nil, "stranger", "2001:db8:1::/48") }
+      Accounts.sign_in(office.email, PASSWORD, nil, "home", "2001:db8:2::/48").should_not be_empty
+      from = ->(address : String) do
+        request = HTTP::Request.new("POST", "/v1/session", HTTP::Headers{"X-Requested-With" => "northstar", "Content-Type" => "application/json"}, {email: office.email, password: "x"}.to_json)
+        request.remote_address = Socket::IPAddress.new(address, 1)
+        response = HTTP::Server::Response.new(IO::Memory.new)
+        APP.router.process(HTTP::Server::Context.new(request, response))
+        response.status_code
+      end
+      (0...Accounts::TRIES_PER_NETWORK).map { |i| from.call("2001:db8:7:#{i.to_s(16)}::1") }.uniq!.should eq([401])
+      from.call("2001:db8:7:ff::1").should eq(429)
+      from.call("2001:db8:8::1").should eq(401)
+    end
+
+    it "lets somebody in from a browser they used before, however many guess elsewhere" do
+      office, home = Office.new, Visitor.new
+      home.sign_in(office.email).first.should eq(204)
+      home.send("/v1/session", method: "DELETE").first.should eq(204)
+      Accounts::TRIES_FROM_ANYWHERE.times { |i| expect_raises(Refusal) { Accounts.sign_in(office.email, "not the password", nil, "stranger-#{i}") } }
+      Accounts::MAILS_FROM_ANYWHERE.times { |i| Accounts.forgot(office.email, "stranger-#{i}") }
+      Visitor.new.sign_in(office.email).first.should eq(429)
+      home.send("/v1/password-resets", {email: office.email}).first.should eq(204)
+      home.sign_in(office.email).first.should eq(204)
+      # It is no way around the limit, and says nothing about anybody else.
+      home.send("/v1/session", method: "DELETE").first.should eq(204)
+      Accounts::TRIES_PER_EMAIL.times { home.sign_in(office.email, "not the password").first.should eq(401) }
+      home.sign_in(office.email).first.should eq(429)
+      other = Office.new
+      Accounts::TRIES_FROM_ANYWHERE.times { |i| expect_raises(Refusal) { Accounts.sign_in(other.email, "not the password", nil, "stranger-#{i}") } }
+      home.sign_in(other.email).first.should eq(429)
+    end
+
+    it "limits how often a password is confirmed, also with the right one" do
+      office = Office.new
+      member = office.member(Accounts.sign_in(office.email, PASSWORD, nil, "home"))
+      Accounts::CONFIRMATIONS.times { expect_raises(Refusal) { Accounts.change_password(member, PASSWORD, "short") } }
+      expect_raises(Attempts::TooMany) { Accounts.change_password(member, PASSWORD, "short") }
+    end
+
     it "limits guesses of a code, wherever they come from" do
       office = Office.new
       member = office.member(Accounts.sign_in(office.email, PASSWORD, nil, "home"))
@@ -145,7 +187,7 @@ module Northstar::Specs
         next if path.starts_with?("/v1/two-step") || path == "/v1/password" # Their own account.
         status, _ = method == "GET" ? visitor.get(path) : visitor.send(path, method: method)
         # Opening balances are an owner's, to see as well.
-        {route.path, status == 403}.should eq({route.path, method != "GET" || path == "/v1/opening"})
+        {route.path, status == 403}.should eq({route.path, (method != "GET" || path == "/v1/opening") && path != "/v1/search"})
       end
     end
 
@@ -217,7 +259,49 @@ module Northstar::Specs
       Visitor.new.send("/v1/password-resets", {email: "nobody-#{office.email}"}).should eq({204, JSON.parse("{}")})
       count.call.should eq(0)
       Visitor.new.send("/v1/password-resets", {email: office.email}).should eq({204, JSON.parse("{}")})
+      # Nobody waits for it: how long it takes would say that there is somebody.
+      100.times { count.call == 1 ? break : sleep(20.milliseconds) }
       count.call.should eq(1)
+    end
+
+    it "answers before it looks whether there is such an account" do
+      office = Office.new
+      held, done = Channel(Nil).new, Channel(Nil).new
+      spawn do
+        DATABASE.transaction do
+          Specs.sql("LOCK TABLE people IN ACCESS EXCLUSIVE MODE")
+          held.send(nil)
+          select
+          when done.receive
+          when timeout(3.seconds)
+          end
+        end
+      end
+      held.receive
+      began = Time.instant
+      Visitor.new.send("/v1/password-resets", {email: office.email}).first.should eq(204)
+      (Time.instant - began).should be < 1.second
+      done.send(nil)
+    end
+
+    it "takes a null character for what it is: not part of any address" do
+      office = Office.new
+      Visitor.new.sign_in("nobody\0@office.example").should eq({401, "not_right"})
+      Visitor.new.send("/v1/password-resets", {email: "nobody\0@office.example"}).first.should eq(204)
+      owner = Visitor.new.tap(&.sign_in(office.email))
+      owner.command("/v1/people", {name: "T\0m", email: "a\0b@office.example", access: "VIEWER"}).first.should be < 500
+      owner.command("/v1/customers", {id: "c-1", name: "Inn\0", termsDays: 14}).first.should be < 500
+      owner.command("/v1/customers", {id: "c-\0", name: "Inn", termsDays: 14}).first.should be < 500
+      owner.command("/v1/policy", {name: "\0"}, method: "PUT").first.should be < 500
+      owner.command("/v1/invoices/i-1", {revision: 0, terms: {customerId: "c\0", issueDate: "2026-12-24", dueDate: "2026-12-24", taxBps: 0, items: [{description: "a\0", quantity: 1, unitPrice: 1}]}}, method: "PUT").first.should be < 500
+      owner.command("/v1/proposals/a%00b/reject", {revision: 1, reason: "a\0b"}).first.should be < 500
+      owner.command("/v1/documents", {name: "a\0.pdf", content: Base64.strict_encode("%PDF-\0")}).first.should be < 500
+      owner.command("/v1/bank-lines/import", {name: "a\0.csv", content: "Date,Description,Amount\n2026-12-01,a\0b,1.00"}).first.should be < 500
+      bill = {vendor: "Inn", number: "1", billDate: "2026-12-21", amount: 1, summary: "x", lines: [{description: "x", amount: 1}]}
+      owner.command("/v1/documents", {name: "a", bill: bill.merge(account: "a\0")}).first.should eq(422)
+      owner.command("/v1/documents", {name: "a", bill: bill.merge(account: "9999")}).first.should eq(422)
+      owner.send("/v1/search", {q: "a\0"}).first.should be < 500
+      %w[/v1/entries/a%00 /v1/entries?account=%00 /v1/bills?after=%00].each { |path| owner.get(path).first.should be < 500 }
     end
 
     it "lets one of two in who use a link at once" do

@@ -96,8 +96,8 @@ module Northstar::Http
   struct SearchEndpoint
     include Azu::Endpoint(SearchRequest, Azu::Response::Json(Slice))
     include ReadingEndpoint
-    summary "The newest few of everything that mentions a text of two characters or more"
-    get "/v1/search"
+    summary "The newest few of everything that mentions a text of two characters or more. It is sent in the body, because addresses end up in logs"
+    post "/v1/search"
 
     def call : Azu::Response::Json(Slice)
       text = search_request.q

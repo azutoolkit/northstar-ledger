@@ -23,17 +23,17 @@ export const PEOPLE = [
 ] as const satisfies readonly Person[];
 
 const VENDORS = [
-  { id: "cascadia", name: "Cascadia Green Importers", bankLast4: "8810" },
-  { id: "harbor", name: "Harbor Point Properties", bankLast4: "2207" },
-  { id: "northline", name: "Northline Power & Gas", bankLast4: "9034" },
-  { id: "tidewater", name: "Tidewater Packaging", bankLast4: "5561" },
-  { id: "loom", name: "Loom Hosting", bankLast4: "1178" },
-  { id: "brightline", name: "Brightline Freight", bankLast4: "4402" },
-  { id: "alder", name: "Alder & Moss LLP", bankLast4: "6390" },
-  { id: "quill", name: "Quill Office Supply", bankLast4: "3725" },
-  { id: "saltbox", name: "Saltbox Studio", bankLast4: "7016" },
-  { id: "vesper", name: "Vesper Roasting Equipment", bankLast4: "0483" },
-  { id: "meridian", name: "Meridian Machine Works", bankLast4: "2951" },
+  { id: "cascadia", name: "Cascadia Green Importers", bankLast4: "8810", bankChanges: [] },
+  { id: "harbor", name: "Harbor Point Properties", bankLast4: "2207", bankChanges: [] },
+  { id: "northline", name: "Northline Power & Gas", bankLast4: "9034", bankChanges: [] },
+  { id: "tidewater", name: "Tidewater Packaging", bankLast4: "5561", bankChanges: [] },
+  { id: "loom", name: "Loom Hosting", bankLast4: "1178", bankChanges: [] },
+  { id: "brightline", name: "Brightline Freight", bankLast4: "4402", bankChanges: [] },
+  { id: "alder", name: "Alder & Moss LLP", bankLast4: "6390", bankChanges: [] },
+  { id: "quill", name: "Quill Office Supply", bankLast4: "3725", bankChanges: [] },
+  { id: "saltbox", name: "Saltbox Studio", bankLast4: "7016", bankChanges: [] },
+  { id: "vesper", name: "Vesper Roasting Equipment", bankLast4: "0483", bankChanges: [] },
+  { id: "meridian", name: "Meridian Machine Works", bankLast4: "2951", bankChanges: [] },
 ] as const satisfies readonly Vendor[];
 
 const CUSTOMERS = [
@@ -275,7 +275,7 @@ function addDraft(books: Books, { id, by, customer, items, note }: (typeof DRAFT
 
 type Incoming = Pick<
   Proposal,
-  "id" | "billNumber" | "billDate" | "dueDate" | "account" | "summary" | "rationale" | "receivedAt" | "purchaseOrder" | "approvals"
+  "id" | "billNumber" | "billDate" | "dueDate" | "account" | "summary" | "rationale" | "receivedAt" | "purchaseOrder" | "approvals" | "addedBy"
 > & {
   readonly vendorId: VendorId;
   readonly lines: readonly (readonly [string, number])[];
@@ -308,7 +308,7 @@ const AUTOMATIC: readonly Incoming[] = [
   {
     id: "p-brightline-auto", vendorId: "brightline", billNumber: "BF-91702", billDate: "2026-12-22", dueDate: "2027-01-05", account: "5090",
     summary: "Regular wholesale deliveries", rationale: "Within the usual range for two weeks of deliveries.",
-    receivedAt: "2026-12-24T07:15:00Z", lines: [["Deliveries, Dec 7 to 20", 58640], ["Fuel surcharge", 5470]], approvals: [],
+    receivedAt: "2026-12-24T07:15:00Z", addedBy: "tom", lines: [["Deliveries, Dec 7 to 20", 58640], ["Fuel surcharge", 5470]], approvals: [],
   },
 ];
 
@@ -323,7 +323,7 @@ const PENDING: readonly Incoming[] = [
     id: "p-brightline-bank", vendorId: "brightline", billNumber: "BF-91766", billDate: "2026-12-23", dueDate: "2027-01-06", account: "5090",
     summary: "Asks for payment to a different bank account",
     rationale: "The bill looks normal, but the bank account is new. A changed account is a common sign of invoice fraud.",
-    receivedAt: "2026-12-24T11:05:00Z", bankLast4: "7731", lines: [["Deliveries, Dec 21 to 23", 60050], ["Fuel surcharge", 5470]], approvals: [],
+    receivedAt: "2026-12-24T11:05:00Z", addedBy: "tom", bankLast4: "7731", lines: [["Deliveries, Dec 21 to 23", 60050], ["Fuel surcharge", 5470]], approvals: [],
   },
   {
     id: "p-alder-period", vendorId: "alder", billNumber: "2026-1031", billDate: "2026-11-28", dueDate: "2026-12-28", account: "5040",
@@ -368,7 +368,7 @@ const PENDING: readonly Incoming[] = [
     id: "p-quill", vendorId: "quill", billNumber: "Q-8010", billDate: "2026-12-19", dueDate: "2027-01-18", account: "5050",
     summary: "The lines do not add up to the total",
     rationale: "The bill says 151.40, but its lines add up to 142.40. Two digits may be swapped.",
-    receivedAt: "2026-12-22T08:50:00Z", statedTotal: 15140, lines: [["Receipt rolls", 8640], ["Shipping labels", 5600]], approvals: [],
+    receivedAt: "2026-12-22T08:50:00Z", bankLast4: "", statedTotal: 15140, lines: [["Receipt rolls", 8640], ["Shipping labels", 5600]], approvals: [],
   },
 ];
 

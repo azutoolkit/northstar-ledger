@@ -14,9 +14,10 @@ module Northstar
     def initialize(@books : Books, @actor_id : String, @now : Time)
     end
 
-    # The same key never posts twice: a repeat answers with the entry already there.
+    # The same key never posts twice: a repeat answers with the entry already there, and anything else is refused.
     def post(draft : EntryDraft) : JournalEntry
       if existing = @books.entry_by_key(draft.idempotency_key)
+        Northstar.refuse("already_posted", "Something else was already posted in its place.") unless draft.same_as?(existing)
         return existing
       end
       check(draft)

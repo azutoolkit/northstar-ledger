@@ -1,6 +1,7 @@
 export type LedgerErrorCode =
   | "not_found"
   | "already_decided"
+  | "already_posted"
   | "stale"
   | "unbalanced"
   | "invalid_line"

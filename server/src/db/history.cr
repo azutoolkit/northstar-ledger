@@ -6,7 +6,7 @@ module Northstar
   record Place, on : String, number : Int64, id : String do
     def self.parse(text : String) : Place
       on, number, id = text.split('~', 3)
-      exact = on == Time.parse_utc(on, "%F").to_s("%F") && number.matches?(/\A\d{1,18}\z/)
+      exact = on == Time.parse_utc(on, "%F").to_s("%F") && number.matches?(/\A[0-9]{1,18}\z/)
       raise ArgumentError.new if !exact || id.empty? || id.includes?('\0')
       new(on, number.to_i64, id)
     rescue IndexError | ArgumentError | Time::Format::Error

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { actAs, billFor, drawer, openRow, row, setOutage, visit, enterSample } from "./support";
+import { actAs, billFor, drawer, openRow, row, setOutage, visit, enterSample, expectAccessible, savedBooks } from "./support";
 
 test("approving posts the entry, and undo reverses it", async ({ page }) => {
   await visit(page);
@@ -74,15 +74,51 @@ test("a duplicate can only be rejected", async ({ page }) => {
   await expect(row(page, "Tidewater Packaging", "Same number")).toHaveCount(0);
 });
 
-test("a changed bank account needs a call first", async ({ page }) => {
+test("a changed bank account needs a call and two people", async ({ page }) => {
   await visit(page);
   const sheet = await openRow(page, "Brightline Freight");
-  await expect(sheet.getByRole("button", { name: "Approve" })).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: "Give first approval" })).toBeDisabled();
   await page.keyboard.press("a");
   await expect(sheet).toBeVisible();
   await sheet.getByRole("checkbox").check();
+  await sheet.getByRole("button", { name: "Give first approval" }).click();
+  await expect(page.getByText("Approved. Brightline Freight needs one more person.")).toBeVisible();
+
+  await actAs(page, "Tom");
+  // The key opens it instead of approving it from the list: whoever comes second has to see what changed.
+  await expect(row(page, "Brightline Freight")).toHaveCount(1);
+  // The list takes the focus back from the menu while the row moves to its new group.
+  await expect(async () => {
+    await row(page, "Brightline Freight").focus();
+    await page.keyboard.press("a");
+    await expect(sheet).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(sheet).toContainText(/The bank account changed\s*From •+4402\s*to •+7731\s*Elena \w+ confirmed it with Brightline Freight\./);
+  await expectAccessible(page);
   await sheet.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("Posted 655.20 to Brightline Freight")).toBeVisible();
+  await expect.poll(async () => (await savedBooks(page))?.vendors.find((one) => one.id === "brightline")?.bankLast4).toBe("7731");
+  await page.keyboard.press("z");
+  await expect.poll(async () => (await savedBooks(page))?.vendors.find((one) => one.id === "brightline")?.bankLast4).toBe("4402");
+});
+
+test("a bill without a bank account says so, and waits for a person", async ({ page }) => {
+  await visit(page);
+  await row(page, "Quill Office Supply").focus();
+  await page.keyboard.press("a");
+  await expect(drawer(page)).toContainText("No bank account on this bill");
+  await expectAccessible(page);
+  await page.keyboard.press("a");
+  await expect(page.getByText(/to Quill Office Supply/)).toBeVisible();
+});
+
+test("a bill cannot be posted ahead of time", async ({ page }) => {
+  await visit(page);
+  const sheet = await openRow(page, "Meridian Machine Works");
+  await page.keyboard.press("e");
+  await sheet.getByLabel("Posting date").fill("2026-12-25");
+  await expect(sheet.getByText("This date is in the future")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /approve/i })).toBeDisabled();
 });
 
 test("a closed period needs another posting date", async ({ page }) => {

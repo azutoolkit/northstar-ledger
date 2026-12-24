@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { today } from "@/data/clock";
+import { useSession } from "@/data/session";
 import { useLedger } from "@/data/use-ledger";
 import { type Books, customerName, findById, personName } from "@/ledger/books";
 import { isIsoDate } from "@/ledger/calendar";
@@ -11,7 +12,8 @@ import {
 } from "@/ledger/invoices";
 import { voidable } from "@/ledger/invoicing";
 import { type JournalLine, entriesOf, reversedLines } from "@/ledger/journal";
-import { type Cents, formatMoney } from "@/ledger/money";
+import { checkOwnersLimit } from "@/ledger/limits";
+import { type Cents, ZERO, add, formatMoney } from "@/ledger/money";
 import { type Action, useActions } from "@/features/command/actions";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { Facts, Section } from "@/features/shared/facts";
@@ -45,7 +47,13 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
   const on = { invoiceId: invoice.id, revision: invoice.revision };
   const amount = readAmount(amountText, due);
   const { mayChange } = useLedger();
+  const { actor } = useSession();
   const isOwed = due > 0;
+  /** Why this person may not let go of that much, if they may not. */
+  const tooMuch = (sum: Cents): string | undefined => {
+    const allowed = checkOwnersLimit(books, actor.id, sum);
+    return allowed.ok ? undefined : allowed.error.message;
+  };
   const canSettle = mayChange && isOwed;
 
   const actions = useMemo<readonly Action[]>(
@@ -72,12 +80,12 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
     ),
     credit: (
       <CreditForm
-        amountText={amountText} amountError={amount.error} reason={reason} onAmount={setAmountText} onReason={setReason} onCancel={back}
+        amountText={amountText} amountError={amount.error ?? tooMuch(add(amountCredited(invoice), amount.value ?? ZERO))} reason={reason} onAmount={setAmountText} onReason={setReason} onCancel={back}
         onSubmit={() => amount.value && send({ type: "credit_invoice", ...on, amount: amount.value, reason })}
       />
     ),
-    void: <Confirm text="This posts the opposite entry today. The number stays used." label="Void invoice" onCancel={back} onConfirm={() => send({ type: "void_invoice", ...on })} />,
-    write_off: <Confirm text="You stop expecting this money. This cannot be undone here." label="Write off" onCancel={back} onConfirm={() => send({ type: "write_off_invoice", ...on })} />,
+    void: <Confirm text="This posts the opposite entry today. The number stays used." problem={tooMuch(invoiceTotal(invoice))} label="Void invoice" onCancel={back} onConfirm={() => send({ type: "void_invoice", ...on })} />,
+    write_off: <Confirm text="You stop expecting this money. This cannot be undone here." problem={tooMuch(due)} label="Write off" onCancel={back} onConfirm={() => send({ type: "write_off_invoice", ...on })} />,
   }[mode];
 
   return (
@@ -215,18 +223,20 @@ function CreditForm({ reason, onReason, onCancel, onSubmit, ...amount }: CreditF
 
 interface ConfirmProps {
   readonly text: string;
+  /** Why it cannot be done, if it cannot. */
+  readonly problem?: string | undefined;
   readonly label: string;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
 }
 
-function Confirm({ text, label, onCancel, onConfirm }: ConfirmProps) {
+function Confirm({ text, problem, label, onCancel, onConfirm }: ConfirmProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="min-w-40 flex-1 text-pretty text-muted">{text}</p>
+      <p className="min-w-40 flex-1 text-pretty text-muted">{problem ?? text}</p>
       <div className="flex gap-2">
-        <Button variant="ghost" onClick={onCancel}>Keep it</Button>
-        <Button variant="danger" autoFocus onClick={onConfirm}>{label}</Button>
+        <Button variant="ghost" autoFocus={problem !== undefined} onClick={onCancel}>Keep it</Button>
+        <Button variant="danger" autoFocus={problem === undefined} disabled={problem !== undefined} onClick={onConfirm}>{label}</Button>
       </div>
     </div>
   );

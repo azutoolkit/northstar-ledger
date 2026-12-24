@@ -131,8 +131,8 @@ module Northstar
       rows(:people).where(id: id, kind: "agent").first(as: Person) || raise "#{organization.name} has no agent #{id}"
     end
 
-    def change_bank(vendor : Vendor, last4 : String) : Nil
-      update(:vendors, vendor.id).set(bank_last4: last4).commit
+    def change_bank(vendor : Vendor) : Nil
+      update(:vendors, vendor.id).set(bank_last4: vendor.bank_last4, bank_changes: json(vendor.bank_changes)).commit
     end
 
     def customer(id : String) : Customer?
@@ -204,6 +204,54 @@ module Northstar
         SQL
     end
 
+    # The same number written another way, or the same amount on the same day under another number. `one` and `other` are
+    # tables or their names in the query.
+    def self.similar(one : String, other : String, other_number : String) : String
+      <<-SQL
+        ((plain_number(#{one}.bill_number) <> '' AND plain_number(#{one}.bill_number) = plain_number(#{other}.#{other_number}))
+          OR (#{one}.amount_cents = #{other}.amount_cents AND #{one}.bill_date = #{other}.bill_date))
+        SQL
+    end
+
+    # Whether another bill of this vendor may be the same one again.
+    def similar_bill?(proposal : Proposal) : Bool
+      any?(<<-SQL, *on_paper(proposal))
+        SELECT 1 FROM bills other, #{ON_PAPER} AS one
+        WHERE other.org_id = $1 AND other.vendor_id = $2 AND NOT other.voided AND other.proposal_id IS DISTINCT FROM $3
+          AND #{Books.similar("one", "other", "number")} LIMIT 1
+        SQL
+    end
+
+    # Whether another one that waits or was rejected may be the same bill.
+    def similar_proposal?(proposal : Proposal) : Bool
+      any?(<<-SQL, *on_paper(proposal))
+        SELECT 1 FROM proposals other, #{ON_PAPER} AS one
+        WHERE other.org_id = $1 AND other.vendor_id = $2 AND other.id <> $3 AND other.status IN ('PENDING', 'REJECTED')
+          AND #{Books.similar("one", "other", "bill_number")} LIMIT 1
+        SQL
+    end
+
+    ON_PAPER = "(SELECT $4::text AS bill_number, $5::bigint AS amount_cents, $6::date AS bill_date)"
+
+    private def on_paper(proposal : Proposal)
+      {proposal.vendor_id, proposal.id, proposal.bill_number, proposal.amount, proposal.bill_date}
+    end
+
+    # Of another proposal: the same person brought it in from the same vendor around then, and it was posted.
+    ALONGSIDE = <<-SQL
+      other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND other.added_by = one.added_by AND other.id <> one.id
+        AND other.status IN ('APPROVED', 'AUTO_APPLIED')
+        AND other.received_at BETWEEN one.received_at - interval '720 hours' AND one.received_at + interval '720 hours'
+      SQL
+
+    # In hours, because a day is not always 24 of them. What the bills posted alongside this one come to.
+    def added_alongside(proposal : Proposal) : Cents
+      DATABASE.with_connection(&.query_one(<<-SQL, org_id, proposal.id, as: Int64))
+        SELECT COALESCE(sum(other.amount_cents), 0)::bigint FROM proposals one JOIN proposals other ON #{ALONGSIDE}
+        WHERE one.org_id = $1 AND one.id = $2
+        SQL
+    end
+
     # A bill of this vendor that counts and has this number.
     def bill_numbered(vendor_id : String, number : String) : Bill?
       rows(:bills).where(vendor_id: vendor_id, voided: false).where("lower(number) = lower(?)", number).first(as: Bill)
@@ -220,11 +268,6 @@ module Northstar
     # Only what has been paid ever changes, and whether the bill still counts.
     def save_bill(bill : Bill) : Nil
       update(:bills, bill.id).set(paid_cents: bill.paid, revision: bill.revision).commit
-    end
-
-    # Every bill with something left to pay, the first due first.
-    def open_bills : Array(Bill)
-      ordered(:bills).where(voided: false).where("paid_cents < amount_cents").all(as: Bill).sort_by!(&.due_date)
     end
 
     def void_bill(bill : Bill) : Nil
@@ -252,7 +295,7 @@ module Northstar
         rationale: proposal.rationale, received_at: proposal.received_at, document: json(proposal.document),
         bank_last4: proposal.bank_last4, purchase_order: json(proposal.purchase_order), status: proposal.status.to_s,
         bank_verified_by: proposal.bank_verified_by, rejection: json(proposal.rejection),
-        decided_at: proposal.decided_at, bill_id: proposal.bill_id, revision: proposal.revision,
+        decided_at: proposal.decided_at, bill_id: proposal.bill_id, revision: proposal.revision, added_by: proposal.added_by,
       ).commit
       add_approvals(proposal)
     end
@@ -417,42 +460,9 @@ module Northstar
         bills.map { |item| ClearingItem.new(item.id, false, item.amount, 0_i64, item.bank_line_id) }
     end
 
-    # Money on its way that no bank line has settled, oldest first.
-    def waiting_items : Array(WaitingItem)
-      (waiting_payments + waiting_batches + waiting_bill_payments).sort_by(&.on)
-    end
-
-    # In the order a clerk would read them: by invoice, then as they were paid.
-    private def waiting_payments : Array(WaitingItem)
-      payments = ordered(:invoice_payments).where(reversal_id: nil, bank_line_id: nil).all(as: PaymentRow)
-      return [] of WaitingItem if payments.empty?
-      invoices = ordered(:invoices).where(id: payments.map(&.invoice_id).uniq!).all(as: Invoice)
-      paid = payments.group_by(&.invoice_id)
-      invoices.flat_map do |invoice|
-        paid[invoice.id].map do |row|
-          WaitingItem.new(row.id, true, customer(invoice.customer_id).try(&.name) || "", "Invoice #{invoice.called}", row.on, row.amount, 0_i64)
-        end
-      end
-    end
-
-    private def waiting_batches : Array(WaitingItem)
-      ordered(:card_batches).where(bank_line_id: nil).all(as: CardBatch).map do |batch|
-        WaitingItem.new(batch.id, true, "Card sales", "Weekly payout", batch.on, batch.amount, batch.fee)
-      end
-    end
-
-    private def waiting_bill_payments : Array(WaitingItem)
-      ordered(:bill_payments).where(bank_line_id: nil, reversal_id: nil).all(as: BillPayment).map do |payment|
-        paid = bill(payment.bill_id)
-        name = paid.try { |found| vendor(found.vendor_id) }.try(&.name)
-        WaitingItem.new(payment.id, false, name || "", "Bill #{paid.try(&.number)}", payment.on, payment.amount, 0_i64)
-      end
-    end
-
-    # What a line with the same words, going the same way, was last charged to.
-    def last_account_match(line : BankLine) : AccountMatch?
-      id = ids_from(Books.habit("$2", "$3"), Matching.plain(line.description), line.inward?).first?
-      id.try { |found| bank_line(found) }.try(&.match).try(&.how).as?(AccountMatch)
+    # Money on its way that no bank line has settled.
+    def waiting_items : Array(ClearingItem)
+      clearing_items_where(bank_line_id: nil)
     end
 
     # Finds the newest line with these words, going this way, that went straight to an account.
@@ -506,16 +516,21 @@ module Northstar
 
     # Makes this the first month: adds the ones that are missing from it on, and drops empty ones before it.
     def start_with(start : Day) : Nil
-      first = periods.first?.try(&.start) || now.at_beginning_of_month.shift(years: 1)
-      while first > start
-        last = first - 1.day
-        first = last.at_beginning_of_month
-        DATABASE.insert.into(:accounting_periods)
-          .values(org_id: org_id, start_date: first, end_date: last, status: PeriodStatus::OPEN.to_s).commit
+      there = periods.map(&.start)
+      # Books that were to begin elsewhere may have left a month behind.
+      month = {start, there.first? || start}.min
+      last = there.last? || now.at_beginning_of_month.shift(months: 11)
+      while month <= last
+        following = month.shift(months: 1)
+        unless there.includes?(month)
+          DATABASE.insert.into(:accounting_periods)
+            .values(org_id: org_id, start_date: month, end_date: following - 1.day, status: PeriodStatus::OPEN.to_s).commit
+        end
+        month = following
       end
       DATABASE.with_connection(&.exec(<<-SQL, org_id, start))
         DELETE FROM accounting_periods period WHERE org_id = $1 AND end_date < $2::date AND status = 'OPEN'
-          AND NOT EXISTS (SELECT 1 FROM journal_entries WHERE org_id = $1 AND posting_date BETWEEN period.start_date AND period.end_date)
+          AND NOT EXISTS (SELECT 1 FROM journal_entries WHERE org_id = $1 AND posting_date <= period.end_date)
         SQL
     end
 
@@ -545,6 +560,10 @@ module Northstar
       DATABASE.insert.into(:commands).values(
         org_id: org_id, key: key, actor_id: receipt.actor_id, command: receipt.command, outcome: receipt.outcome, done_at: now,
       ).commit
+    end
+
+    private def any?(sql : String, *args) : Bool
+      !DATABASE.with_connection(&.query_one?(sql, org_id, *args, as: Int32)).nil?
     end
 
     private def ids_from(sql : String, *args) : Array(String)

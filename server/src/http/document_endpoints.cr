@@ -48,7 +48,8 @@ module Northstar::Http
         vendor: Work::BillAnswer.clean(bill.vendor), number: Work::BillAnswer.clean(bill.number), summary: Work::BillAnswer.clean(bill.summary),
         lines: bill.lines.map { |line| line.copy_with(description: Work::BillAnswer.clean(line.description)) },
         purchase_order: bill.purchase_order.try { |order| Work::BillAnswer.clean(order) },
-        bank_last4: bill.bank_last4.try { |digits| digits.matches?(/\A\d{4}\z/) ? digits : refuse("invalid_input", "bankLast4 is four digits.") },
+        bank_last4: bill.bank_last4.try { |digits| digits.matches?(/\A[0-9]{4}\z/) ? digits : refuse("invalid_input", "bankLast4 is four digits.") },
+        account: bill.account.try { |code| Chart::BY_CODE.has_key?(code) ? code : refuse("invalid_input", "There is no such account.") },
       )
       Work::BillAnswer.checked(clean)
     rescue ex : Work::BillReader::Unusable

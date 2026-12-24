@@ -8,10 +8,13 @@ import { Field } from "@/ui/field";
 import { Intro, QuietLink, Trouble } from "./parts";
 import { useAsking } from "./use-asking";
 
-/** Where they were going. Only ever a page of this site, whatever the address says. */
+/**
+ * Where they were going. Only ever a page of this site, whatever the address says. It stays a whole address: the path of
+ * "/.//evil.example" alone is "//evil.example", which is another site.
+ */
 function destination(): string {
-  const next = new URL(new URLSearchParams(location.search).get("next") ?? "/", location.origin);
-  return next.origin === location.origin ? `${next.pathname}${next.search}` : "/";
+  const next = URL.parse(new URLSearchParams(location.search).get("next") ?? "/", location.origin);
+  return next?.origin === location.origin ? next.href : "/";
 }
 
 /** Loads the page anew, so nothing of whoever was here before is left in memory. */

@@ -1,6 +1,7 @@
 require "../db/accounts"
 require "./command_endpoint"
 require "./session_cookie"
+require "./known_browser"
 
 module Northstar
   # Who is signed in, and what time it is in their books.
@@ -67,6 +68,12 @@ module Northstar::Http
       Azu::Handler::ClientAddress.parse(address).try { |parsed| Azu::Handler::ClientAddress.key(parsed) } || address
     end
 
+    # The larger IPv6 network it is part of. A subscriber may hold that whole, too.
+    private def network : String?
+      address = Azu::Handler::ClientAddress.of(context.request).try { |found| Azu::Handler::ClientAddress.parse(found) }
+      Azu::Handler::ClientAddress.key(address, 48) if address && !Azu::Handler::ClientAddress.ipv4?(address)
+    end
+
     private def nothing : Azu::Response::Empty
       status 204
       Azu::Response::Empty.new
@@ -116,7 +123,9 @@ module Northstar::Http
     def call : Azu::Response::Empty
       answering do
         input = sign_in_request
-        SessionCookie.write(context.response, Accounts.sign_in(input.email, input.password, input.code, address))
+        browser = KnownBrowser.read(context.request, input.email)
+        SessionCookie.write(context.response, Accounts.sign_in(input.email, input.password, input.code, address, network, browser))
+        KnownBrowser.write(context.response, input.email) unless browser
         nothing
       end
     end
@@ -147,7 +156,8 @@ module Northstar::Http
 
     def call : Azu::Response::Empty
       answering do
-        Accounts.forgot(email_request.email, address)
+        email = email_request.email
+        Accounts.forgot(email, address, network, KnownBrowser.read(context.request, email))
         nothing
       end
     end
@@ -175,8 +185,12 @@ module Northstar::Http
     def call : Azu::Response::Json(LinkUsed)
       answering do
         input = use_link_request
-        token = Accounts.use_link(input.token, input.password, address)
-        SessionCookie.write(context.response, token) if token
+        email = Accounts.look_at(input.token, address).email
+        token = Accounts.use_link(input.token, input.password)
+        if token
+          SessionCookie.write(context.response, token)
+          KnownBrowser.write(context.response, email)
+        end
         Azu::Response::Json(LinkUsed).new(LinkUsed.new(signed_in: !token.nil?))
       end
     end

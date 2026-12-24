@@ -95,6 +95,7 @@ export function pathOf(history: History, after?: string): string {
 const CODES = {
   not_found: true,
   already_decided: true,
+  already_posted: true,
   stale: true,
   unbalanced: true,
   invalid_line: true,
@@ -168,7 +169,8 @@ export class HttpLedgerClient implements LedgerClient {
   }
 
   async search(readerId: string, text: string): Promise<Slice> {
-    return (await this.read(readerId, `/v1/search?${new URLSearchParams({ q: text })}`)) as Slice;
+    // In the body, because addresses end up in logs. It changes nothing, so its key means nothing.
+    return (await (await this.command(readerId, crypto.randomUUID(), "POST", "/v1/search", { q: text })).json()) as Slice;
   }
 
   /** The server is ours, and its specs check its answers against the interface's types. */

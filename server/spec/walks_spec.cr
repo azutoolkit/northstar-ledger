@@ -26,15 +26,16 @@ module Northstar::Specs
   private def self.judgements(org_id : Int64) : NamedTuple(proposals: Array(JSON::Any), bankLines: Array(JSON::Any))
     snapshot = SnapshotReader.read_all(org_id)
     Books.change(org_id) do |books|
-      assessor, matching = Assessor.new(books), Matching.new(books)
+      assessor, waiting = Assessor.new(books), books.waiting_items
       proposals = snapshot.proposals.map do |proposal|
         found = assessor.assess(proposal)
         json({id: proposal.id, tier: found.tier.value, confidence: found.confidence, approvalsRequired: found.approvals_required,
+              secondPerson: found.second_person.try(&.to_s.downcase), doubts: found.doubts.map(&.to_s.underscore),
               stops: found.stops.map(&.to_s.downcase), passed: found.passed})
       end
       lines = snapshot.bank_lines.map do |line|
-        next json({id: line.id}) unless found = matching.suggest(line)
-        json({id: line.id, suggestion: {match: found.match, reason: found.reason, isExact: found.exact}})
+        exact = Matching.exact(line, waiting)
+        exact ? json({id: line.id, exact: exact.id}) : json({id: line.id})
       end
       {proposals: proposals, bankLines: lines}
     end
@@ -73,7 +74,7 @@ module Northstar::Specs
     end
     reading["searches"].as_a.each do |search|
       text = search["text"].as_s
-      {text, ids_in(JSON.parse(company.get("/v1/search?#{URI::Params.encode({"q" => text})}").body), whole)}.should eq({text, search["rows"]})
+      {text, ids_in(JSON.parse(company.send("/v1/search", {q: text}).body), whole)}.should eq({text, search["rows"]})
     end
   end
 

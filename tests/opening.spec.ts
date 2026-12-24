@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { linkFor, openOffice } from "./office";
-import { ON_SERVER, drawer, expectAccessible, openRow, savedBooks, visit } from "./support";
+import { ON_SERVER, drawer, expectAccessible, openRow, savedBooks } from "./support";
 
 /** The first day of last month, and a day before it. */
 const now = new Date();
@@ -16,7 +16,7 @@ async function join(page: Page): Promise<void> {
 
 test("a browser that keeps the books itself offers no opening balances", async ({ page }) => {
   test.skip(ON_SERVER);
-  await visit(page, "/opening");
+  await page.goto("/opening");
   await expect(page.getByText("Opening balances are brought along by an owner")).toBeVisible();
 });
 

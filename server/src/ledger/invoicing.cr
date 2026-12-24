@@ -1,9 +1,12 @@
 require "./invoice_account"
 require "./journal_poster"
+require "./limits"
 require "./outcomes"
 
 module Northstar
   # Drafts, payments, credit notes and the end of an invoice.
+  #
+  # Whoever makes an invoice chooses its id, so its keys are kept apart from all others: they have a colon, which no id has.
   class Invoicing
     FIRST_NUMBER =          1001
     MAX_ITEMS    =            50
@@ -24,7 +27,7 @@ module Northstar
       draft = draft(id, revision, terms)
       Northstar.refuse("invalid_input", "An invoice cannot be dated in the future.") if draft.issue_date > today
       invoice = draft.copy_with(number: next_number, state: InvoiceState::ISSUED)
-      entry = post(invoice, SourceType::INVOICE, invoice.issue_date, label(invoice), "invoice-#{invoice.id}", issue_lines(invoice))
+      entry = post(invoice, SourceType::INVOICE, invoice.issue_date, label(invoice), "invoice:#{invoice.id}", issue_lines(invoice))
       answer("finalize_invoice", store(invoice.copy_with(entry_id: entry.id)), entry)
     end
 
@@ -33,7 +36,7 @@ module Northstar
       check_amount(invoice, amount)
       Northstar.refuse("invalid_input", "A payment cannot be dated in the future.") if on > today
       Northstar.refuse("invalid_input", "The payment is dated before the invoice.") if on < invoice.issue_date
-      payment_id = "#{invoice.id}-payment-#{invoice.revision}"
+      payment_id = "payment:#{invoice.id}:#{invoice.revision}"
       lines = [JournalLine.debit("1030", amount), JournalLine.credit("1020", amount)]
       entry = post(invoice, SourceType::CUSTOMER_PAYMENT, on, "Payment from #{label(invoice)}", payment_id, lines)
       payment = InvoicePayment.new(id: payment_id, on: on, amount: amount, entry_id: entry.id, bank_line_id: nil)
@@ -60,7 +63,9 @@ module Northstar
       check_amount(invoice, amount)
       reason = reason.strip
       Northstar.refuse("invalid_input", "Say why, so the next person understands.") if reason.empty?
-      note_id = "#{invoice.id}-credit-#{invoice.revision}"
+      # Several small ones count as the one they add up to.
+      OwnersLimit.check(@books, @actor_id, invoice.credited + amount)
+      note_id = "credit:#{invoice.id}:#{invoice.revision}"
       entry = post(invoice, SourceType::CREDIT_NOTE, today, "Credit note for #{label(invoice)}", note_id, credit_lines(invoice, amount))
       note = CreditNote.new(id: note_id, on: today, amount: amount, reason: reason, entry_id: entry.id)
       account = InvoiceAccount.new(invoice)
@@ -73,7 +78,10 @@ module Northstar
       invoice = current(id, revision)
       check_voidable(invoice)
       # A draft never reached the ledger, so there is nothing to reverse.
-      entry = reverse_entry(invoice, invoice.entry_id) unless invoice.state.draft?
+      unless invoice.state.draft?
+        OwnersLimit.check(@books, @actor_id, invoice.total)
+        entry = reverse_entry(invoice, invoice.entry_id)
+      end
       closed = invoice.copy_with(state: InvoiceState::VOID, revision: invoice.revision + 1)
       answer("void_invoice", store(closed), entry)
     end
@@ -81,8 +89,10 @@ module Northstar
     def write_off(id : String, revision : Int32) : InvoiceChanged
       invoice = issued(id, revision)
       Northstar.refuse("wrong_state", "Only an overdue invoice can be written off.") unless invoice.overdue?(today)
+      # What was credited before counts too, or half could go each way.
+      OwnersLimit.check(@books, @actor_id, invoice.credited + invoice.due)
       lines = [JournalLine.debit("1025", invoice.due), JournalLine.credit("1020", invoice.due)]
-      entry = post(invoice, SourceType::WRITE_OFF, today, "Write-off of #{label(invoice)}", "#{invoice.id}-write-off", lines)
+      entry = post(invoice, SourceType::WRITE_OFF, today, "Write-off of #{label(invoice)}", "write-off:#{invoice.id}", lines)
       closed = invoice.copy_with(state: InvoiceState::WRITTEN_OFF, revision: invoice.revision + 1)
       answer("write_off_invoice", store(closed), entry)
     end

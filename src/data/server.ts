@@ -46,5 +46,7 @@ export async function ask(method: Method, path: string, body?: object, extra: Re
   if (response.ok) return response;
   if (response.status >= 500) throw new Unreachable();
   const { code, message } = await errorIn(response);
+  // Every refusal of the server has a code. Without one, something else answered: the server is not where it should be.
+  if (!code) throw new Unreachable();
   throw code === "unauthorized" ? new SignedOut() : new AccountRefused(code, message || "That was not accepted.");
 }

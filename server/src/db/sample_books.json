@@ -38,57 +38,68 @@
   {
    "id": "cascadia",
    "name": "Cascadia Green Importers",
-   "bankLast4": "8810"
+   "bankLast4": "8810",
+   "bankChanges": []
   },
   {
    "id": "harbor",
    "name": "Harbor Point Properties",
-   "bankLast4": "2207"
+   "bankLast4": "2207",
+   "bankChanges": []
   },
   {
    "id": "northline",
    "name": "Northline Power & Gas",
-   "bankLast4": "9034"
+   "bankLast4": "9034",
+   "bankChanges": []
   },
   {
    "id": "tidewater",
    "name": "Tidewater Packaging",
-   "bankLast4": "5561"
+   "bankLast4": "5561",
+   "bankChanges": []
   },
   {
    "id": "loom",
    "name": "Loom Hosting",
-   "bankLast4": "1178"
+   "bankLast4": "1178",
+   "bankChanges": []
   },
   {
    "id": "brightline",
    "name": "Brightline Freight",
-   "bankLast4": "4402"
+   "bankLast4": "4402",
+   "bankChanges": []
   },
   {
    "id": "alder",
    "name": "Alder & Moss LLP",
-   "bankLast4": "6390"
+   "bankLast4": "6390",
+   "bankChanges": []
   },
   {
    "id": "quill",
    "name": "Quill Office Supply",
-   "bankLast4": "3725"
+   "bankLast4": "3725",
+   "bankChanges": []
   },
   {
    "id": "saltbox",
    "name": "Saltbox Studio",
-   "bankLast4": "7016"
+   "bankLast4": "7016",
+   "bankChanges": []
   },
   {
    "id": "vesper",
    "name": "Vesper Roasting Equipment",
-   "bankLast4": "0483"
+   "bankLast4": "0483",
+   "bankChanges": []
   },
   {
    "id": "meridian",
    "name": "Meridian Machine Works",
-   "bankLast4": "2951"
+   "bankLast4": "2951",
+   "bankChanges": []
   }
  ],
  "periods": [
@@ -389,7 +400,7 @@
      "credit": 38400
     }
    ],
-   "idempotencyKey": "invoice-inv-juniper-2026-10-06",
+   "idempotencyKey": "invoice:inv-juniper-2026-10-06",
    "source": {
     "type": "INVOICE",
     "id": "inv-juniper-2026-10-06"
@@ -729,7 +740,7 @@
      "credit": 17160
     }
    ],
-   "idempotencyKey": "invoice-inv-parallel-2026-10-21",
+   "idempotencyKey": "invoice:inv-parallel-2026-10-21",
    "source": {
     "type": "INVOICE",
     "id": "inv-parallel-2026-10-21"
@@ -859,7 +870,7 @@
      "credit": 518400
     }
    ],
-   "idempotencyKey": "inv-juniper-2026-10-06-payment-1",
+   "idempotencyKey": "payment:inv-juniper-2026-10-06:1",
    "source": {
     "type": "CUSTOMER_PAYMENT",
     "id": "inv-juniper-2026-10-06"
@@ -1294,7 +1305,7 @@
      "credit": 40352
     }
    ],
-   "idempotencyKey": "invoice-inv-juniper-2026-11-05",
+   "idempotencyKey": "invoice:inv-juniper-2026-11-05",
    "source": {
     "type": "INVOICE",
     "id": "inv-juniper-2026-11-05"
@@ -1549,7 +1560,7 @@
      "credit": 231660
     }
    ],
-   "idempotencyKey": "inv-parallel-2026-10-21-payment-1",
+   "idempotencyKey": "payment:inv-parallel-2026-10-21:1",
    "source": {
     "type": "CUSTOMER_PAYMENT",
     "id": "inv-parallel-2026-10-21"
@@ -1784,7 +1795,7 @@
      "credit": 59040
     }
    ],
-   "idempotencyKey": "invoice-inv-oakline-2026-11-19",
+   "idempotencyKey": "invoice:inv-oakline-2026-11-19",
    "source": {
     "type": "INVOICE",
     "id": "inv-oakline-2026-11-19"
@@ -1839,7 +1850,7 @@
      "credit": 15744
     }
    ],
-   "idempotencyKey": "invoice-inv-bluebird-2026-11-20",
+   "idempotencyKey": "invoice:inv-bluebird-2026-11-20",
    "source": {
     "type": "INVOICE",
     "id": "inv-bluebird-2026-11-20"
@@ -1994,7 +2005,7 @@
      "credit": 544752
     }
    ],
-   "idempotencyKey": "inv-juniper-2026-11-05-payment-1",
+   "idempotencyKey": "payment:inv-juniper-2026-11-05:1",
    "source": {
     "type": "CUSTOMER_PAYMENT",
     "id": "inv-juniper-2026-11-05"
@@ -2304,7 +2315,7 @@
      "credit": 17680
     }
    ],
-   "idempotencyKey": "invoice-inv-parallel-2026-12-03",
+   "idempotencyKey": "invoice:inv-parallel-2026-12-03",
    "source": {
     "type": "INVOICE",
     "id": "inv-parallel-2026-12-03"
@@ -2564,7 +2575,7 @@
      "credit": 41344
     }
    ],
-   "idempotencyKey": "invoice-inv-juniper-2026-12-08",
+   "idempotencyKey": "invoice:inv-juniper-2026-12-08",
    "source": {
     "type": "INVOICE",
     "id": "inv-juniper-2026-12-08"
@@ -2819,7 +2830,7 @@
      "credit": 797040
     }
    ],
-   "idempotencyKey": "inv-oakline-2026-11-19-payment-1",
+   "idempotencyKey": "payment:inv-oakline-2026-11-19:1",
    "source": {
     "type": "CUSTOMER_PAYMENT",
     "id": "inv-oakline-2026-11-19"
@@ -2874,7 +2885,7 @@
      "credit": 54720
     }
    ],
-   "idempotencyKey": "invoice-inv-oakline-2026-12-15",
+   "idempotencyKey": "invoice:inv-oakline-2026-12-15",
    "source": {
     "type": "INVOICE",
     "id": "inv-oakline-2026-12-15"
@@ -2904,7 +2915,7 @@
      "credit": 8064
     }
    ],
-   "idempotencyKey": "invoice-inv-parallel-2026-12-16",
+   "idempotencyKey": "invoice:inv-parallel-2026-12-16",
    "source": {
     "type": "INVOICE",
     "id": "inv-parallel-2026-12-16"
@@ -2959,7 +2970,7 @@
      "credit": 3600
     }
    ],
-   "idempotencyKey": "invoice-inv-halcyon-2026-12-17",
+   "idempotencyKey": "invoice:inv-halcyon-2026-12-17",
    "source": {
     "type": "INVOICE",
     "id": "inv-halcyon-2026-12-17"
@@ -3034,7 +3045,7 @@
      "credit": 300000
     }
    ],
-   "idempotencyKey": "inv-oakline-2026-12-15-payment-1",
+   "idempotencyKey": "payment:inv-oakline-2026-12-15:1",
    "source": {
     "type": "CUSTOMER_PAYMENT",
     "id": "inv-oakline-2026-12-15"
@@ -3114,7 +3125,7 @@
      "credit": 48600
     }
    ],
-   "idempotencyKey": "inv-halcyon-2026-12-17-payment-1",
+   "idempotencyKey": "payment:inv-halcyon-2026-12-17:1",
    "source": {
     "type": "CUSTOMER_PAYMENT",
     "id": "inv-halcyon-2026-12-17"
@@ -3605,6 +3616,7 @@
    "summary": "Regular wholesale deliveries",
    "rationale": "Within the usual range for two weeks of deliveries.",
    "receivedAt": "2026-12-24T07:15:00Z",
+   "addedBy": "tom",
    "approvals": [],
    "amount": 64110,
    "postingDate": "2026-12-24",
@@ -3667,6 +3679,7 @@
    "summary": "Asks for payment to a different bank account",
    "rationale": "The bill looks normal, but the bank account is new. A changed account is a common sign of invoice fraud.",
    "receivedAt": "2026-12-24T11:05:00Z",
+   "addedBy": "tom",
    "approvals": [],
    "amount": 65520,
    "postingDate": "2026-12-24",
@@ -3889,7 +3902,7 @@
    "approvals": [],
    "amount": 15140,
    "postingDate": "2026-12-24",
-   "bankLast4": "3725",
+   "bankLast4": "",
    "document": {
     "name": "Q-8010.pdf",
     "lines": [
@@ -3958,7 +3971,7 @@
    "preparedBy": "tom",
    "payments": [
     {
-     "id": "inv-juniper-2026-10-06-payment-1",
+     "id": "payment:inv-juniper-2026-10-06:1",
      "on": "2026-10-28",
      "amount": 518400,
      "entryId": "je-28",
@@ -3992,7 +4005,7 @@
    "preparedBy": "tom",
    "payments": [
     {
-     "id": "inv-parallel-2026-10-21-payment-1",
+     "id": "payment:inv-parallel-2026-10-21:1",
      "on": "2026-11-12",
      "amount": 231660,
      "entryId": "je-55",
@@ -4026,7 +4039,7 @@
    "preparedBy": "tom",
    "payments": [
     {
-     "id": "inv-juniper-2026-11-05-payment-1",
+     "id": "payment:inv-juniper-2026-11-05:1",
      "on": "2026-11-27",
      "amount": 544752,
      "entryId": "je-72",
@@ -4055,7 +4068,7 @@
    "preparedBy": "tom",
    "payments": [
     {
-     "id": "inv-oakline-2026-11-19-payment-1",
+     "id": "payment:inv-oakline-2026-11-19:1",
      "on": "2026-12-14",
      "amount": 797040,
      "entryId": "je-104",
@@ -4157,7 +4170,7 @@
    "preparedBy": "tom",
    "payments": [
     {
-     "id": "inv-oakline-2026-12-15-payment-1",
+     "id": "payment:inv-oakline-2026-12-15:1",
      "on": "2026-12-18",
      "amount": 300000,
      "entryId": "je-112",
@@ -4207,7 +4220,7 @@
    "preparedBy": "tom",
    "payments": [
     {
-     "id": "inv-halcyon-2026-12-17-payment-1",
+     "id": "payment:inv-halcyon-2026-12-17:1",
      "on": "2026-12-21",
      "amount": 48600,
      "entryId": "je-115"
@@ -4450,7 +4463,7 @@
     "how": {
      "kind": "clearing",
      "itemIds": [
-      "inv-juniper-2026-10-06-payment-1"
+      "payment:inv-juniper-2026-10-06:1"
      ],
      "acceptFee": false
     },
@@ -4670,7 +4683,7 @@
     "how": {
      "kind": "clearing",
      "itemIds": [
-      "inv-parallel-2026-10-21-payment-1"
+      "payment:inv-parallel-2026-10-21:1"
      ],
      "acceptFee": false
     },
@@ -4799,7 +4812,7 @@
     "how": {
      "kind": "clearing",
      "itemIds": [
-      "inv-juniper-2026-11-05-payment-1"
+      "payment:inv-juniper-2026-11-05:1"
      ],
      "acceptFee": false
     },
@@ -5041,7 +5054,7 @@
     "how": {
      "kind": "clearing",
      "itemIds": [
-      "inv-oakline-2026-11-19-payment-1"
+      "payment:inv-oakline-2026-11-19:1"
      ],
      "acceptFee": false
     },
@@ -5085,7 +5098,7 @@
     "how": {
      "kind": "clearing",
      "itemIds": [
-      "inv-oakline-2026-12-15-payment-1"
+      "payment:inv-oakline-2026-12-15:1"
      ],
      "acceptFee": false
     },

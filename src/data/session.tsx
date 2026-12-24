@@ -34,7 +34,7 @@ const store = {
 };
 const reachable = () => sessionStorage.getItem(OUTAGE_KEY) !== "on";
 
-/** `next.config.ts` sets this when it is told where the server is. Without one, the browser keeps the books. */
+/** `NEXT_PUBLIC_BOOKS=server` when building, or `NORTHSTAR_API_URL` with `next dev`. Without either, the browser keeps the books. */
 export const ON_SERVER = process.env.NEXT_PUBLIC_BOOKS === "server";
 
 const signedOut = new Set<() => void>();
@@ -106,6 +106,15 @@ export function SessionProvider({ waiting, unreachable, onSignedOut, children }:
     signedOut.add(refresh);
     return () => void signedOut.delete(refresh);
   }, [refresh]);
+
+  // Back, after signing out, would show the page as the browser kept it, books and all.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (ON_SERVER && event.persisted) location.reload();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   const isOut = knowing.state === "out";
   useEffect(() => {

@@ -11,6 +11,9 @@ export function cents(value: number): Cents {
 
 export const ZERO = cents(0);
 
+/** The most one document may be for: a hundred million, so no sum of them outgrows a whole number. */
+export const MOST = cents(9_999_999_999);
+
 export const add = (a: Cents, b: Cents): Cents => cents(a + b);
 export const subtract = (a: Cents, b: Cents): Cents => cents(a - b);
 

@@ -21,36 +21,69 @@ module Northstar
     # What all addresses together may try for one email. Few would let a stranger keep its owner out.
     TRIES_FROM_ANYWHERE = 100
     MAILS_FROM_ANYWHERE =  10
-    RECOVERY_CODES      =  10
-    NOT_RIGHT           = "The email or the password is not right."
+    # What one customer of an internet provider may hold, which is many addresses (a /48 of IPv6).
+    TRIES_PER_NETWORK = 30
+    MAILS_PER_NETWORK =  5
+    # A right password is not forgotten here: checking one is work, whoever asks for it.
+    CONFIRMATIONS  = 20
+    RECOVERY_CODES = 10
+    NOT_RIGHT      = "The email or the password is not right."
 
     # An office shares one address, so a large one needs more.
     class_getter tries_per_address : Int32 { Azu::Env.int("TRIES_PER_ADDRESS", 60) }
     LINK_GONE = "This link has been used or has expired. Ask for a new one."
 
-    # Answers the token of a new session.
-    def sign_in(email : String, password : String, code : String?, address : String) : String
+    # Answers the token of a new session. `browser`: one this person signed in with before (`KnownBrowser`). It has a count
+    # of its own, so nobody who guesses elsewhere can use up its tries.
+    def sign_in(email : String, password : String, code : String?, address : String, network : String? = nil, browser : String? = nil) : String
       email = plain(email)
       Attempts.count("address", address, tries_per_address)
-      Attempts.count("sign-in", "#{email} #{address}", TRIES_PER_EMAIL)
-      Attempts.count("sign-in", email, TRIES_FROM_ANYWHERE)
+      if browser
+        Attempts.count("sign-in", "#{email} browser #{browser}", TRIES_PER_EMAIL)
+      else
+        Attempts.count("sign-in", "#{email} #{address}", TRIES_PER_EMAIL)
+        Attempts.count("sign-in", "#{email} #{network}", TRIES_PER_NETWORK) if network
+        Attempts.count("sign-in", email, TRIES_FROM_ANYWHERE)
+      end
       login = login_of(email)
       right = Passwords.right?(password, login.try(&.password_digest))
       Northstar.refuse("not_right", NOT_RIGHT) unless login && right
       check_code(login, code)
-      Attempts.forget("sign-in", "#{email} #{address}")
-      Attempts.forget("sign-in", email)
+      if browser
+        Attempts.forget("sign-in", "#{email} browser #{browser}")
+      else
+        Attempts.forget("sign-in", "#{email} #{address}")
+        Attempts.forget("sign-in", "#{email} #{network}") if network
+        Attempts.forget("sign-in", email)
+      end
       while_unchanged(login) { Access.issue(login.org_id, login.person_id) }
     end
 
     # Sends a link if there is somebody to send it to.
-    def forgot(email : String, address : String) : Nil
+    def forgot(email : String, address : String, network : String? = nil, browser : String? = nil) : Nil
       email = plain(email)
       Attempts.count("address", address, tries_per_address)
-      Attempts.count("forgot", "#{email} #{address}", MAILS_PER_EMAIL)
-      Attempts.count("forgot", email, MAILS_FROM_ANYWHERE)
-      person = DATABASE.query.from(:people).where(email: email, kind: "human", left_at: nil).first(as: PersonRow)
-      send_link(person.org_id, person.id) if person
+      if browser
+        Attempts.count("forgot", "#{email} browser #{browser}", MAILS_PER_EMAIL)
+      else
+        Attempts.count("forgot", "#{email} #{address}", MAILS_PER_EMAIL)
+        Attempts.count("forgot", "#{email} #{network}", MAILS_PER_NETWORK) if network
+        Attempts.count("forgot", email, MAILS_FROM_ANYWHERE)
+      end
+      # Looking and writing take time only for a known address, so nobody waits for them.
+      spawn(name: "forgot") do
+        person_at(email).try { |person| send_link(person.org_id, person.id) }
+      rescue ex
+        Log.error(exception: ex) { "A link that was asked for was not sent" }
+      end
+    end
+
+    # Who has this address: whoever joined with it, or else whoever was invited last.
+    def person_at(email : String) : PersonRow?
+      DATABASE.with_connection(&.query_one?(<<-SQL, email, as: {Int64, String})).try { |org_id, id| PersonRow.new(org_id: org_id, id: id) }
+        SELECT org_id, id FROM people WHERE email = $1 AND kind = 'human' AND left_at IS NULL
+        ORDER BY joined_at IS NULL, position DESC NULLS LAST, org_id DESC LIMIT 1
+        SQL
     end
 
     # A link is made when its mail is written, so none waits in the list of work.
@@ -69,8 +102,8 @@ module Northstar
 
     # Chooses a password. Every open session of this person ends. Answers a new one, unless a code is needed too: the
     # link proves who reads the mail, and not who holds the phone.
-    def use_link(token : String, password : String, address : String) : String?
-      Attempts.count("address", address, tries_per_address)
+    # Whoever offers this to strangers counts them first, with `look_at`.
+    def use_link(token : String, password : String) : String?
       # Hashing is slow, so nobody gets it done without a link.
       Northstar.refuse("link_gone", LINK_GONE) unless Links.find(token)
       # Before the link is spent, so a weak password can be corrected.
@@ -78,6 +111,7 @@ module Northstar
       DATABASE.transaction do
         link = Links.take(token)
         Northstar.refuse("link_gone", LINK_GONE) unless link && Access.person(link.org_id, link.person_id)
+        join(link)
         DATABASE.with_connection(&.exec(<<-SQL, link.org_id, link.person_id, digest))
           INSERT INTO logins (org_id, person_id, password_digest) VALUES ($1, $2, $3)
           ON CONFLICT (org_id, person_id) DO UPDATE SET password_digest = $3
@@ -85,6 +119,21 @@ module Northstar
         Access.end_all(link.org_id, link.person_id)
         Access.issue(link.org_id, link.person_id) unless login(link.org_id, link.person_id).try(&.totp_secret)
       end
+    end
+
+    # From here on the address is theirs. Only whoever reads its mail learns that it was taken.
+    # Of two who do this at once with one address, the unique index `person_email_once` lets one through.
+    private def join(link : LinkRow) : Nil
+      taken = DATABASE.with_connection(&.query_one(<<-SQL, link.org_id, link.person_id, as: Bool))
+        SELECT EXISTS (
+          SELECT 1 FROM people JOIN people other ON other.email = people.email AND other.joined_at IS NOT NULL AND other.left_at IS NULL
+          WHERE people.org_id = $1 AND people.id = $2 AND people.joined_at IS NULL
+        )
+        SQL
+      Northstar.refuse("email_taken", "This address already signs in to another company. Ask to be invited with another one.") if taken
+      DATABASE.with_connection(&.exec(<<-SQL, link.org_id, link.person_id, Azu::Clock.now))
+        UPDATE people SET joined_at = $3 WHERE org_id = $1 AND id = $2 AND joined_at IS NULL
+        SQL
     end
 
     def login(org_id : Int64, person_id : String) : LoginRow?
@@ -134,11 +183,10 @@ module Northstar
     # An open session is not enough for what protects the account: somebody may have walked up to the screen.
     private def confirmed(member : Member, password : String) : LoginRow
       who = "#{member.org_id}/#{member.id}"
-      Attempts.count("confirm", who, TRIES_PER_EMAIL)
+      Attempts.count("confirm", who, CONFIRMATIONS)
       login = login(member.org_id, member.id)
       Northstar.refuse("wrong_state", "The people of a sample company have no passwords.") unless login
       Northstar.refuse("not_right", "The password is not right.") unless Passwords.right?(password, login.password_digest)
-      Attempts.forget("confirm", who)
       login
     end
 
@@ -178,8 +226,7 @@ module Northstar
     end
 
     private def login_of(email : String) : LoginRow?
-      person = DATABASE.query.from(:people).where(email: email, kind: "human", left_at: nil).first(as: PersonRow)
-      person.try { |found| login(found.org_id, found.id) }
+      person_at(email).try { |found| login(found.org_id, found.id) }
     end
 
     private def purpose(login : LoginRow) : String
@@ -190,8 +237,9 @@ module Northstar
       DATABASE.query.from(:organizations).select(:name).where(id: org_id).first!(as: String)
     end
 
+    # PostgreSQL keeps no null character, and no address has one.
     def plain(email : String) : String
-      email.strip.downcase
+      email.scrub.delete('\0').strip.downcase
     end
   end
 end

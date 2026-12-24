@@ -20,8 +20,19 @@ export interface Person {
 export interface Vendor {
   readonly id: string;
   readonly name: string;
-  /** Last digits of the bank account payments go to. */
+  /** Last digits of the bank account payments go to. Empty until a bill has named one. */
   readonly bankLast4: string;
+  /** Every change of it that stands, the newest last. */
+  readonly bankChanges: readonly BankChange[];
+}
+
+export interface BankChange {
+  /** A vendor's first account, taken back since. These come before the changes that stand. */
+  readonly undone?: true;
+  /** The digits before the change. */
+  readonly from: string;
+  /** The bill that asked for it. */
+  readonly proposalId: string;
 }
 
 export interface Bill {
@@ -70,7 +81,10 @@ export interface Proposal extends ProposalTerms {
     /** Set when the original can be opened. */
     readonly fileId?: string;
   };
+  /** Last digits of the bank account printed on the bill, or empty when it names none. */
   readonly bankLast4: string;
+  /** Who brought the bill in, when a person did. */
+  readonly addedBy?: string;
   readonly purchaseOrder?: { readonly number: string; readonly amount: Cents };
   readonly status: ProposalStatus;
   readonly approvals: readonly Decision[];
@@ -147,6 +161,9 @@ export function billStatus(bill: Bill, today: IsoDate): BillStatus {
 
 export const findById = <T extends { readonly id: string }>(items: readonly T[], id: string): T | undefined =>
   items.find((item) => item.id === id);
+
+/** Whether the person may decide on bills. Whoever has left may not. */
+export const mayApprove = ({ access, leftAt }: Person): boolean => !leftAt && (access === "OWNER" || access === "BOOKKEEPER");
 
 export const vendorName = (books: Books, id: string): string => findById(books.vendors, id)?.name ?? "Unknown vendor";
 export const customerName = (books: Books, id: string): string => findById(books.customers, id)?.name ?? "Unknown customer";

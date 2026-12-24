@@ -89,6 +89,11 @@ module Northstar
       lines.sum(&.debit)
     end
 
+    # Whether a repeat asks for what is there. Who asks makes no difference.
+    def same_as?(entry : JournalEntry) : Bool
+      {posting_date, source, description, lines, reverses_id} == {entry.posting_date, entry.source, entry.description, entry.lines, entry.reverses_id}
+    end
+
     def balanced? : Bool
       lines.size >= 2 && lines.all?(&.one_sided?) && total == lines.sum(&.credit)
     end
@@ -108,7 +113,11 @@ module Northstar
     end
   end
 
-  value Vendor, id : String, name : String, bank_last4 : String
+  # A vendor's bank account was another one before this bill.
+  # `undone`: a vendor's first account, taken back since.
+  value BankChange, from : String, proposal_id : String, undone : Bool? = nil
+  # `bank_changes` are those that were undone and matter still, then those that stand, the newest last.
+  value Vendor, id : String, name : String, bank_last4 : String, bank_changes : Array(BankChange) = [] of Northstar::BankChange
   value Customer, id : String, name : String, terms_days : Int32, email : String?
 
   # The limits, and what may happen without a person.
@@ -169,7 +178,8 @@ module Northstar
     account : String, posting_date : Day, due_date : Day, summary : String, rationale : String, received_at : Time,
     document : Document, bank_last4 : String, purchase_order : PurchaseOrder?, status : ProposalStatus,
     approvals : Array(Decision) = [] of Northstar::Decision, bank_verified_by : String?, rejection : Rejection?,
-    decided_at : Time?, bill_id : String?, revision : Int32 do
+    decided_at : Time?, bill_id : String?, revision : Int32, added_by : String? = nil do
+    # `bank_last4` is empty when the bill names no account, `added_by` is who brought it in.
     def terms : ProposalTerms
       ProposalTerms.new(amount: amount, account: account, posting_date: posting_date, due_date: due_date)
     end
@@ -333,18 +343,6 @@ module Northstar
   record ClearingItem, id : String, inward : Bool, amount : Cents, fee : Cents, bank_line_id : String? do
     def net : Cents
       amount - fee
-    end
-  end
-
-  # The same, with what a person would call it.
-  record WaitingItem, id : String, inward : Bool, name : String, detail : String, on : Day, amount : Cents, fee : Cents do
-    def net : Cents
-      amount - fee
-    end
-
-    # "Oakline Grocers, invoice 1008"
-    def label : String
-      "#{name}, #{detail[0].downcase}#{detail[1..]}"
     end
   end
 

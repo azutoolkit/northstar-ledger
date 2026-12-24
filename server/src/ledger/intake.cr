@@ -1,5 +1,5 @@
 require "./approvals"
-require "./matching"
+require "./names"
 
 module Northstar
   # Turns what a bill says into a proposal somebody can decide on.
@@ -7,8 +7,7 @@ module Northstar
     AGENT       = "agent-payables"
     USUAL_TERMS = 30.days
     # Where a new vendor's bill starts when the reader has no idea. A person looks at it either way.
-    FALLBACK     = "5050"
-    COMPANY_FORM = /\b(inc|incorporated|llc|ltd|limited|corp|corporation|co|company)\b/
+    FALLBACK = "5050"
 
     def initialize(@books : Books, @now : Time)
       @documents = IncomingDocuments.new(@books)
@@ -33,11 +32,10 @@ module Northstar
         account: account_for(vendor, facts), posting_date: posting_date(facts), due_date: due_date(facts),
         summary: facts.summary, rationale: rationale(document, facts), received_at: document.added_at,
         document: Document.new(name: document.name, lines: facts.lines, file_id: document.id),
-        # A bill that names no bank account is paid to the one already known.
-        bank_last4: facts.bank_last4 || vendor.bank_last4,
+        bank_last4: facts.bank_last4 || "",
         # Only an order the books know would be evidence, and they keep none yet.
         purchase_order: nil, status: ProposalStatus::PENDING, bank_verified_by: nil, rejection: nil, decided_at: nil,
-        bill_id: nil, revision: 1,
+        bill_id: nil, revision: 1, added_by: document.added_by,
       )
     end
 
@@ -46,15 +44,11 @@ module Northstar
       order ? "Read from #{document.name}. It names order #{order}." : "Read from #{document.name}."
     end
 
-    # "Meridian Supply" and "MERIDIAN SUPPLY, INC." are one vendor.
+    # Whoever approves the first bill of a new vendor sees when another has nearly the same name.
     private def vendor_named(name : String) : Vendor?
-      wanted = plain_name(name)
-      @books.vendors.find { |vendor| plain_name(vendor.name) == wanted }
-    end
-
-    private def plain_name(name : String) : String
-      plain = Matching.plain(name)
-      plain.gsub(COMPANY_FORM, "").squeeze(' ').strip.presence || plain
+      known = Names::Directory(Vendor).new
+      @books.vendors.each { |vendor| known.add(vendor.name, vendor) }
+      known.find(name)
     end
 
     # Its bank details are left empty: the ones on its first bill have to be confirmed like any changed ones.

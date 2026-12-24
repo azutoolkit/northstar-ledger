@@ -14,9 +14,6 @@ module Northstar::Work
         queue Job::QUEUE, 4, Job
       end
       Azu::Jobs.install
-      # As the server does when it starts: a mail that is only logged is lost.
-      return unless Azu.strict_environment? && Azu::Mail.config.transport.is_a?(Azu::Mail::Transport::Log | Azu::Mail::Transport::Memory)
-      raise "Set MAIL_URL to a mail server. Without one, reminders and invitations would be lost."
     end
 
     def initialize

@@ -1,13 +1,13 @@
 import { accountOf, isBillable } from "./accounts";
-import { type Bill, type Books, type Proposal, type ProposalTerms, findById, vendorName } from "./books";
+import { type Bill, type Books, type Proposal, type ProposalTerms, type Vendor, findById, vendorName } from "./books";
 import { dateOf } from "./calendar";
 import { type CloseCommand, type CloseOutcome, lockMonth } from "./closing";
 import { type CompanyCommand, type CompanyOutcome, applyCompanyCommand } from "./company";
 import { type InvoiceCommand, type InvoiceOutcome, applyInvoiceCommand } from "./invoicing";
 import { type JournalEntry, type SourceType, findReversal, post, reversedLines } from "./journal";
-import { ZERO } from "./money";
+import { MOST, ZERO } from "./money";
 import { type BillCommand, type BillOutcome, applyBillCommand } from "./paying";
-import { assess, billLines } from "./policy";
+import { bankChangeOf, billLines, findStops, whySecondPerson } from "./policy";
 import { type BankCommand, type BankOutcome, applyBankCommand } from "./reconciling";
 import { type Result, fail, ok } from "./result";
 import type { Ref } from "./working-set";
@@ -120,7 +120,9 @@ function approve(books: Books, command: Extract<Command, { type: "approve" }>, c
 
   const terms = command.terms ?? found.value;
   if (terms.amount <= 0) return fail("invalid_input", "The amount must be above zero.");
+  if (terms.amount > MOST) return fail("invalid_input", "This is more than one bill can be for.");
   if (!isBillable(terms.account)) return fail("invalid_input", `A bill cannot be charged to ${accountOf(terms.account).name}.`);
+  if (terms.postingDate > dateOf(context.now)) return fail("invalid_input", "A bill cannot be posted in the future.");
   const edited = !sameTerms(found.value, terms);
   const proposal: Proposal = {
     ...found.value,
@@ -131,11 +133,10 @@ function approve(books: Books, command: Extract<Command, { type: "approve" }>, c
     // An earlier approval was given for other terms, so it does not carry over.
     approvals: edited ? [] : found.value.approvals,
     revision: found.value.revision + 1,
-    ...(command.bankVerified ? { bankVerifiedBy: context.actorId } : {}),
+    ...(command.bankVerified && bankChangeOf(books, found.value) ? { bankVerifiedBy: context.actorId } : {}),
   };
 
-  const { stops, approvalsRequired } = assess(books, proposal);
-  for (const stop of stops) {
+  for (const stop of findStops(books, proposal)) {
     if (stop.kind === "duplicate") return fail("duplicate_bill", `Bill ${stop.bill.number} is already in the books.`);
     if (stop.kind === "bank") return fail("bank_unverified", "Confirm the new bank details with the vendor first.");
     if (stop.kind === "period") return fail("period_closed", "The posting date is in a closed period.");
@@ -145,8 +146,8 @@ function approve(books: Books, command: Extract<Command, { type: "approve" }>, c
   }
 
   const approvals = [...proposal.approvals, { by: context.actorId, at: context.now }];
-  if (approvals.length < approvalsRequired) {
-    const waiting: Proposal = { ...proposal, approvals };
+  const waiting: Proposal = { ...proposal, approvals };
+  if (approvals.length < (whySecondPerson(books, waiting) ? 2 : 1)) {
     return ok({ books: withProposal(books, waiting), outcome: { kind: "awaiting_second", proposal: waiting } });
   }
 
@@ -159,13 +160,31 @@ function approve(books: Books, command: Extract<Command, { type: "approve" }>, c
     decidedAt: context.now,
     billId: posted.value.bill.id,
   };
-  const vendors = proposal.bankVerifiedBy
-    ? books.vendors.map((vendor) => (vendor.id === proposal.vendorId ? { ...vendor, bankLast4: proposal.bankLast4 } : vendor))
-    : books.vendors;
   return ok({
-    books: { ...withProposal(posted.value.books, decided), vendors },
+    books: { ...withProposal(posted.value.books, decided), vendors: withBankOf(books, proposal) },
     outcome: { kind: "posted", proposal: decided, entry: posted.value.entry },
   });
+}
+
+/** The vendors, with the bank details this bill was approved with. */
+function withBankOf(books: Books, proposal: Proposal): readonly Vendor[] {
+  const change = bankChangeOf(books, proposal);
+  const vendor = findById(books.vendors, proposal.vendorId);
+  if (!change || !vendor) return books.vendors;
+  return replace(books.vendors, { ...vendor, bankLast4: change.to, bankChanges: [...vendor.bankChanges.filter(({ proposalId }) => proposalId !== proposal.id), { from: change.from, proposalId: proposal.id }] });
+}
+
+/** The vendors as if this bill had never changed any bank details: a later change then started from what was there before. */
+function withoutBankOf(books: Books, { id, vendorId }: Proposal): readonly Vendor[] {
+  const vendor = findById(books.vendors, vendorId);
+  const standing = vendor?.bankChanges.filter((change) => !change.undone) ?? [];
+  const index = standing.findIndex((change) => change.proposalId === id);
+  const undone = standing[index];
+  if (!vendor || !undone) return books.vendors;
+  const past = [...vendor.bankChanges.filter((change) => change.undone), ...(undone.from === "" ? [{ ...undone, undone: true as const }] : [])];
+  const left = standing.flatMap((change, at) => (at === index ? [] : [at === index + 1 ? { ...change, from: undone.from } : change]));
+  const isLast = index === standing.length - 1;
+  return replace(books.vendors, { ...vendor, bankLast4: isLast ? undone.from : vendor.bankLast4, bankChanges: [...past, ...left] });
 }
 
 function reject(books: Books, command: Extract<Command, { type: "reject" }>, context: Context): Result<Applied> {
@@ -225,9 +244,10 @@ function reverseBill(books: Books, entry: JournalEntry, context: Context): Resul
 }
 
 /** Back to the queue as it arrived, minus who decided what. The journal keeps the full story. */
-function reopen(proposal: Proposal): Proposal {
+function reopen(books: Books, proposal: Proposal): { readonly books: Books; readonly proposal: Proposal } {
   const { bankVerifiedBy: _bankVerifiedBy, rejection: _rejection, decidedAt: _decidedAt, billId: _billId, ...rest } = proposal;
-  return { ...rest, status: "PENDING", approvals: [], revision: proposal.revision + 1 };
+  const reopened: Proposal = { ...rest, status: "PENDING", approvals: [], revision: proposal.revision + 1 };
+  return { books: { ...withProposal(books, reopened), vendors: withoutBankOf(books, proposal) }, proposal: reopened };
 }
 
 function undo(books: Books, command: Extract<Command, { type: "undo" }>, context: Context): Result<Applied> {
@@ -247,18 +267,19 @@ function undo(books: Books, command: Extract<Command, { type: "undo" }>, context
     return ok({ books: withProposal(books, next), outcome: { kind: "reopened", proposal: next } });
   }
 
-  const next = reopen(proposal);
   if (proposal.status === "REJECTED") {
-    return ok({ books: withProposal(books, next), outcome: { kind: "reopened", proposal: next } });
+    const reopened = reopen(books, proposal);
+    return ok({ books: reopened.books, outcome: { kind: "reopened", proposal: reopened.proposal } });
   }
   const bill = proposal.billId ? findById(books.bills, proposal.billId) : undefined;
   const entry = bill && findById(books.journal, bill.entryId);
   if (!entry) return fail("not_found", "The entry behind this proposal is missing.");
   const reversed = reverseBill(books, entry, context);
   if (!reversed.ok) return reversed;
+  const reopened = reopen(reversed.value.books, proposal);
   return ok({
-    books: withProposal(reversed.value.books, next),
-    outcome: { kind: "reopened", proposal: next, reversal: reversed.value.reversal },
+    books: reopened.books,
+    outcome: { kind: "reopened", proposal: reopened.proposal, reversal: reversed.value.reversal },
   });
 }
 
@@ -268,7 +289,7 @@ function reverse(books: Books, command: Extract<Command, { type: "reverse" }>, c
   const reversed = reverseBill(books, entry, context);
   if (!reversed.ok) return reversed;
   const proposal = books.proposals.find((candidate) => candidate.billId === entry.source.id);
-  const next = proposal ? withProposal(reversed.value.books, reopen(proposal)) : reversed.value.books;
+  const next = proposal ? reopen(reversed.value.books, proposal).books : reversed.value.books;
   return ok({ books: next, outcome: { kind: "reversed", reversal: reversed.value.reversal } });
 }
 

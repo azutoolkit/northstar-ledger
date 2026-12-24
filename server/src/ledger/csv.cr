@@ -11,7 +11,7 @@ module Northstar
     MAX_COLUMNS =  60
     MAX_CELL    = 500
     SEPARATORS  = [',', ';', '\t']
-    AMOUNT      = /\A(\d{1,11})(?:\.(\d{1,2}))?\z/
+    AMOUNT      = /\A([0-9]{1,11})(?:\.([0-9]{1,2}))?\z/
 
     # The block refuses a file with more rows than this.
     def rows(text : String, most : Int32, & : -> NoReturn) : Array(Array(String))
@@ -64,7 +64,7 @@ module Northstar
       plain = text.delete(" $+")
       negative = plain.starts_with?('-') || (plain.starts_with?('(') && plain.ends_with?(')'))
       plain = plain.lchop('-').lchop('(').rchop(')')
-      return unless plain.count(',') == 0 || plain.matches?(/\A\d{1,3}(,\d{3})+(\.\d{1,2})?\z/)
+      return unless plain.count(',') == 0 || plain.matches?(/\A[0-9]{1,3}(,[0-9]{3})+(\.[0-9]{1,2})?\z/)
       return unless match = AMOUNT.match(plain.delete(','))
       size = match[1].to_i64 * 100 + (match[2]? || "").ljust(2, '0').to_i64
       negative ? -size : size
@@ -73,9 +73,9 @@ module Northstar
     # 2026-12-24, 12/24/2026 and 12/24/26. The files are American, so the month comes first.
     def day(text : String) : Day?
       text = text.partition(/[ T]/)[0]
-      if match = /\A(\d{4})-(\d\d)-(\d\d)\z/.match(text)
+      if match = /\A([0-9]{4})-([0-9][0-9])-([0-9][0-9])\z/.match(text)
         year, month, day = match[1].to_i, match[2].to_i, match[3].to_i
-      elsif match = /\A(\d{1,2})\/(\d{1,2})\/(\d{4}|\d\d)\z/.match(text)
+      elsif match = /\A([0-9]{1,2})\/([0-9]{1,2})\/([0-9]{4}|[0-9][0-9])\z/.match(text)
         month, day, year = match[1].to_i, match[2].to_i, match[3].to_i
         year += 2000 if year < 100
       else

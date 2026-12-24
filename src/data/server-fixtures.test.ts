@@ -36,16 +36,16 @@ function changes(from: Books, to: Books) {
 }
 const LISTS = ["vendors", "journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "customers"] as const;
 
-/** What may happen by itself: how each bill is judged, and what each bank line is taken for. */
+/** What may happen by itself: how each bill is judged, and which bank lines have one exact answer. */
 function judge(books: Books) {
   return {
     proposals: books.proposals.map((proposal) => {
-      const { tier, confidence, approvalsRequired, stops, signals } = assess(books, proposal);
-      return { id: proposal.id, tier, confidence, approvalsRequired, stops: stops.map(({ kind }) => kind), passed: signals.filter(({ passed }) => passed).map(({ id }) => id) };
+      const { tier, confidence, approvalsRequired, secondPerson, stops, doubts, signals } = assess(books, proposal);
+      return { id: proposal.id, tier, confidence, approvalsRequired, secondPerson, doubts: doubts.map(({ kind }) => kind), stops: stops.map(({ kind }) => kind), passed: signals.filter(({ passed }) => passed).map(({ id }) => id) };
     }),
     bankLines: books.bankLines.map((line) => {
       const suggestion = suggestMatch(books, line);
-      return { id: line.id, ...(suggestion ? { suggestion } : {}) };
+      return { id: line.id, ...(suggestion?.isExact && suggestion.match.kind === "clearing" ? { exact: suggestion.match.itemIds[0] } : {}) };
     }),
   };
 }
@@ -115,9 +115,9 @@ describe("what the server is held to", () => {
     ]);
     const judged = steps.flatMap((step) => ("judged" in step && step.judged ? [step.judged] : []));
     expect(new Set(judged.flatMap(({ proposals }) => proposals.map(({ tier }) => tier)))).toEqual(new Set([1, 2, 3]));
-    const suggested = judged.flatMap(({ bankLines }) => bankLines.flatMap((line) => ("suggestion" in line && line.suggestion ? [line.suggestion] : [])));
-    expect(new Set(suggested.map(({ match }) => match.kind))).toEqual(new Set(["clearing", "invoices", "bills", "account"]));
-    expect(new Set(suggested.map(({ isExact }) => isExact))).toEqual(new Set([true, false]));
+    expect(new Set(judged.flatMap(({ proposals }) => proposals.map(({ secondPerson }) => secondPerson)))).toEqual(new Set([null, "amount", "bank", "own"]));
+    expect(new Set(judged.flatMap(({ proposals }) => proposals.flatMap(({ doubts }) => doubts)))).toEqual(new Set(["no_account"]));
+    expect(judged.some(({ bankLines }) => bankLines.some((line) => "exact" in line))).toBe(true);
     await expect(`${JSON.stringify({ walks })}\n`).toMatchFileSnapshot(WALKS);
   });
 });

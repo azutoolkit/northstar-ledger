@@ -22,6 +22,7 @@ require "./http/opening_endpoints"
 require "./http/session_endpoints"
 require "./http/team_endpoints"
 require "./http/sample_endpoint"
+require "./safety"
 
 module Northstar
   VERSION = {{ `shards version #{__DIR__}`.chomp.stringify }}

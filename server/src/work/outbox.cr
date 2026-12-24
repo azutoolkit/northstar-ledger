@@ -52,6 +52,12 @@ module Northstar::Work
       end || false
     end
 
+    # Whether a row is what somebody claims. Runs carry its number through Redis, which is trusted with nothing else.
+    def belongs?(id : Int64, org_id : Int64, kind : String, input : Hash(String, String)) : Bool
+      sql = "SELECT EXISTS (SELECT 1 FROM job_outbox WHERE id = $1 AND org_id = $2 AND kind = $3 AND input @> $4::jsonb)"
+      DATABASE.with_connection(&.query_one(sql, id, org_id, kind, input.to_json, as: Bool))
+    end
+
     def close(id : Int64) : Nil
       DATABASE.with_connection(&.exec("UPDATE job_outbox SET done_at = now() WHERE id = $1", id))
     end

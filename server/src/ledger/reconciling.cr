@@ -83,6 +83,7 @@ module Northstar
       items = @books.clearing_items(item_ids)
       Northstar.refuse("not_found", "One of these payments no longer exists.") if items.size != item_ids.size
       check_items(line, items, accept_fee)
+      OwnersLimit.check(@books, @actor_id, accept_fee ? items.sum(&.amount) - line.size : 0_i64)
       entry = post(line, SourceType::SETTLEMENT, settlement_lines(line, items.sum(&.amount)))
       @books.settle(items, line)
       entry
@@ -116,7 +117,7 @@ module Northstar
       check_amounts(line, allocations.map(&.amount))
       pay(line, allocations) do |allocation|
         invoice = @books.invoice(allocation.invoice_id) || Northstar.refuse("not_found", "One of these invoices does not exist.")
-        paid = @invoicing.record_payment(invoice.id, invoice.revision, allocation.amount, line.on)
+        paid = @invoicing.record_payment(invoice.id, invoice.revision, allocation.amount, booked_on(line))
         {paid.entry, CreatedPayment.new(invoice_id: invoice.id, payment_id: paid.invoice.payments.last.id)}
       end
     end
@@ -127,7 +128,7 @@ module Northstar
       check_amounts(line, allocations.map(&.amount))
       pay(line, allocations) do |allocation|
         bill = @books.bill(allocation.bill_id) || Northstar.refuse("not_found", "One of these bills does not exist.")
-        paid = @paying.record(bill.id, bill.revision, allocation.amount, line.on)
+        paid = @paying.record(bill.id, bill.revision, allocation.amount, booked_on(line))
         {paid.entry, CreatedPayment.new(bill_id: bill.id, payment_id: paid.payment.id)}
       end
     end
@@ -155,6 +156,7 @@ module Northstar
       unless Chart.direct?(account)
         Northstar.refuse("invalid_input", "#{Chart.find(account).name} only changes through its own documents.")
       end
+      OwnersLimit.check(@books, @actor_id, line.size)
       cash, other = JournalLine.debit("1010", line.size), JournalLine.credit(account, line.size)
       post(line, SourceType::BANK, line.inward? ? [cash, other] : [other.reversed, cash.reversed])
     end
@@ -168,9 +170,15 @@ module Northstar
       lines << JournalLine.credit("1030", gross)
     end
 
+    # The line's own day, or today when that month is locked: otherwise a line that was open then, or whose match was undone
+    # since, could never be explained.
+    private def booked_on(line : BankLine) : Day
+      @books.period_open?(line.on) ? line.on : Dates.of(@now)
+    end
+
     private def post(line : BankLine, type : SourceType, lines : Array(JournalLine)) : JournalEntry
       @journal.post EntryDraft.new(
-        posting_date: line.on, source: Source.new(type: type, id: line.id), description: line.description, lines: lines,
+        posting_date: booked_on(line), source: Source.new(type: type, id: line.id), description: line.description, lines: lines,
         idempotency_key: "#{line.id}-r#{line.revision}",
       )
     end

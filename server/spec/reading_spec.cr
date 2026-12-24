@@ -31,15 +31,16 @@ module Northstar::Specs
     it "answers 404 for what is not there, and nothing for a search that cannot match" do
       company = Company.new
       %w[entries bills invoices bank-lines proposals].each { |list| {list, company.get("/v1/#{list}/nothing").status_code}.should eq({list, 404}) }
-      ["", "a", "%00%00", "x" * 5000].each do |text|
-        answer = JSON.parse(company.get("/v1/search?q=#{text}").body)
+      ["", "a", "\0\0", "x" * 5000].each do |text|
+        answer = JSON.parse(company.send("/v1/search", {q: text}).body)
         LISTS.all? { |list| answer[list].as_a.empty? }.should be_true
       end
     end
 
     it "is closed to strangers, and shows a company nothing of another one" do
-      paths = %w[/v1/entries /v1/bills /v1/invoices /v1/bank-lines /v1/entries/je-1 /v1/proposals/p-meridian /v1/search?q=meridian /v1/books]
+      paths = %w[/v1/entries /v1/bills /v1/invoices /v1/bank-lines /v1/entries/je-1 /v1/proposals/p-meridian /v1/books]
       paths.each { |path| {path, Visitor.new.get(path).first}.should eq({path, 401}) }
+      Visitor.new.send("/v1/search", {q: "meridian"}).first.should eq 401
 
       Company.new
       office, visitor = Office.new, Visitor.new
@@ -47,7 +48,7 @@ module Northstar::Specs
       visitor.get("/v1/entries/je-1").first.should eq 404
       visitor.get("/v1/proposals/p-meridian").first.should eq 404
       visitor.get("/v1/entries")[1]["rows"]["journal"].as_a.should be_empty
-      visitor.get("/v1/search?q=meridian")[1]["proposals"].as_a.should be_empty
+      visitor.send("/v1/search", {q: "meridian"})[1]["proposals"].as_a.should be_empty
     end
 
     it "notices a kept total that is wrong" do

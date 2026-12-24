@@ -74,7 +74,7 @@ export function Limits({ policy, isOwner }: PolicyProps) {
   const read = {
     autoLimit: parseLimit(typed.autoLimit),
     dualApprovalAbove: parseLimit(typed.dualApprovalAbove),
-    minConfidence: /^\d{1,3}$/.test(typed.minConfidence.trim()) && Number(typed.minConfidence) <= 100 ? Number(typed.minConfidence) : null,
+    minConfidence: /^\d{1,3}$/.test(typed.minConfidence.trim()) && Number(typed.minConfidence) >= 50 && Number(typed.minConfidence) <= 100 ? Number(typed.minConfidence) : null,
     salesTaxBps: parsePercent(typed.salesTaxBps),
   };
   const names = ["autoLimit", "dualApprovalAbove", "minConfidence", "salesTaxBps"] as const;
@@ -104,7 +104,7 @@ export function Limits({ policy, isOwner }: PolicyProps) {
       <form onSubmit={save} className="px-3">
         <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
           {field("autoLimit", "Post without a person up to", "Enter an amount like 1,000.00")}
-          {field("minConfidence", "Least score to post without a person", "A whole number from 0 to 100")}
+          {field("minConfidence", "Least score to post without a person", "A whole number from 50 to 100")}
           {field("dualApprovalAbove", "Two people must approve above", "Enter an amount like 10,000.00")}
           {field("salesTaxBps", "Sales tax on new invoices, in percent", "A percentage like 8.25")}
         </div>

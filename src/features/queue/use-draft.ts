@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { today } from "@/data/clock";
 import { type AccountCode, isAccountCode } from "@/ledger/accounts";
 import type { Books, Proposal, ProposalTerms } from "@/ledger/books";
 import { isIsoDate, isPeriodOpen } from "@/ledger/calendar";
@@ -16,16 +17,18 @@ interface Typed {
 
 export type DraftErrors = Partial<Record<keyof Typed, string>>;
 
+function postingDateError(books: Books, date: string): DraftErrors {
+  if (!isIsoDate(date)) return { postingDate: "Enter a date" };
+  if (date > today()) return { postingDate: "This date is in the future" };
+  return isPeriodOpen(books.periods, date) ? {} : { postingDate: "This date is in a closed period" };
+}
+
 function read(typed: Typed, books: Books): { terms: ProposalTerms | null; errors: DraftErrors } {
   const amount = parseMoney(typed.amount);
   const { account, postingDate, dueDate } = typed;
   const errors: DraftErrors = {
     ...(amount ? {} : { amount: "Enter an amount like 1,250.00" }),
-    ...(isIsoDate(postingDate)
-      ? isPeriodOpen(books.periods, postingDate)
-        ? {}
-        : { postingDate: "This date is in a closed period" }
-      : { postingDate: "Enter a date" }),
+    ...postingDateError(books, postingDate),
     ...(isIsoDate(dueDate) ? {} : { dueDate: "Enter a date" }),
   };
   const terms = amount && isIsoDate(postingDate) && isIsoDate(dueDate) ? { amount, account, postingDate, dueDate } : null;

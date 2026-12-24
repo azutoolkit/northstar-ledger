@@ -64,7 +64,7 @@ module Northstar::Specs
         spawn do
           DATABASE.with_connection do |connection|
             connection.exec "SET lock_timeout = '200ms'"
-            connection.exec "UPDATE accounting_periods SET status = 'LOCKED' WHERE org_id = $1", org
+            connection.exec "UPDATE accounting_periods SET status = 'LOCKED' WHERE org_id = $1 AND status = 'OPEN'", org
           ensure
             connection.exec "RESET lock_timeout"
           end
@@ -74,6 +74,16 @@ module Northstar::Specs
         end
         locked.receive.to_s.should contain("lock timeout")
       end
+    end
+
+    it "never opens, changes or removes a locked month" do
+      org = Company.new.org_id
+      [
+        "UPDATE accounting_periods SET status = 'OPEN' WHERE org_id = $1 AND status = 'LOCKED'",
+        "UPDATE accounting_periods SET end_date = end_date - 1 WHERE org_id = $1 AND status = 'LOCKED'",
+        "DELETE FROM accounting_periods WHERE org_id = $1 AND status = 'LOCKED'",
+      ].each { |statement| refused_by("A locked month is permanent") { sql statement, org } }
+      refused_by("A locked month is permanent") { sql "TRUNCATE accounting_periods" }
     end
 
     it "never changes or deletes what was posted" do

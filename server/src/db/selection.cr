@@ -121,6 +121,26 @@ module Northstar
           AND lower(bill.number) = lower(proposal.bill_number) AND bill.proposal_id IS DISTINCT FROM proposal.id
         WHERE proposal.org_id = $1 AND proposal.id = ANY($2)
         SQL
+      add_similar ids
+    end
+
+    # What may be the same bill again, and what the same person brought in alongside.
+    private def add_similar(ids : Array(String)) : Nil
+      chosen[List::Bills].concat ids_from(<<-SQL, ids)
+        SELECT other.id FROM proposals one
+        JOIN bills other ON other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND NOT other.voided
+          AND other.proposal_id IS DISTINCT FROM one.id AND #{Books.similar("one", "other", "number")}
+        WHERE one.org_id = $1 AND one.id = ANY($2)
+        SQL
+      chosen[List::Proposals].concat ids_from(<<-SQL, ids)
+        SELECT other.id FROM proposals one
+        JOIN proposals other ON other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND other.id <> one.id
+          AND other.status IN ('PENDING', 'REJECTED') AND #{Books.similar("one", "other", "bill_number")}
+        WHERE one.org_id = $1 AND one.id = ANY($2)
+        SQL
+      chosen[List::Proposals].concat ids_from(<<-SQL, ids)
+        SELECT other.id FROM proposals one JOIN proposals other ON #{Books::ALONGSIDE} WHERE one.org_id = $1 AND one.id = ANY($2)
+        SQL
     end
 
     private def add_paid_bills(condition : String, *args) : Nil

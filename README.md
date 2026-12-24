@@ -14,7 +14,8 @@ This needs no server: the browser keeps the books. To keep them on the server, s
 NORTHSTAR_API_URL=http://127.0.0.1:4000 npm run dev
 ```
 
-Only then can bills be added as files. `npm run build` and `npm start` take the same variable. It is fixed at build time.
+Only then can bills be added as files. To run it for real, build it with `NEXT_PUBLIC_BOOKS=server npm run build` and put
+`deploy/Caddyfile` in front, as [the server's README](server/README.md#in-production) says.
 
 The name at the bottom left opens the sample settings: act as another person (large bills need two), change the theme,
 simulate an outage, or start over. The clock is fixed at December 24, 2026, so the sample always reads the same.
@@ -23,10 +24,18 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 
 - Money is whole cents. An entry needs equal debits and credits and an open period.
 - A posted entry never changes. Undoing an approval posts a reversing entry.
-- A duplicate can only be rejected. A changed bank account needs a call to the vendor. A closed period needs another
-  posting date.
+- A duplicate can only be rejected. A closed period needs another posting date, and no bill is posted ahead of time.
+- A changed bank account needs a call to the vendor and two people, at any amount, also when
+  the known one was taken back. Undoing the bill brings the old account back. The first account of a new vendor needs the
+  call and one person.
+- A bill that names no bank account, that looks like one already recorded, waiting or rejected, or whose vendor differs from
+  a known one only in being an LLC or an Inc. never posts by itself. The screen says why.
 - In the sample, up to 1,000.00 with a score of 90 or more is posted automatically, and above 10,000.00 two people must
   approve. **Settings** changes both.
+- Whoever adds bills of one vendor cannot approve them alone once they pass that limit together within 30 days.
+- Without a bill behind it, only an owner may go above the limit: a credit note, a write-off, voiding an invoice, a bank fee
+  or a bank line put straight on an account. A write-off counts what was credited before.
+- Where only one person may approve, that person is enough, except above the limit.
 - An invoice is a draft until it is finalized: then it gets the next number, posts to receivables and cannot be edited.
   Corrections are credit notes, a reversed payment or, while nothing is paid, voiding it.
 - A payment waits in AR Clearing, or AP Clearing for bills, until a bank line is matched to it. Nobody can pay or credit more than is owed.
@@ -37,7 +46,7 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
   one partly paid) or to an account such as bank fees. It settles by itself only when one payment has that exact amount.
 - A deposit that falls short is a fee only when a person accepts it, and never above 10%.
 - What separates the bank balance from Cash is always exactly the lines not matched yet. Undoing a match posts the
-  opposite entries.
+  opposite entries. A line from a locked month is explained with today's date.
 - Months are locked for good, in order, by an owner, once they are over and while the ledger agrees with its documents.
 - Books may begin with what the company had and owed before: an owner brings it along under **Settings**, on the server only.
   Money that was on its way then stays an open invoice or an unpaid bill until it reaches the bank.
@@ -72,6 +81,8 @@ fails it leaves the pile, so there is nothing to roll back, and trying again reu
 decides. `src/data/server-fixtures.test.ts` writes 1,080 commands with the answers this side gives, and the server's specs
 fail unless it gives the same ones. After changing a rule, run `npx vitest run -u` and then change the server.
 
+`src/proxy.ts` gives every page a policy that lets only its own scripts run and lets no other site show it.
+
 With the server, `src/app/(auth)` holds the screens for signing in, and `src/data/session.tsx` who is signed in.
 
 `load` answers with the working set (`src/ledger/working-set.ts`): the work that is open and whatever the rules need to
@@ -88,7 +99,7 @@ npm test          # rules, including random sequences of decisions and invoice a
 npm run build && npm run e2e
 ```
 
-The browser tests run against whichever client was built. For the server, build with `NORTHSTAR_API_URL`, set it for the
-tests too, and leave the server and its worker running with `TRIES_PER_ADDRESS=2000`, `ANTHROPIC_API_KEY=any` and
+The browser tests run against whichever client was built. For the server, build with
+`NEXT_PUBLIC_BOOKS=server`, set `NORTHSTAR_API_URL` for the tests, where `tests/front-door.mjs` stands in for Caddy, and leave the server and its worker running with `TRIES_PER_ADDRESS=2000`, `ANTHROPIC_API_KEY=any` and
 `ANTHROPIC_BASE_URL=http://127.0.0.1:4180`, where `node tests/stand-in-reader.mjs` answers instead of Claude. The server's
 own checks are in its README.

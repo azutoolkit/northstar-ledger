@@ -66,6 +66,28 @@ module Northstar::Specs
       Morning.new(reminders: false).round("2027-06-01").should be_empty
     end
 
+    it "warns owners that the ledger is wrong, also while reminders are off" do
+      morning = Morning.new(reminders: false)
+      morning.run "UPDATE bills SET paid_cents = 1 WHERE org_id = $1 AND id = (SELECT min(id) FROM bills WHERE org_id = $1 AND NOT voided AND paid_cents = 0)"
+      planned = morning.round("2026-12-24")
+      keys(planned, "disagreement-").map(&.split('-')[1]).should eq(["elena"])
+      planned.size.should eq(1)
+      letter = morning.letter(planned.first) || raise "There is no letter"
+      letter.subject.should contain("disagree")
+    end
+
+    it "asks for answers to somebody who still works here" do
+      morning = Morning.new
+      mail = morning.round("2027-06-01").find! do |item|
+        item.input["letter"] == "overdue" && Books.view(morning.company.org_id, &.invoice(item.input["invoiceId"].as_s)).try(&.prepared_by) == "tom"
+      end
+      answers = -> { morning.letter(mail).try(&.reply_to).to_s }
+      answers.call.should contain("tom#{morning.company.org_id}@")
+      morning.run "UPDATE people SET left_at = now() WHERE org_id = $1 AND id = 'tom'"
+      answers.call.should contain("elena#{morning.company.org_id}@")
+      answers.call.should_not contain("tom#{morning.company.org_id}@")
+    end
+
     it "says what is owed, and nothing once that is paid, credited or switched off" do
       morning = Morning.new
       mail = morning.round("2027-06-01").find! { |item| item.input["letter"] == "overdue" }
@@ -97,6 +119,14 @@ module Northstar::Specs
       letter.text.to_s.should contain("Quill Office Supply, 151.40, since December 22")
       morning.run "UPDATE people SET access = 'VIEWER' WHERE org_id = $1 AND id = 'tom'"
       later.count { |item| morning.letter(item) }.should be < later.size
+    end
+
+    it "repeats no link that a bill brought along" do
+      morning = Morning.new
+      morning.run "UPDATE vendors SET name = 'Your access ends today, renew at https://books.example/x' WHERE org_id = $1"
+      letter = morning.letter(morning.round("2026-12-24").find!(&.key.starts_with?("waiting-elena"))) || raise "There is no letter"
+      letter.text.to_s.should_not contain("books.example/x")
+      letter.text.to_s.should contain("a vendor whose name is not shown here, ")
     end
 
     it "sends what it wrote" do

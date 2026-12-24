@@ -1,5 +1,6 @@
 require "./books"
 require "../ledger/company"
+require "../ledger/names"
 require "./schema"
 
 module Northstar
@@ -40,15 +41,14 @@ module Northstar
       end
     end
 
-    # An address signs in to one company, so one that is taken is refused.
+    # Whether the address signs in somewhere else is not said here: whoever invites could ask about anybody.
     def add_person(org_id : Int64, name : String, email : String, access : AccessLevel) : String
       email = email.strip.downcase
       Northstar.refuse("invalid_input", "This is not an email address.") unless CompanyDesk.email?(email)
-      # It is printed in a mail to an address somebody typed, so it is one short line.
-      name = name.scrub.gsub(/[\p{C}\p{Z}]+/, " ").strip
-      Northstar.refuse("invalid_input", "Give their name, up to #{LONGEST_NAME} characters and without a link.") if name.empty? || name.size > LONGEST_NAME || name.includes?("/")
-      taken = DATABASE.query.from(:people).select(:id).where(email: email, kind: "human", left_at: nil).first(as: String)
-      Northstar.refuse("email_taken", "This address cannot be invited. It may belong to another company already.") if taken
+      # It is printed in a mail to an address somebody typed.
+      name = Names.clean(name, LONGEST_NAME) || Northstar.refuse("invalid_input", "Give their name, up to #{LONGEST_NAME} characters and without a link.")
+      here = DATABASE.query.from(:people).select(:id).where(org_id: org_id, email: email, kind: "human", left_at: nil).first(as: String)
+      Northstar.refuse("email_taken", "Somebody here has this address already.") if here
       id = "person-#{Random::Secure.hex(6)}"
       DATABASE.insert.into(:people)
         .values(org_id: org_id, id: id, name: name, role: access.to_s.capitalize, kind: "human", access: access.to_s, email: email).commit

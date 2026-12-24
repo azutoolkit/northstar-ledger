@@ -137,11 +137,12 @@ describe("a match", () => {
   it("never touches a control account directly", () => {
     for (const account of ["1010", "1020", "1030", "2010", "2020"] as const) expect(codeOf(sample, matching(fee(), { kind: "account", account }))).toBe("invalid_input");
   });
-  it("cannot be made twice, or into a closed period", () => {
+  it("cannot be made twice, and carries today's date when the month of the line is locked", () => {
     const { books } = must(sample, matching(fee(), { kind: "account", account: "5100" }));
     expect(codeOf(books, matching(lineOf(books, "SERVICE FEE"), { kind: "account", account: "5100" }))).toBe("already_decided");
     const late = withLine(-100, "OLD", "2026-11-30");
-    expect(codeOf(late, matching(lineOf(late, "OLD"), { kind: "account", account: "5100" }))).toBe("period_closed");
+    const { outcome } = must(late, matching(lineOf(late, "OLD"), { kind: "account", account: "5100" }));
+    expect(outcome.kind === "bank" && outcome.entries.map((entry) => entry.postingDate)).toEqual(["2026-12-24"]);
   });
   it("two equal payments are never settled without a person", () => {
     const batch = sample.cardBatches[0];

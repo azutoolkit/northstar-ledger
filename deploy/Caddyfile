@@ -1,0 +1,19 @@
+# The one door to Northstar. It holds the certificate, sends /v1 to the server and everything else to the interface, and
+# tells the server which address a visitor really has: whatever a visitor claims in X-Forwarded-For is thrown away.
+# If something else stands in front of Caddy, name it in `trusted_proxies`, or every visitor has that one address.
+#
+#   NORTHSTAR_SITE=books.example.com caddy run --config deploy/Caddyfile
+{$NORTHSTAR_SITE:localhost} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	handle /v1/* {
+		reverse_proxy {$NORTHSTAR_SERVER:127.0.0.1:4000}
+	}
+	handle {
+		reverse_proxy {$NORTHSTAR_INTERFACE:127.0.0.1:3000}
+	}
+}

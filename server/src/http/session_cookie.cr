@@ -20,14 +20,14 @@ module Northstar::Http
     end
 
     def write(response : HTTP::Server::Response, token : String) : Nil
-      response.cookies << cookie(token, Access::LIFETIME)
+      response.cookies << cookie(name, token, Access::LIFETIME)
     end
 
     def clear(response : HTTP::Server::Response) : Nil
-      response.cookies << cookie("", Time::Span.zero)
+      response.cookies << cookie(name, "", Time::Span.zero)
     end
 
-    private def cookie(value : String, max_age : Time::Span) : HTTP::Cookie
+    def cookie(name : String, value : String, max_age : Time::Span) : HTTP::Cookie
       HTTP::Cookie.new(name, value, path: "/", max_age: max_age, secure: Azu.strict_environment?, http_only: true, samesite: HTTP::Cookie::SameSite::Lax)
     end
   end

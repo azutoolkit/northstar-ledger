@@ -8,6 +8,8 @@ module Northstar::Work
     # Where the interface is, for links.
     class_getter address : String { Azu::Env.fetch("NORTHSTAR_URL", "http://localhost:3000").rstrip('/') }
 
+    MAX_NAME = 80
+
     def initialize(@books : Books)
     end
 
@@ -33,7 +35,7 @@ module Northstar::Work
       customer = @books.customer(invoice.customer_id)
       return unless customer && (email = customer.email)
       late = (Dates.of(@books.now) - invoice.due_date).days
-      reply_to = @books.people.find { |person| person.id == invoice.prepared_by }.try(&.email)
+      reply_to = answers_for(invoice).try(&.email)
       message email, "Invoice #{invoice.called} from #{company} is #{late} days late", <<-TEXT, reply_to
         Hello #{customer.name},
 
@@ -46,6 +48,12 @@ module Northstar::Work
         TEXT
     end
 
+    # Whoever prepared the invoice, or an owner once they have left.
+    private def answers_for(invoice : Invoice) : Person?
+      here = @books.people.select { |person| person.kind == "human" && person.left_at.nil? }
+      here.find { |person| person.id == invoice.prepared_by } || here.find(&.owner?)
+    end
+
     private def waiting(person_id : String) : Azu::Mail::Message?
       return unless @books.policy.send_reminders
       person = person(person_id) || return
@@ -54,7 +62,7 @@ module Northstar::Work
       waiting = Reminders.waiting_for(person, @books.pending_proposals, @books.now)
       return if waiting.empty?
       names = @books.vendors.to_h { |vendor| {vendor.id, vendor.name} }
-      list = waiting.first(10).map { |proposal| "- #{names[proposal.vendor_id]?}, #{Money.format(proposal.amount)}, since #{long(proposal.received_at)}" }
+      list = waiting.first(10).map { |proposal| "- #{named(names[proposal.vendor_id]?)}, #{Money.format(proposal.amount)}, since #{long(proposal.received_at)}" }
       list << "- and #{waiting.size - 10} more" if waiting.size > 10
       message email, waiting.size == 1 ? "A bill is waiting for you" : "#{waiting.size} bills are waiting for you", <<-TEXT
         Hello #{person.name},
@@ -65,6 +73,11 @@ module Northstar::Work
 
         #{Letters.address}/
         TEXT
+    end
+
+    # A vendor's name is whatever its bill says. In a mail of ours, one with a link in it would be somebody else's message.
+    private def named(vendor : String?) : String
+      Names.clean(vendor || "", MAX_NAME) || "a vendor whose name is not shown here"
     end
 
     private def disagreement(person_id : String, problems : Array(String)) : Azu::Mail::Message?

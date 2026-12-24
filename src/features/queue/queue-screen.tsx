@@ -15,7 +15,7 @@ import { useRowFocus } from "@/features/shared/use-row-focus";
 import { cx } from "@/ui/cx";
 import { SETTLE } from "@/ui/motion";
 import { EmptyState } from "@/ui/states";
-import { type QueueItem, groupQueue } from "./groups";
+import { type QueueItem, groupQueue, needsALook } from "./groups";
 import { AddBill, IncomingBills } from "./incoming-bills";
 import { type DrawerIntent, ProposalDrawer } from "./proposal-drawer";
 import { QueueRow } from "./queue-row";
@@ -86,7 +86,7 @@ function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpec
           const item = here();
           if (!item) return;
           // Anything that needs a judgement is opened, not approved from a distance.
-          if (item.assessment.tier === 3 || item.approvedByMe) return openAs(item.proposal.id, "read");
+          if (needsALook(item)) return openAs(item.proposal.id, "read");
           const result = approve(item.proposal);
           if (!result.ok) return refuse(result.error.message);
           requestAnimationFrame(() => requestAnimationFrame(restore));
@@ -98,7 +98,7 @@ function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpec
   }, [items, openId, mayChange, moves, focused, openAs, approve, refuse, restore]);
   useActions(actions);
 
-  const row = ({ proposal, assessment }: QueueItem) => (
+  const row = ({ proposal, assessment, secondPerson }: QueueItem) => (
     <CollapsingRow key={proposal.id}>
       <QueueRow
         ref={register(proposal.id)}
@@ -106,7 +106,7 @@ function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpec
         proposal={proposal}
         amount={proposal.amount}
         stop={assessment.stops[0]}
-        approvals={assessment.approvalsRequired === 2 ? proposal.approvals.length : undefined}
+        approvals={secondPerson || proposal.approvals.length > 0 ? proposal.approvals.length : undefined}
         isOpen={openId === proposal.id}
         onOpen={() => openAs(proposal.id, "read")}
         onFocus={() => remember(proposal.id)}

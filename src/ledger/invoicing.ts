@@ -2,12 +2,16 @@ import { type Books, customerName, findById } from "./books";
 import { type IsoDate, dateOf } from "./calendar";
 import type { Applied, Context } from "./commands";
 import {
-  type Invoice, type InvoiceTerms, amountCredited, creditLines, invoiceDue, invoiceNumber, invoiceStatus, issueLines, paymentLines, writeOffLines,
+  type Invoice, type InvoiceTerms, amountCredited, creditLines, invoiceDue, invoiceNumber, invoiceStatus, invoiceTotal, issueLines, paymentLines, writeOffLines,
 } from "./invoices";
+import { checkOwnersLimit } from "./limits";
 import { type EntryDraft, type JournalEntry, post, reversedLines } from "./journal";
-import { type Cents, formatMoney } from "./money";
+import { type Cents, add, formatMoney } from "./money";
 import { type Result, fail, ok } from "./result";
 
+/**
+ * Whoever makes an invoice chooses its id, so its keys are kept apart from all others: they have a colon, which no id has.
+ */
 interface OnInvoice {
   readonly invoiceId: string;
   /** Zero for an invoice that does not exist yet. */
@@ -114,7 +118,7 @@ function finalize(books: Books, command: Extract<InvoiceCommand, { type: "finali
   const invoice: Invoice = { ...draft.value, number, state: "ISSUED" };
   const posted = postFor(
     books, invoice,
-    { type: "INVOICE", postingDate: invoice.issueDate, description: labelOf(books, invoice), lines: issueLines(invoice), idempotencyKey: `invoice-${invoice.id}` },
+    { type: "INVOICE", postingDate: invoice.issueDate, description: labelOf(books, invoice), lines: issueLines(invoice), idempotencyKey: `invoice:${invoice.id}` },
     context,
   );
   if (!posted.ok) return posted;
@@ -135,7 +139,7 @@ function recordPayment(books: Books, command: Extract<InvoiceCommand, { type: "r
   if (!amount.ok) return amount;
   if (command.on > dateOf(context.now)) return fail("invalid_input", "A payment cannot be dated in the future.");
   if (command.on < invoice.issueDate) return fail("invalid_input", "The payment is dated before the invoice.");
-  const id = `${invoice.id}-payment-${invoice.revision}`;
+  const id = `payment:${invoice.id}:${invoice.revision}`;
   const posted = postFor(
     books, invoice,
     { type: "CUSTOMER_PAYMENT", postingDate: command.on, description: `Payment from ${labelOf(books, invoice)}`, lines: paymentLines(amount.value), idempotencyKey: id },
@@ -182,7 +186,10 @@ function creditInvoice(books: Books, command: Extract<InvoiceCommand, { type: "c
   if (!amount.ok) return amount;
   const reason = command.reason.trim();
   if (!reason) return fail("invalid_input", "Say why, so the next person understands.");
-  const id = `${invoice.id}-credit-${invoice.revision}`;
+  // Several small ones count as the one they add up to.
+  const allowed = checkOwnersLimit(books, context.actorId, add(amountCredited(invoice), amount.value));
+  if (!allowed.ok) return allowed;
+  const id = `credit:${invoice.id}:${invoice.revision}`;
   const on = dateOf(context.now);
   const posted = postFor(
     books, invoice,
@@ -212,6 +219,8 @@ function voidInvoice(books: Books, command: Extract<InvoiceCommand, { type: "voi
   const closed: Invoice = { ...found.value, state: "VOID", revision: found.value.revision + 1 };
   // A draft never reached the ledger, so there is nothing to reverse.
   if (found.value.state === "DRAFT") return finish(books, command.type, closed);
+  const allowed = checkOwnersLimit(books, context.actorId, invoiceTotal(found.value));
+  if (!allowed.ok) return allowed;
   const posted = postReversal(books, found.value, found.value.entryId, context);
   return posted.ok ? finish(posted.value.books, command.type, closed, posted.value.entry) : posted;
 }
@@ -222,11 +231,14 @@ function writeOff(books: Books, command: Extract<InvoiceCommand, { type: "write_
   const invoice = found.value;
   const today = dateOf(context.now);
   if (invoiceStatus(invoice, today) !== "Overdue") return fail("wrong_state", "Only an overdue invoice can be written off.");
+  // What was credited before counts too, or half could go each way.
+  const allowed = checkOwnersLimit(books, context.actorId, add(amountCredited(invoice), invoiceDue(invoice)));
+  if (!allowed.ok) return allowed;
   const posted = postFor(
     books, invoice,
     {
       type: "WRITE_OFF", postingDate: today, description: `Write-off of ${labelOf(books, invoice)}`, lines: writeOffLines(invoiceDue(invoice)),
-      idempotencyKey: `${invoice.id}-write-off`,
+      idempotencyKey: `write-off:${invoice.id}`,
     },
     context,
   );

@@ -43,13 +43,33 @@ module Northstar::Specs
     end
 
     it "refuses an address that is taken here or anywhere, or is none" do
-      office, other = Office.new, Office.new
+      office = Office.new
       owner = owner_of(office)
-      [office.email, other.email.upcase, "nobody", "two@a.example, three@b.example", "a@b.example\r\nBcc: c@d.example"].each do |email|
+      [office.email, office.email.upcase, "nobody", "two@a.example, three@b.example", "a@b.example\r\nBcc: c@d.example"].each do |email|
         owner.command("/v1/people", {name: "Tom", email: email, access: "VIEWER"}).first.should eq(422)
       end
       owner.command("/v1/people", {name: "Tom", email: "t@office.example", access: "ADMIN"}).first.should eq(422)
       mails(office).should eq(0)
+    end
+
+    it "never says that an address belongs to another company, except to whoever reads its mail" do
+      office, other = Office.new, Office.new
+      owner = owner_of(office)
+      status, invited = owner.command("/v1/people", {name: "Ada", email: other.email, access: "OWNER"})
+      {status, invited["joined"].as_bool}.should eq({200, false})
+      link = Links.issue(office.org_id, invited["person"]["id"].as_s)[1]
+      status, answer = Visitor.new.send("/v1/links/use", {token: link, password: "another long password"})
+      {status, answer["error"]["code"]}.should eq({422, "email_taken"})
+      # The first company keeps its owner, under the password they chose.
+      Visitor.new.sign_in(other.email, "another long password").should eq({401, "not_right"})
+      there = Visitor.new.tap(&.sign_in(other.email))
+      there.get("/v1/session")[1]["person"]["id"].should eq(other.person_id)
+      owner.get("/v1/people")[1].as_a.map(&.["joined"].as_bool).should eq([true, false])
+      # Once they have left there, the address is free, and the link was not spent.
+      other.add("Eve", AccessLevel::OWNER)
+      there.command("/v1/people/#{other.person_id}", method: "DELETE").first.should eq(200)
+      Visitor.new.send("/v1/links/use", {token: link, password: "another long password"}).first.should eq(200)
+      Visitor.new.sign_in(other.email, "another long password").first.should eq(204)
     end
 
     it "changes what somebody may do from their next request on" do
@@ -113,10 +133,11 @@ module Northstar::Specs
       office = Office.new
       owner = owner_of(office)
       invite = ->(name : String, n : Int32) { owner.command("/v1/people", {name: name, email: "i#{n}-#{office.email}", access: "VIEWER"}) }
-      invite.call("Win at https://evil.example", 0).first.should eq(422)
+      ["Win at https://evil.example", "www.evil.example", "Visit evil.example now"].each { |name| invite.call(name, 0).first.should eq(422) }
       invite.call("x" * 81, 0).first.should eq(422)
       invite.call("Tom\n\nLind", 0)[1]["person"]["name"].should eq("Tom Lind")
-      (1...Team::INVITATIONS).each { |number| invite.call("Tom", number).first.should eq(200) }
+      # Those that were refused count as well, or trying addresses would be free.
+      (1...Team::INVITATIONS - 4).each { |number| invite.call("Tom", number).first.should eq(200) }
       status, body = invite.call("Tom", 99)
       {status, body["error"]["code"]}.should eq({422, "too_many_attempts"})
     end

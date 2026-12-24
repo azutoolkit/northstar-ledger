@@ -22,7 +22,6 @@ module Northstar
 
     def invite(name : String, email : String, access : AccessLevel) : TeamMember
       check_owner
-      count_invitation
       id = Companies.add_person(@books.org_id, name, email, access)
       Accounts.send_link(@books.org_id, id)
       TeamMember.new(person: person(id), joined: false)
@@ -32,7 +31,6 @@ module Northstar
       check_owner
       person = person(id)
       Northstar.refuse("wrong_state", "#{person.name} has joined already.") if login(person)
-      count_invitation
       Accounts.send_link(@books.org_id, id)
       TeamMember.new(person: person, joined: false)
     end
@@ -67,9 +65,10 @@ module Northstar
       end
     end
 
-    # Each one sends mail to an address the owner types.
-    private def count_invitation : Nil
-      Attempts.count("invite", @books.org_id.to_s, INVITATIONS)
+    # Each one sends mail to an address the owner types. Counted before the company is locked: a count inside would be
+    # undone along with a refused invitation, and trying would be free.
+    def self.count_invitation(org_id : Int64) : Nil
+      Attempts.count("invite", org_id.to_s, INVITATIONS)
     rescue ex : Attempts::TooMany
       Northstar.refuse("too_many_attempts", ex.message.to_s)
     end

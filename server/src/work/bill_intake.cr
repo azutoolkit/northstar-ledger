@@ -22,11 +22,35 @@ module Northstar::Work
 
       def initialize(@org_id, @document_id, @work_id)
       end
+
+      # It comes back from Redis, where somebody else may have written it.
+      def check : Nil
+        return if Outbox.belongs?(work_id, org_id, "intake", {"documentId" => document_id})
+        raise "Work #{work_id} is not about document #{document_id} of organization #{org_id}"
+      end
     end
 
     # Whether there is a bill to go on with.
     class Read
       def perform(input : Input, context : JoobQPro::Workflows::ActivityContext) : Bool
+        finish(input, last_try: context.attempt >= ATTEMPTS)
+      end
+
+      def finish(input : Input, *, last_try : Bool) : Bool
+        input.check
+        read(input)
+      rescue ex : BillReader::Unusable
+        give_up(input, ex.message.to_s)
+      rescue ex
+        # Whatever went wrong, it ends: an outsider's bill must not be read, and paid for, for ever.
+        raise ex unless last_try
+        Outbox::Log.error(exception: ex) { "Document #{input.document_id} could not be read" }
+        # Work that belongs to another document says nothing about this one.
+        input.check
+        give_up(input, ex.is_a?(BillReader::Unavailable) ? "Reading files is not working right now. Try again later." : "This file could not be read.")
+      end
+
+      private def read(input : Input) : Bool
         documents, document, facts = Books.change(input.org_id) do |books|
           documents = IncomingDocuments.new(books)
           {documents, documents.find!(input.document_id), documents.facts(input.document_id)}
@@ -36,11 +60,6 @@ module Northstar::Work
         BillAnswer.checked(facts)
         Books.change(input.org_id) { |books| IncomingDocuments.new(books).keep_facts(input.document_id, facts) }
         true
-      rescue ex : BillReader::Unusable
-        give_up(input, ex.message.to_s)
-      rescue ex : BillReader::Unavailable
-        raise ex if context.attempt < ATTEMPTS
-        give_up(input, "Reading files is not working right now. Try again later.")
       end
 
       private def read(content : IncomingDocuments::Content) : BillFacts
@@ -59,37 +78,51 @@ module Northstar::Work
 
     class Propose
       def perform(input : Input, context : JoobQPro::Workflows::ActivityContext) : Bool
-        Books.change(input.org_id) do |books|
-          documents = IncomingDocuments.new(books)
-          facts = documents.facts(input.document_id) || raise "Document #{input.document_id} was not read"
-          Intake.new(books, books.now).propose(documents.find!(input.document_id), facts)
-        end
+        BillIntake.propose(input)
         true
       end
     end
 
-    # Posting is a command of the agent's, kept with everybody else's. Whether the bill still waits for a person.
     class Post
       def perform(input : Input, context : JoobQPro::Workflows::ActivityContext) : Bool
-        Books.change(input.org_id) do |books|
-          documents = IncomingDocuments.new(books)
-          id = documents.find!(input.document_id).proposal_id
-          proposal = id.try { |found| books.proposal(found) } || raise "Document #{input.document_id} has no proposal"
-          posted = post(books, proposal)
-          documents.finished(input.document_id)
-          Outbox.close(input.work_id)
-          !posted && proposal.status.pending?
-        end
+        BillIntake.post(input)
       end
+    end
 
-      # The posting and its record commit together. A repeat finds the proposal decided and does nothing.
-      private def post(books : Books, proposal : Proposal) : Bool
-        agent = books.agent(Intake::AGENT).id
-        return false unless approved = Approvals.new(books, agent, books.now).post_automatically(proposal.id)
-        command = JSON.parse({do: "post automatically", with: {proposalId: proposal.id, revision: proposal.revision}}.to_json)
-        books.add_receipt("#{Commands::AUTOMATIC}#{proposal.id}-r#{proposal.revision}", Receipt.new(actor_id: agent, command: command, outcome: JSON.parse(approved.to_json)))
-        true
+    def self.propose(input : Input) : Nil
+      input.check
+      Books.change(input.org_id) do |books|
+        documents = IncomingDocuments.new(books)
+        document = documents.find!(input.document_id)
+        next unless document.status.received?
+        facts = documents.facts(input.document_id) || raise "Document #{input.document_id} was not read"
+        Intake.new(books, books.now).propose(document, facts)
       end
+    end
+
+    # Posting is a command of the agent's, kept with everybody else's. Whether the bill still waits for a person.
+    def self.post(input : Input) : Bool
+      input.check
+      Books.change(input.org_id) do |books|
+        documents = IncomingDocuments.new(books)
+        document = documents.find!(input.document_id)
+        proposal = document.proposal_id.try { |found| books.proposal(found) } || raise "Document #{input.document_id} has no proposal"
+        # Later on it is for people: whoever ran this step again could otherwise have it posted after all.
+        next proposal.status.pending? unless document.status.received?
+        posted = post(books, proposal)
+        documents.finished(input.document_id)
+        Outbox.close(input.work_id)
+        !posted && proposal.status.pending?
+      end
+    end
+
+    # The posting and its record commit together. A repeat finds the proposal decided and does nothing.
+    private def self.post(books : Books, proposal : Proposal) : Bool
+      agent = books.agent(Intake::AGENT).id
+      return false unless approved = Approvals.new(books, agent, books.now).post_automatically(proposal.id)
+      command = JSON.parse({do: "post automatically", with: {proposalId: proposal.id, revision: proposal.revision}}.to_json)
+      books.add_receipt("#{Commands::AUTOMATIC}#{proposal.id}-r#{proposal.revision}", Receipt.new(actor_id: agent, command: command, outcome: JSON.parse(approved.to_json)))
+      true
     end
 
     Azu::Runs.define NAME do

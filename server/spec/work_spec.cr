@@ -246,16 +246,34 @@ module Northstar::Specs
     it "says why a file cannot be used" do
       company = Company.new
       {
-        FakeClaude.pdf(FakeClaude.answer(is_bill: false))    => "This does not look like a bill.",
-        FakeClaude.pdf(FakeClaude.answer(currency: "EUR"))   => "This bill is in EUR. Only US dollars can be booked.",
-        FakeClaude.pdf(FakeClaude.answer(total: "a lot"))    => "The bill's total could not be read.",
-        FakeClaude.pdf(FakeClaude.answer(bill_date: "soon")) => "The bill's date could not be read.",
-        FakeClaude.pdf("", "refusal")                        => "This file could not be read.",
+        FakeClaude.pdf(FakeClaude.answer(is_bill: false))          => "This does not look like a bill.",
+        FakeClaude.pdf(FakeClaude.answer(currency: "EUR"))         => "This bill is in EUR. Only US dollars can be booked.",
+        FakeClaude.pdf(FakeClaude.answer(total: "a lot"))          => "The bill's total could not be read.",
+        FakeClaude.pdf(FakeClaude.answer(bill_date: "soon"))       => "The bill's date could not be read.",
+        FakeClaude.pdf(FakeClaude.answer(bill_date: "2026-02-30")) => "The bill's date could not be read.",
+        FakeClaude.pdf(FakeClaude.answer(bill_date: "0000-00-00")) => "The bill's date could not be read.",
+        FakeClaude.pdf(FakeClaude.answer(total: "١٢٣.٠٠"))         => "The bill's total could not be read.",
+        FakeClaude.pdf("", "refusal")                              => "This file could not be read.",
       }.each do |file, problem|
         document = settled(company, add(company, file)["id"].as_s)
         {document.status, document.problem}.should eq({DocumentStatus::FAILED, problem})
       end
       open_work(company).should eq(0)
+    end
+
+    it "gives up after its last try, whatever went wrong" do
+      company = Company.new
+      document = Books.change(company.org_id) do |books|
+        file = IncomingDocuments::Content.of("%PDF-#{Random::Secure.hex}".to_slice) || raise "no file"
+        IncomingDocuments.new(books).add("bill.pdf", file, nil, "tom")
+      end
+      # Nothing a reader answers is like this, so nobody has thought of it.
+      sql "UPDATE documents SET bill = '{\"vendor\": 1}' WHERE org_id = $1 AND id = $2", company.org_id, document.id
+      work = DATABASE.with_connection(&.query_one("SELECT max(id) FROM job_outbox WHERE org_id = $1", company.org_id, as: Int64))
+      input = Work::BillIntake::Input.new(company.org_id, document.id, work)
+      expect_raises(Exception) { Work::BillIntake::Read.new.finish(input, last_try: false) }
+      Work::BillIntake::Read.new.finish(input, last_try: true).should be_false
+      Books.change(company.org_id) { |books| IncomingDocuments.new(books).find!(document.id) }.status.failed?.should be_true
     end
 
     it "tries again while the reader is busy" do

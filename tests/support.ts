@@ -19,7 +19,7 @@ export const savedBooks = (page: Page): Promise<Books | null> =>
       const response = await fetch("/v1/books");
       return (await response.json()) as Books;
     }
-    const saved = localStorage.getItem("northstar:books:6");
+    const saved = localStorage.getItem("northstar:books:7");
     return saved ? (JSON.parse(saved) as { books: Books }).books : null;
   }, ON_SERVER);
 
@@ -50,6 +50,7 @@ export async function actAs(page: Page, name: string): Promise<void> {
   await page.getByRole("button", { name: /Sample data/ }).click();
   await page.getByText(name, { exact: true }).click();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: new RegExp(`^${name}.*Sample data`) })).toBeVisible();
 }
 
 export async function setOutage(page: Page, on: boolean): Promise<void> {

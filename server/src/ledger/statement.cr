@@ -18,10 +18,12 @@ module Northstar
     AMOUNTS      = ["amount", "transaction amount", "amount usd"]
     MONEY_OUT    = ["debit", "debits", "debit amount", "withdrawal", "withdrawals", "money out", "paid out"]
     MONEY_IN     = ["credit", "credits", "credit amount", "deposit", "deposits", "money in", "paid in"]
+    TYPES        = ["type", "transaction type", "debit credit", "credit debit", "dr cr", "cr dr", "debit or credit"]
+    OUTWARD      = /\b(debit|dr|withdrawal)\b/i
     CURRENCIES   = ["currency", "currency code"]
 
     record Line, on : Day, amount : Cents, description : String
-    private record Columns, date : Int32, description : Int32, amount : Int32?, money_out : Int32?, money_in : Int32?, currency : Int32?
+    private record Columns, date : Int32, description : Int32, amount : Int32?, money_out : Int32?, money_in : Int32?, type : Int32?, currency : Int32?
 
     # Oldest first.
     def read(text : String) : Array(Line)
@@ -32,10 +34,15 @@ module Northstar
         refuse("This does not look like a bank statement. It needs columns for the date, the description and the amount.")
       end
       lines = [] of Line
+      outward = [] of Int32
       rows.each_with_index do |row, index|
         next if index <= header || row.all?(&.blank?)
-        line(row, columns, index + 1).try { |line| lines << line }
+        next unless line = line(row, columns, index + 1)
+        outward << lines.size if columns.amount && columns.type.try { |place| row[place]?.try(&.gsub('_', ' ').matches?(OUTWARD)) }
+        lines << line
       end
+      # Where no amount has a sign, the column beside it says which way the money went.
+      outward.each { |place| lines[place] = lines[place].copy_with(amount: -lines[place].amount) } if lines.all?(&.amount.> 0)
       refuse("This statement has no lines.") if lines.empty?
       lines.first.on > lines.last.on ? lines.reverse! : lines
     end
@@ -44,8 +51,9 @@ module Northstar
       names = CsvText.names(row)
       date, description = CsvText.place(names, DATES), CsvText.place(names, DESCRIPTIONS)
       amount, money_out, money_in = CsvText.place(names, AMOUNTS), CsvText.place(names, MONEY_OUT), CsvText.place(names, MONEY_IN)
+      type = CsvText.place(names, TYPES)
       return unless date && description && (amount || (money_out && money_in))
-      Columns.new(date, description, amount, money_out, money_in, CsvText.place(names, CURRENCIES))
+      Columns.new(date, description, amount, money_out, money_in, type, CsvText.place(names, CURRENCIES))
     end
 
     # Nil for a row that moves no money.
@@ -55,6 +63,7 @@ module Northstar
       refuse("Row #{number} is in #{currency[0, 10]}. Only US dollars can be booked.") unless currency.upcase.in?("", "USD")
       amount = amount(cell, columns) || refuse("The amount in row #{number} could not be read.")
       return if amount == 0
+      refuse("The amount in row #{number} is more than one line can be for.") if amount.abs > Money::MOST
       on = CsvText.day(cell.call(columns.date).strip) || refuse("The date in row #{number} could not be read.")
       description = CsvText.plain(cell.call(columns.description), MAX_TEXT)
       Line.new(on, amount, description.presence || "No description")
@@ -76,6 +85,8 @@ module Northstar
   # payments on one day are two lines when the statement says so.
   class StatementImport
     BATCH = 500
+    # Ten billion.
+    MOST_BALANCE = 1_000_000_000_000_i64
 
     def initialize(@books : Books, @now : Time)
     end
@@ -93,13 +104,16 @@ module Northstar
     end
 
     private def sameness(on : Day, amount : Cents, description : String)
-      {on, amount, Matching.plain(description)}
+      {on, amount, Matching.plain(description).presence || Names.number(description)}
     end
 
     # A line that nobody could ever match must not get in.
     private def check(lines : Array(Statement::Line)) : Nil
       today = Dates.of(@now)
       periods = @books.periods
+      if (@books.organization.bank_balance + lines.sum(0_i64, &.amount)).abs > MOST_BALANCE
+        Northstar.refuse("not_a_statement", "With these lines the bank would hold more than these books can.")
+      end
       lines.each do |line|
         date = line.on.to_s("%B %-d, %Y")
         Northstar.refuse("not_a_statement", "One line is dated #{date}, which has not come yet.") if line.on > today

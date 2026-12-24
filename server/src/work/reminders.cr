@@ -17,10 +17,11 @@ module Northstar::Work
     def plan : Nil
       disagreements = LedgerCheck.problems(@books.org_id)
       Outbox::Log.error { "Organization #{@books.org_id}: #{disagreements.join("; ")}" } unless disagreements.empty?
+      # This is no reminder, so it does not wait for reminders to be turned on.
+      warn_owners(disagreements) unless disagreements.empty?
       return unless @books.policy.send_reminders
       remind_customers
       remind_approvers
-      warn_owners(disagreements) unless disagreements.empty?
     end
 
     # The step an invoice has reached: nil when it is not late enough, or nothing is owed.

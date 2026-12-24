@@ -6,7 +6,7 @@ module Northstar::Main
     Usage: northstar <command>
       serve    Answer requests (HOST, PORT)
       work     Read bills and do what follows from changes (REDIS_URL)
-      migrate  Bring the database up to date
+      migrate  Bring the database up to date, as the role in MIGRATION_DATABASE_URL
       check    Compare every organization's journal with its documents
       company:create NAME OWNER EMAIL  Make a company and invite its owner by email
       link EMAIL                       Print a link to choose a password, when mail does not arrive
@@ -25,7 +25,7 @@ module Northstar::Main
     else
       misused
     end
-  rescue ex : Refusal
+  rescue ex : Refusal | Safety::Unsafe
     STDERR.puts ex.message
     1
   end
@@ -43,7 +43,8 @@ module Northstar::Main
   end
 
   private def self.print_link(email : String) : Int32
-    person = DATABASE.query.from(:people).where(email: Accounts.plain(email), kind: "human", left_at: nil).first(as: PersonRow)
+    Safety.check_links
+    person = Accounts.person_at(Accounts.plain(email))
     return 1.tap { STDERR.puts "Nobody has this address." } unless person
     _, token = Links.issue(person.org_id, person.id)
     puts "#{Work::Letters.address}/choose-password##{token}"
@@ -52,11 +53,13 @@ module Northstar::Main
 
   private def self.serve : Int32
     app = Northstar.app(sample: Azu::Env.bool("NORTHSTAR_SAMPLE", false))
+    Safety.check_server(app.config.host)
     app.start(Northstar.handlers(app))
     0
   end
 
   private def self.work : Int32
+    Safety.check_worker
     Work::Worker.configure
     worker = Work::Worker.new
     stop = Channel(Nil).new(2)
@@ -70,6 +73,10 @@ module Northstar::Main
 
   private def self.migrate : Int32
     Northstar.migrator.up
+    return 0 unless Azu::Env.fetch?("MIGRATION_DATABASE_URL")
+    role = URI.parse(Azu::Env.fetch("DATABASE_URL")).user.to_s
+    Grants.give(role)
+    puts "#{role} may read and add, and change only what is not posted."
     0
   end
 

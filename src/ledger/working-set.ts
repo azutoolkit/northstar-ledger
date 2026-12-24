@@ -5,7 +5,7 @@ import { monthToClose } from "./closing";
 import { invoiceDue } from "./invoices";
 import { lastLike } from "./matching";
 import { newestFirst, placeOfBill } from "./order";
-import { duplicateOf, recentBills } from "./policy";
+import { addedAlongside, duplicateOf, recentBills, similarBills, similarProposals } from "./policy";
 
 export type { Slice } from "./books";
 
@@ -102,6 +102,9 @@ class Selection {
     for (const proposal of proposals) {
       const duplicate = duplicateOf(this.books, proposal);
       if (duplicate) this.add("bills", [duplicate]);
+      this.add("bills", similarBills(this.books, proposal));
+      this.add("proposals", similarProposals(this.books, proposal));
+      this.add("proposals", addedAlongside(this.books, proposal));
     }
   }
 

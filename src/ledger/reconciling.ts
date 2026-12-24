@@ -1,12 +1,13 @@
 import { ACCOUNTS, type Account, type AccountCode, accountOf } from "./accounts";
 import { type BankLine, type BankMatch, type ClearingItem, type CreatedPayment, clearingItems, directLines, settlementLines, shortfallOf, sideOf, sizeOf } from "./bank";
 import { type Books, findById } from "./books";
-import { dateOf } from "./calendar";
+import { type IsoDate, dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
 import { applyInvoiceCommand } from "./invoicing";
 import { type JournalEntry, type JournalLine, post, reversedLines } from "./journal";
+import { checkOwnersLimit } from "./limits";
 import { MAX_FEE_PERCENT, isPlausibleFee } from "./matching";
-import { type Cents, cents, formatMoney, subtract, sumBy } from "./money";
+import { type Cents, ZERO, cents, formatMoney, subtract, sumBy } from "./money";
 import { applyBillCommand } from "./paying";
 import { type Result, fail, ok } from "./result";
 
@@ -71,11 +72,17 @@ function mark(books: Books, itemIds: readonly string[], lineId: string | undefin
   };
 }
 
+/**
+ * The line's own day, or today when that month is locked: otherwise a line that was open then, or whose match was undone since,
+ * could never be explained.
+ */
+const bookedOn = (books: Books, line: BankLine, { now }: Context): IsoDate => (isPeriodOpen(books.periods, line.on) ? line.on : dateOf(now));
+
 function postLine(books: Books, line: BankLine, type: "SETTLEMENT" | "BANK", lines: readonly JournalLine[], context: Context): Result<Settled> {
   const posted = post(
     books,
     {
-      postingDate: line.on, source: { type, id: line.id }, description: line.description, lines, actorId: context.actorId,
+      postingDate: bookedOn(books, line, context), source: { type, id: line.id }, description: line.description, lines, actorId: context.actorId,
       idempotencyKey: `${line.id}-r${line.revision}`,
     },
     context.now,
@@ -108,6 +115,8 @@ function settle(books: Books, line: BankLine, itemIds: readonly string[], accept
   const checked = checkItems(line, items, acceptFee);
   if (!checked.ok) return checked;
   const gross = sumBy(items, (item) => item.amount);
+  const allowed = checkOwnersLimit(books, context.actorId, acceptFee ? subtract(gross, sizeOf(line)) : ZERO);
+  if (!allowed.ok) return allowed;
   const posted = postLine(books, line, "SETTLEMENT", settlementLines(sideOf(line), gross, sizeOf(line)), context);
   if (!posted.ok) return posted;
   return ok({ ...posted.value, books: mark(posted.value.books, itemIds, line.id) });
@@ -127,7 +136,7 @@ interface Paid {
 function payInvoice(books: Books, line: BankLine, { id, amount }: Allocation, context: Context): Result<Paid> {
   const invoice = findById(books.invoices, id);
   if (!invoice) return fail("not_found", "One of these invoices does not exist.");
-  const paid = applyInvoiceCommand(books, { type: "record_payment", invoiceId: id, revision: invoice.revision, amount, on: line.on }, context);
+  const paid = applyInvoiceCommand(books, { type: "record_payment", invoiceId: id, revision: invoice.revision, amount, on: bookedOn(books, line, context) }, context);
   if (!paid.ok) return paid;
   const { outcome } = paid.value;
   const payment = outcome.kind === "invoice" ? outcome.invoice.payments.at(-1) : undefined;
@@ -138,7 +147,7 @@ function payInvoice(books: Books, line: BankLine, { id, amount }: Allocation, co
 function payBill(books: Books, line: BankLine, { id, amount }: Allocation, context: Context): Result<Paid> {
   const bill = findById(books.bills, id);
   if (!bill) return fail("not_found", "One of these bills does not exist.");
-  const paid = applyBillCommand(books, { type: "record_bill_payment", billId: id, revision: bill.revision, amount, on: line.on }, context);
+  const paid = applyBillCommand(books, { type: "record_bill_payment", billId: id, revision: bill.revision, amount, on: bookedOn(books, line, context) }, context);
   if (!paid.ok) return paid;
   const { outcome } = paid.value;
   if (outcome.kind !== "bill") return fail("not_found", "The payment was not recorded.");
@@ -189,6 +198,8 @@ function postDirect(books: Books, line: BankLine, account: AccountCode, context:
   if (!DIRECT_ACCOUNTS.some(({ code }) => code === account)) {
     return fail("invalid_input", `${accountOf(account).name} only changes through its own documents.`);
   }
+  const allowed = checkOwnersLimit(books, context.actorId, sizeOf(line));
+  if (!allowed.ok) return allowed;
   return postLine(books, line, "BANK", directLines(line, account), context);
 }
 

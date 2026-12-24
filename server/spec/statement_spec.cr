@@ -15,6 +15,9 @@ module Northstar::Specs
       lines("Date,Description,Amount\n2026-12-01,COFFEE,-12.50\n2026-12-02,PAYMENT,1234.56\n").should eq(wanted)
       lines("Posting Date,Details,Debit,Credit,Balance\r\n12/02/2026,PAYMENT,,\"$1,234.56\",5\r\n12/1/26,COFFEE,12.5,,1\r\n").should eq(wanted)
       lines("\uFEFFAccount;0042\n\nBooking date;Payee;Amount\n2026-12-01T09:00;COFFEE;(12.50)\n2026-12-02;PAYMENT;\"1,234.56\"\n").should eq(wanted)
+      lines("Date,Description,Type,Amount\n2026-12-01,COFFEE,Debit,12.50\n2026-12-02,PAYMENT,Credit,1234.56\n").should eq(wanted)
+      # Signs in the amounts win: a refund on a debit card is money in.
+      lines("Date,Description,Type,Amount\n2026-12-01,COFFEE,DEBIT_CARD,-12.50\n2026-12-02,PAYMENT,DEBIT_CARD,1234.56\n").should eq(wanted)
       lines("Date\tMemo\tMoney out\tMoney in\n2026-12-01\tCOFFEE\t-12.50\t\n2026-12-02\t PAY\u200BMENT \t0.00\t1234.56\n").last[2].should eq("PAY MENT")
     end
 
@@ -49,6 +52,30 @@ module Northstar::Specs
       JSON.parse(import(company, twice).body).should eq(JSON.parse(%({"kind": "statement", "added": 2, "known": 0})))
       JSON.parse(import(company, twice + "2026-12-24,SPEC TAXI,-9.00\n").body).should eq(JSON.parse(%({"kind": "statement", "added": 1, "known": 2})))
       company.books["bankLines"].as_a.count { |line| line["description"] == "SPEC PARKING" }.should eq(2)
+      LedgerCheck.problems(company.org_id).should be_empty
+    end
+
+    it "tells lines apart that have no Latin letters" do
+      company = Company.new
+      import(company, head + "2026-12-23,Магазин,-5.00\n")
+      JSON.parse(import(company, head + "2026-12-23,Аптека,-5.00\n2026-12-23,МАГАЗИН,-5.00\n").body).should eq(JSON.parse(%({"kind": "statement", "added": 1, "known": 1})))
+    end
+
+    it "refuses more money than the books can hold" do
+      company = Company.new
+      import(company, head + "2026-12-23,X,100000000.00\n").body.should contain("more than one line can be for")
+      rows = (1..101).join { |number| "2026-12-23,NR #{number},99999999.99\n" }
+      import(company, head + rows).body.should contain("more than these books can")
+    end
+
+    it "explains a line from a locked month with today's date" do
+      company = Company.new
+      line = company.books["bankLines"].as_a.find! { |one| one["on"].as_s.starts_with?("2026-11") && one["match"]? }
+      undone = company.send("/v1/bank-lines/#{line["id"]}/unmatch", {revision: line["revision"]})
+      undone.status_code.should eq(200)
+      again = company.send("/v1/bank-lines/#{line["id"]}/match", {revision: line["revision"].as_i + 1, how: line["match"]["how"]})
+      {again.status_code, again.body[0, 200]}.should eq({200, again.body[0, 200]})
+      JSON.parse(again.body)["entries"].as_a.map(&.["postingDate"]).uniq!.should eq(["2026-12-24"])
       LedgerCheck.problems(company.org_id).should be_empty
     end
 

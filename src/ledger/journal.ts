@@ -28,7 +28,7 @@ export interface EntryDraft {
   readonly description: string;
   readonly lines: readonly JournalLine[];
   readonly actorId: string;
-  /** The same key never posts twice: a repeat answers with the entry already there. */
+  /** The same key never posts twice: a repeat answers with the entry already there, and anything else is refused. */
   readonly idempotencyKey: string;
   readonly reversesId?: string;
 }
@@ -74,12 +74,22 @@ export interface Posting {
   readonly entry: JournalEntry;
 }
 
+/** Whether a repeat asks for what is there. Who asks makes no difference. */
+const isSameEntry = (one: EntryDraft, other: EntryDraft): boolean =>
+  one.postingDate === other.postingDate && one.source.type === other.source.type && one.source.id === other.source.id &&
+  one.description === other.description && one.reversesId === other.reversesId && one.lines.length === other.lines.length &&
+  one.lines.every((line, index) => {
+    const its = other.lines[index];
+    return its?.account === line.account && its.debit === line.debit && its.credit === line.credit;
+  });
+
 export function post(
   { journal, periods, balances, lastEntry }: Ledger,
   draft: EntryDraft,
   postedAt: string,
 ): Result<Posting> {
   const existing = journal.find((entry) => entry.idempotencyKey === draft.idempotencyKey);
+  if (existing && !isSameEntry(existing, draft)) return fail("already_posted", "Something else was already posted in its place.");
   if (existing) return ok({ ledger: { journal, balances, lastEntry }, entry: existing });
 
   const checked = checkLines(draft.lines);

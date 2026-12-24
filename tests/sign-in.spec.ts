@@ -69,6 +69,33 @@ test("the sample is one press away and never leads off the site", async ({ page 
   await expect(page).toHaveURL("/");
 });
 
+for (const next of ["/.//evil.example/x", "//evil.example", "/\\\\evil.example", "https://evil.example/", "javascript:alert(1)", "http://["]) {
+  test(`signing in never leads off the site: ${next}`, async ({ page }) => {
+    const elsewhere: string[] = [];
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && new URL(request.url()).hostname !== "localhost") elsewhere.push(request.url());
+    });
+    await page.goto(`/sign-in?next=${encodeURIComponent(next)}`);
+    await page.getByRole("button", { name: "Try the sample company" }).click();
+    await expect(page.getByRole("button", { name: "Try the sample company" })).toHaveCount(0);
+    await page.waitForLoadState();
+    expect(elsewhere).toEqual([]);
+    expect(new URL(page.url()).hostname).toBe("localhost");
+  });
+}
+
+test("going back after signing out shows no books", async ({ page }) => {
+  const office = openOffice();
+  await page.goto(linkFor(office.email));
+  await page.getByLabel(/^Password/).fill(PASSWORD);
+  await page.getByRole("button", { name: "Join" }).click();
+  await atHome(page);
+  // What a browser does that kept the page as it was.
+  await page.context().clearCookies();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`the screens before signing in are accessible, ${colorScheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });

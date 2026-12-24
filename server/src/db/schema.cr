@@ -1,8 +1,14 @@
 require "azu/cql"
 
 module Northstar
+  # `northstar migrate` works as the owner of the tables. Everything else has a role of its own that owns none of them.
+  def self.database_url : String
+    owner = Azu::Env.fetch?("MIGRATION_DATABASE_URL") if ARGV.first? == "migrate"
+    owner || Azu::Env.fetch("DATABASE_URL", "postgres://northstar@127.0.0.1:5432/northstar_development")
+  end
+
   # The tables as queries see them. Constraints and triggers live in the migrations.
-  DATABASE = Azu::CQL.schema :northstar, Azu::Env.fetch("DATABASE_URL", "postgres://northstar@127.0.0.1:5432/northstar_development") do
+  DATABASE = Azu::CQL.schema :northstar, database_url do
     table :organizations do
       primary :id, Int64
       text :name
@@ -28,6 +34,7 @@ module Northstar
       text :access, null: true
       text :email, null: true
       timestamptz :left_at, null: true
+      timestamptz :joined_at, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end
@@ -86,6 +93,7 @@ module Northstar
       text :id
       text :name
       text :bank_last4
+      json :bank_changes, default: "[]"
       bigint :position, null: true
       primary_key [:org_id, :id]
     end
@@ -177,6 +185,7 @@ module Northstar
       timestamptz :decided_at, null: true
       text :bill_id, null: true
       integer :revision
+      text :added_by, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end

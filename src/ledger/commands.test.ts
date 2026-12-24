@@ -100,7 +100,8 @@ describe("hard stops", () => {
   it("approves new bank details only once confirmed, then remembers them", () => {
     expect(codeOf(sample, approve(sample, "p-brightline-bank"))).toBe("bank_unverified");
     const { books } = must(sample, approve(sample, "p-brightline-bank", { bankVerified: true }));
-    expect(findById(books.vendors, "brightline")?.bankLast4).toBe("7731");
+    const { books: posted } = must(books, approve(books, "p-brightline-bank"), "tom");
+    expect(findById(posted.vendors, "brightline")?.bankLast4).toBe("7731");
   });
 
   it("needs a date in an open period", () => {

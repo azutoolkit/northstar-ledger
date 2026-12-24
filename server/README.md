@@ -8,12 +8,14 @@ PostgreSQL 16).
 
 ```bash
 shards install
-cp .env.example .env        # then set DATABASE_URL to an empty database, and NORTHSTAR_SECRET
+cp .env.development.example .env   # then set DATABASE_URL to an empty database, and NORTHSTAR_SECRET
 shards build
 bin/northstar migrate
 bin/northstar serve         # http://127.0.0.1:4000
 bin/northstar work          # in a second terminal: reads bills and does what follows from changes; needs Redis 6.2+
 ```
+
+A server that is being developed answers only this machine. For real books, see [In production](#in-production).
 
 `bin/northstar check` compares every organization's journal with its invoices, bills and payments, and exits with 1 if
 anything disagrees.
@@ -25,13 +27,16 @@ anything disagrees.
 | Debits equal credits, no entry is empty, and nothing is added to one later | a trigger, checked when the transaction commits |
 | Entries only go into an open period, and locking one waits for entries on their way | a trigger that locks the period's row |
 | Posted entries and finished commands never change | a trigger that refuses UPDATE, DELETE and TRUNCATE |
+| A key never stands for two different entries | `JournalPoster`, which refuses the second |
 | An entry is reversed once, a key posts once, a vendor's bill number counts once | unique indexes |
 | Two approvals are two people | the primary key of `proposal_approvals` |
 | Nobody pays more than is owed, and a finalized invoice stays as it is | a check and a trigger |
 | One organization never reaches another's rows | every key and foreign key starts with `org_id` |
 | Who may decide what, and when | `src/ledger`, with contracts on posting and on what an invoice is owed |
 
-A superuser can switch triggers off, so run the server as a role that does not own the tables.
+| A locked month is never opened, changed or removed | a trigger |
+
+The owner of a table can switch its triggers off, so in production the server refuses to run as one.
 
 ## Commands
 
@@ -53,7 +58,8 @@ and so on. `GET /v1/openapi.json` describes them all.
   a time. `next` is the place of the last row: send it as `after`. What is posted meanwhile neither hides a row nor shows
   one twice.
 - Each row comes with what belongs to it, and so does one document: `GET /v1/entries/:id` and the like.
-- `GET /v1/search?q=` finds the newest few of everything that mentions a text.
+- `POST /v1/search` with `{"q": "..."}` finds the newest few of everything that mentions a text. It changes nothing: the text is in
+  the body because addresses end up in logs.
 
 Balances are kept by triggers as entries are posted, and `northstar check` compares them with the lines they came from.
 
@@ -66,14 +72,18 @@ arrive.
 - Passwords have at least 12 characters and at most 72 bytes, and are kept as bcrypt digests.
 - A session is a random token in an `HttpOnly` cookie. The database holds its digest, so a session ends at once.
 - Invitations work for 7 days and reset links for an hour, each once. A new password ends every session.
-- Signing in and asking for a link never say whether an email address is known. Inviting does: an address belongs to one
-  company, so an owner learns that one is taken. Attempts are limited per address, per email, and for codes per person.
+- Nobody learns whether an email address is known: not by signing in, not by asking for a link and how long that takes, and
+  not by inviting it. An address belongs to one company from the moment its holder joins. Whoever is invited by a second one
+  learns that when they use the link. Attempts are limited per address, per email, and for codes per person. Invitations are
+  limited per company, and refused ones count.
 - Codes from an authenticator app work once. Their secret is sealed with `NORTHSTAR_SECRET`.
-- A change needs the header `X-Requested-With: northstar` and comes from the page's own origin. The interface forwards
-  `/v1`, so its address has to be in `TRUSTED_PROXIES`.
-- **Put a proxy in front of the interface** that adds the visitor's address to `X-Forwarded-For`. Next.js passes that
-  header on as it came: without such a proxy, visitors can claim any address or all count as one, and the limits per
-  address mean nothing.
+- A change needs the header `X-Requested-With: northstar` and comes from the page's own origin.
+- In production one door stands in front of the server and the interface: `deploy/Caddyfile`. It sends `/v1` straight here
+  and says which address a visitor really has, so its own address has to be in `TRUSTED_PROXIES`. The interface passes
+  nothing on, so without the door nobody can sign in. Only `next dev` forwards `/v1` itself.
+- Guessing is slowed down for each email, for each address and for a whole IPv6 network. A browser somebody signed in with
+  before has tries of its own, so strangers who guess at an email cannot lock its owner out there. From a new browser, the
+  owner may have to wait a quarter of an hour.
 - Passwords are hashed on threads of their own, so checking one holds up nobody else's request.
 - Owners invite and remove people in **Settings**. Whoever is removed is out at once. Their name stays on what they
   did, and their approvals that still wait for a second one are taken back. Somebody who can get in always remains an owner. The people of a sample company cannot be changed.
@@ -115,9 +125,9 @@ invoices or bills and posts nothing.
 is refused while the ledger and its documents disagree, and it cannot be taken back: corrections go into a later month.
 
 **Every day** after 13:00 UTC, each company gets one round. It opens the months of the coming year and compares the
-ledger with its documents. With `organizations.send_reminders` on, it also emails customers 3, 14 and 30 days after an
-invoice was due, approvers about bills that have waited more than two days, and owners if the ledger and the documents
-disagree. Sample companies stand still in time and get no rounds.
+ledger with its documents: owners get an email if these disagree. With `organizations.send_reminders` on, customers hear
+3, 14 and 30 days after an invoice was due, and approvers about bills that have waited more than two days. Sample
+companies stand still in time and get no rounds.
 
 Whether a mail is still true is asked again just before it goes out. If the worker dies between handing a mail over and
 noting that, the mail is sent twice.
@@ -127,6 +137,36 @@ noting that, the mail is sent twice.
 With `NORTHSTAR_SAMPLE=true`, `POST /v1/sample` creates a company and signs in whoever asked. They may act as anyone in
 it. Production refuses to start with it on.
 
+## In production
+
+Three programs run behind one door: this server, the worker and the interface, with Caddy in front.
+
+1. As a superuser, make two roles and a database. The first owns the tables, the second is the server's:
+   ```sql
+   CREATE ROLE northstar_owner LOGIN PASSWORD '...';
+   CREATE ROLE northstar_server LOGIN PASSWORD '...';
+   CREATE DATABASE northstar OWNER northstar_owner;
+   \c northstar
+   CREATE EXTENSION btree_gist;
+   ```
+2. Copy `.env.example` to `.env`, fill it in, and let nobody else read it: `chmod 600 .env`.
+3. `bin/northstar migrate` brings the tables up to date and gives the server's role what it needs, and no more. Run it with
+   every new version, before the server starts. `MIGRATION_DATABASE_URL` is of no use to anything else, so it can be kept
+   away from the machine that serves.
+4. Start `bin/northstar serve` and `bin/northstar work`.
+5. Build the interface with `NEXT_PUBLIC_BOOKS=server npm run build`, and start it with `npm start -- -H 127.0.0.1`.
+6. Start Caddy with `deploy/Caddyfile`: `NORTHSTAR_SITE=books.example.com caddy run --config deploy/Caddyfile`. It gets the
+   certificate by itself.
+
+Production refuses to start as the owner of the tables or a superuser, with sample companies on, without
+`NORTHSTAR_SECRET`, and for the worker without a mail server, a sender (`MAIL_FROM`), an `https://` address for links
+(`NORTHSTAR_URL`) or a password for Redis. If `CRYSTAL_ENV` is missing, the server answers only this machine, and refuses to
+start when `NORTHSTAR_URL` is a real address.
+
+The database should hold nothing else: `migrate` takes away everybody's right to make temporary tables in it.
+
+Redis carries numbers of rows and never what they say. Still, give it a password and keep it off the network.
+
 ## Structure
 
 | Folder | What it holds |
@@ -135,6 +175,7 @@ it. Production refuses to start with it on.
 | `src/db` | Tables, migrations, reading and writing, the ledger check |
 | `src/http` | Requests and endpoints |
 | `src/work` | The outbox, the worker and what it does |
+| `src/safety.cr` | What has to be true before anything starts |
 
 ## Checks
 

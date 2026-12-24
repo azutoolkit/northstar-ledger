@@ -32,14 +32,24 @@ module Northstar::Http
     end
   end
 
+  module Inviting
+    private def count_invitation : Nil
+      Team.count_invitation(principal!.as(Member).org_id)
+    rescue ex : Refusal
+      raise Http.error(ex)
+    end
+  end
+
   struct InviteEndpoint
     include Azu::Endpoint(InviteRequest, Azu::Response::Json(TeamMember))
     include OwnerCommandEndpoint
+    include Inviting
     summary "Invite somebody by email"
     post "/v1/people"
 
     def call : Azu::Response::Json(TeamMember)
       input = invite_request
+      count_invitation
       perform(input, TeamMember) { |books, actor, _now| Team.new(books, actor).invite(input.name, input.email, input.access) }
     end
   end
@@ -47,10 +57,12 @@ module Northstar::Http
   struct InviteAgainEndpoint
     include Azu::Endpoint(NoInput, Azu::Response::Json(TeamMember))
     include OwnerCommandEndpoint
+    include Inviting
     summary "Send a new invitation. The one before stops working"
     post "/v1/people/:id/invitation"
 
     def call : Azu::Response::Json(TeamMember)
+      count_invitation
       perform(no_input, TeamMember) { |books, actor, _now| Team.new(books, actor).invite_again(params["id"]) }
     end
   end
