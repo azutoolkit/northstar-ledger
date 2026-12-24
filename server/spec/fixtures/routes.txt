@@ -1,0 +1,69 @@
+DELETE /v1/people/:id owner forbidden 65536
+DELETE /v1/session viewer  16384
+GET /v1/activity viewer forbidden
+GET /v1/bank-lines viewer forbidden
+GET /v1/bank-lines/:id viewer forbidden
+GET /v1/bills viewer forbidden
+GET /v1/bills/:id viewer forbidden
+GET /v1/books viewer forbidden
+GET /v1/documents/:id/file viewer forbidden
+GET /v1/door public
+GET /v1/entries viewer forbidden
+GET /v1/entries/:id viewer forbidden
+GET /v1/invoices viewer forbidden
+GET /v1/invoices/:id viewer forbidden
+GET /v1/invoices/:id/delivery viewer forbidden
+GET /v1/invoices/:id/pdf viewer forbidden
+GET /v1/logos/:digest viewer forbidden
+GET /v1/opening owner forbidden
+GET /v1/people viewer forbidden
+GET /v1/proposals/:id viewer forbidden
+GET /v1/session viewer forbidden 16384
+GET /v1/totals viewer forbidden
+POST /v1/bank-lines/:id/match bookkeeper forbidden 65536
+POST /v1/bank-lines/:id/unmatch bookkeeper forbidden 65536
+POST /v1/bank-lines/import bookkeeper forbidden 4194304
+POST /v1/bills/:id/payments bookkeeper forbidden 65536
+POST /v1/bills/:id/payments/:payment_id/reverse bookkeeper forbidden 65536
+POST /v1/customers bookkeeper forbidden 65536
+POST /v1/documents bookkeeper forbidden 14680064
+POST /v1/documents/:id/dismiss bookkeeper forbidden 65536
+POST /v1/documents/:id/retry bookkeeper forbidden 65536
+POST /v1/entries/:id/reverse bookkeeper forbidden 65536
+POST /v1/invoices/:id/credits bookkeeper forbidden 65536
+POST /v1/invoices/:id/finalize bookkeeper forbidden 65536
+POST /v1/invoices/:id/link bookkeeper forbidden 65536
+POST /v1/invoices/:id/payments bookkeeper forbidden 65536
+POST /v1/invoices/:id/payments/:payment_id/reverse bookkeeper forbidden 65536
+POST /v1/invoices/:id/send bookkeeper forbidden 65536
+POST /v1/invoices/:id/void bookkeeper forbidden 65536
+POST /v1/invoices/:id/write-off bookkeeper forbidden 65536
+POST /v1/links/look public  16384
+POST /v1/links/use public  16384
+POST /v1/opening owner forbidden 1048576
+POST /v1/opening/list owner forbidden 2097152
+POST /v1/opening/take-back owner forbidden 65536
+POST /v1/password viewer forbidden 16384
+POST /v1/password-resets public  16384
+POST /v1/people owner forbidden 65536
+POST /v1/people/:id/invitation owner forbidden 65536
+POST /v1/periods/:start/lock bookkeeper forbidden 65536
+POST /v1/proposals/:id/approve bookkeeper forbidden 65536
+POST /v1/proposals/:id/reject bookkeeper forbidden 65536
+POST /v1/proposals/:id/undo bookkeeper forbidden 65536
+POST /v1/sample public  16384
+POST /v1/search viewer forbidden
+POST /v1/session public  16384
+POST /v1/shared-invoices/look public  16384
+POST /v1/shared-invoices/pdf public  16384
+POST /v1/two-step viewer forbidden 16384
+POST /v1/two-step/off viewer forbidden 16384
+POST /v1/two-step/secret viewer forbidden 16384
+PUT /v1/company owner forbidden 65536
+PUT /v1/customers/:id bookkeeper forbidden 65536
+PUT /v1/invoices/:id bookkeeper forbidden 65536
+PUT /v1/letterhead bookkeeper forbidden 65536
+PUT /v1/logo bookkeeper forbidden 262144
+PUT /v1/me viewer forbidden 16384
+PUT /v1/people/:id owner forbidden 65536
+PUT /v1/policy bookkeeper forbidden 65536
