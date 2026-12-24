@@ -3,6 +3,7 @@
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { today } from "@/data/clock";
+import { useLedger } from "@/data/use-ledger";
 import { type Books, customerName } from "@/ledger/books";
 import { type Invoice, invoiceDue, invoiceTotal } from "@/ledger/invoices";
 import { sumBy } from "@/ledger/money";
@@ -43,6 +44,7 @@ const matches = (invoice: Invoice, filter: Filter): boolean => {
 
 export function InvoicesScreen() {
   const [filter, setFilter] = useState<Filter>("unpaid");
+  const { mayChange } = useLedger();
   const { id, open, close } = useOpenItem("invoice");
   return (
     <Page
@@ -50,10 +52,12 @@ export function InvoicesScreen() {
       aside={
         <div className="flex flex-wrap items-center gap-2">
           <Segmented label="Show invoices" value={filter} options={FILTERS} onChange={setFilter} />
-          <Button shortcut="N" onClick={() => open(NEW_INVOICE)}>
-            <Plus aria-hidden className="size-4" />
-            New invoice
-          </Button>
+          {mayChange && (
+            <Button shortcut="N" onClick={() => open(NEW_INVOICE)}>
+              <Plus aria-hidden className="size-4" />
+              New invoice
+            </Button>
+          )}
         </div>
       }
     >

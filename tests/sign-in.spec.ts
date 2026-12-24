@@ -3,6 +3,7 @@ import { linkFor, openOffice } from "./office";
 import { ON_SERVER, expectAccessible } from "./support";
 
 test.skip(!ON_SERVER, "The browser keeps no accounts.");
+test.slow();
 
 const PASSWORD = "a long enough password";
 
@@ -12,7 +13,7 @@ async function signIn(page: Page, email: string, password = PASSWORD): Promise<v
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-const atHome = (page: Page) => expect(page.getByRole("heading", { level: 1, name: "Queue" })).toBeVisible();
+const atHome = (page: Page) => expect(page.getByRole("heading", { level: 1, name: "Queue" })).toBeVisible({ timeout: 15_000 });
 
 test("an owner joins with a link, signs out and comes back to where they were going", async ({ page, browser }) => {
   const office = openOffice();

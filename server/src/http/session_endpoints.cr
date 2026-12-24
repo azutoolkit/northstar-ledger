@@ -6,6 +6,9 @@ module Northstar
   # Who is signed in, and what time it is in their books.
   value SessionShown, person : Person, company : String, sample : Bool, two_step : Bool, now : Time
 
+  value NewSecret, secret : String, address : String
+  value RecoveryCodes, codes : Array(String)
+
   # Without a session, a code is still needed.
   value LinkUsed, signed_in : Bool
 
@@ -173,6 +176,101 @@ module Northstar::Http
         token = Accounts.use_link(input.token, input.password, address)
         SessionCookie.write(context.response, token) if token
         Azu::Response::Json(LinkUsed).new(LinkUsed.new(signed_in: !token.nil?))
+      end
+    end
+  end
+
+  # --- One's own account
+
+  struct ChangePasswordRequest
+    include Azu::Request
+    getter password : String
+    @[JSON::Field(key: "newPassword")]
+    getter new_password : String
+    validate password, presence: true, size: 1..200
+    validate new_password, presence: true, size: 1..200
+  end
+
+  struct ChangePasswordEndpoint
+    include Azu::Endpoint(ChangePasswordRequest, Azu::Response::Empty)
+    include AccountEndpoint
+    humans_only!
+    require_role :viewer
+    summary "Change one's own password, which ends every other session"
+    post "/v1/password"
+
+    def call : Azu::Response::Empty
+      answering do
+        input = change_password_request
+        Accounts.change_password(principal!.as(Member), input.password, input.new_password)
+        nothing
+      end
+    end
+  end
+
+  struct NewSecretEndpoint
+    include Azu::Endpoint(NoInput, Azu::Response::Json(NewSecret))
+    include AccountEndpoint
+    humans_only!
+    require_role :viewer
+    summary "A secret for an authenticator app. Nothing changes until a code proves the app has it"
+    post "/v1/two-step/secret"
+
+    def call : Azu::Response::Json(NewSecret)
+      answering do
+        member = principal!.as(Member)
+        secret = OneTimeCodes.new_secret
+        email = Access.person(member.org_id, member.id).try(&.email) || member.id
+        Azu::Response::Json(NewSecret).new(NewSecret.new(secret: secret, address: OneTimeCodes.address(secret, email)))
+      end
+    end
+  end
+
+  struct TurnOnTwoStepRequest
+    include Azu::Request
+    getter password : String
+    getter secret : String
+    getter code : String
+    validate password, presence: true, size: 1..200
+    validate secret, presence: true, size: 1..64
+    validate code, presence: true, size: 1..16
+  end
+
+  struct TurnOnTwoStepEndpoint
+    include Azu::Endpoint(TurnOnTwoStepRequest, Azu::Response::Json(RecoveryCodes))
+    include AccountEndpoint
+    humans_only!
+    require_role :viewer
+    summary "Ask for a code at every sign-in from now on. Answers recovery codes, once"
+    post "/v1/two-step"
+
+    def call : Azu::Response::Json(RecoveryCodes)
+      answering do
+        input = turn_on_two_step_request
+        codes = Accounts.turn_on(principal!.as(Member), input.password, input.secret, input.code)
+        Azu::Response::Json(RecoveryCodes).new(RecoveryCodes.new(codes: codes))
+      end
+    end
+  end
+
+  struct PasswordRequest
+    include Azu::Request
+    getter password : String
+    validate password, presence: true, size: 1..200
+  end
+
+  struct TurnOffTwoStepEndpoint
+    include Azu::Endpoint(PasswordRequest, Azu::Response::Empty)
+    include AccountEndpoint
+    humans_only!
+    require_role :viewer
+    summary "Stop asking for codes"
+    post "/v1/two-step/off"
+
+    def call : Azu::Response::Empty
+      answering do
+        Accounts.turn_off(principal!.as(Member), password_request.password)
+        nothing
       end
     end
   end

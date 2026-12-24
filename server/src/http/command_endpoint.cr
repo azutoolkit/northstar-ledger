@@ -4,17 +4,33 @@ module Northstar::Http
   # What every endpoint that changes the books shares: only people who keep the books may call it, the caller's session says who they are
   # and whose books these are, and the request carries a key that makes repeating it safe.
   module CommandEndpoint
-    KEY = /\A[A-Za-z0-9_-]{8,128}\z/
-
     macro included
+      include Performing
       humans_only!
       require_role :bookkeeper
       max_body_size 65_536
     end
+  end
+
+  # The same, for what only an owner may do.
+  module OwnerCommandEndpoint
+    macro included
+      include Performing
+      humans_only!
+      require_role :owner
+      max_body_size 65_536
+    end
+  end
+
+  module Performing
+    KEY = /\A[A-Za-z0-9_-]{8,128}\z/
 
     private def perform(request, as type : T.class, & : Books, String, Time -> T) : Azu::Response::Json(T) forall T
       member = principal!.as(Member)
       outcome = Commands.once(member.org_id, member.id, idempotency_key, description_of(request), T) do |books|
+        # Asked again under the lock: they may have been removed, or made a viewer, while this waited its turn.
+        still = books.people.any? { |person| person.id == member.id && person.approver? }
+        Northstar.refuse("not_allowed", "You can no longer change these books.") unless still
         yield books, member.id, books.now
       end
       Azu::Response::Json(T).new(outcome)

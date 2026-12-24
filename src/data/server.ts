@@ -31,13 +31,13 @@ export async function errorIn(response: Response): Promise<{ readonly code: stri
 /** Other sites can make a browser send its cookie, and cannot add this. */
 export const OURS = { "X-Requested-With": "northstar" } as const;
 
-type Method = "GET" | "POST" | "PUT" | "DELETE";
+export type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 /** Asks about sessions and accounts. The browser adds the cookie, which scripts cannot read. */
-export async function ask(method: Method, path: string, body?: object, personId?: string): Promise<Response> {
+export async function ask(method: Method, path: string, body?: object, extra: Readonly<Record<string, string>> = {}): Promise<Response> {
   const response = await fetch(path, {
     method,
-    headers: { ...OURS, ...(personId ? { "X-Northstar-Person": personId } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { ...OURS, ...extra, ...(body ? { "Content-Type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
     cache: "no-store",
   }).catch(() => {

@@ -2,6 +2,7 @@ import { Check, Minus } from "lucide-react";
 import type { Proposal } from "@/ledger/books";
 import type { Assessment } from "@/ledger/policy";
 import { Section } from "@/features/shared/facts";
+import { linkStyle } from "@/features/shared/link-style";
 import { Money } from "@/features/shared/money";
 import { cx } from "@/ui/cx";
 
@@ -23,7 +24,7 @@ export function Evidence({ proposal, assessment }: { readonly proposal: Proposal
           ))}
         </ul>
       </Section>
-      <Section title="On the bill" aside={<span className="truncate pl-4 text-muted">{proposal.document.name}</span>}>
+      <Section title="On the bill" aside={<Original document={proposal.document} />}>
         <ul className="space-y-2.5">
           {proposal.document.lines.map((line) => (
             <li key={line.description} className="flex justify-between gap-4">
@@ -34,5 +35,16 @@ export function Evidence({ proposal, assessment }: { readonly proposal: Proposal
         </ul>
       </Section>
     </>
+  );
+}
+
+/** The file itself opens in a tab of its own, where it can run nothing. */
+function Original({ document: { name, fileId } }: { readonly document: Proposal["document"] }) {
+  if (!fileId) return <span className="truncate pl-4 text-muted">{name}</span>;
+  return (
+    <a href={`/v1/documents/${encodeURIComponent(fileId)}/file`} target="_blank" rel="noreferrer" className={cx(linkStyle, "ml-4 truncate")}>
+      {name}
+      <span className="sr-only">, opens the original in a new tab</span>
+    </a>
   );
 }

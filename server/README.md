@@ -58,6 +58,9 @@ arrive.
 - Codes from an authenticator app work once. Their secret is sealed with `NORTHSTAR_SECRET`.
 - A change needs the header `X-Requested-With: northstar` and comes from the page's own origin. The interface forwards
   `/v1`, so its address has to be in `TRUSTED_PROXIES`.
+- Passwords are hashed on threads of their own, so checking one holds up nobody else's request.
+- Owners invite and remove people in **Settings**. Whoever is removed is out at once, and their name stays on what they
+  did. Somebody who can get in always remains an owner. The people of a sample company cannot be changed.
 - Every route names the least role it takes: owner, bookkeeper or viewer. Agents are refused on all of them.
 
 ## Work

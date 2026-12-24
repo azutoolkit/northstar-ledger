@@ -85,6 +85,9 @@ module Northstar::Specs
 
   # Takes the rows of every company, so it cannot run beside a worker.
   describe "Handing over", tags: "alone" do
+    # Other specs leave work that nobody does, and only so many rows are handed over at once.
+    before_each { Specs.sql("UPDATE job_outbox SET done_at = now() WHERE done_at IS NULL") }
+
     it "leaves each row free for whoever does the work" do
       company = Company.new
       Work::Outbox.add(company.org_id, "spec", "free")
@@ -267,11 +270,11 @@ module Northstar::Specs
         vendor: "Tidewater Packaging", number: "DATA-1", billDate: "2026-12-21", amount: 99_00, summary: "Tape",
         lines: [{description: "Tape", amount: 99_00}], bankLast4: "5561",
       }
-      asked = CLAUDE.requests.size
       response = company.send("/v1/documents", {name: "Tape", bill: bill})
       document = settled(company, JSON.parse(response.body)["document"]["id"].as_s)
       proposal(company, document).amount.should eq(99_00)
-      CLAUDE.requests.size.should eq(asked)
+      # Other specs send files at the same time, so what counts is that nobody asked about this one.
+      CLAUDE.requests.any?(&.to_json.includes?("DATA-1")).should be_false
     end
 
     it "matches the lines of an imported statement" do

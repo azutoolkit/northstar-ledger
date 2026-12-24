@@ -149,7 +149,9 @@ class Walker {
     const roll = this.random();
     if (roll < 0.3) return this.onProposal(books);
     if (roll < 0.32) return { type: "lock_month", start: this.pick(["2026-12-01", "2026-11-01", "2026-01-01"] as const) };
-    if (roll < 0.36) return { type: "reverse", entryId: this.chance(0.05) ? "je-0" : this.pick(books.journal).id };
+    if (roll < 0.33) return { type: "change_policy", changes: this.pick([{ autoLimit: cents(50_00) }, { minConfidence: 101 }, { dualApprovalAbove: cents(5_000_00), salesTaxBps: 725 }, { autoPost: false, autoMatch: true }] as const) };
+    if (roll < 0.34) return { type: "add_customer", customer: { id: `c-new-${Math.floor(this.random() * 9)}`, name: this.pick(["Harbor Inn ", "Halcyon Hotel Group", "Mill Bakery", " "]), termsDays: this.pick([14, 30, 400]), ...(this.chance(0.5) ? { email: this.pick(["Pay@Harbor.example", "nobody"]) } : {}) } };
+    if (roll < 0.37) return { type: "reverse", entryId: this.chance(0.05) ? "je-0" : this.pick(books.journal).id };
     if (roll < 0.7) return this.onInvoice(books);
     return this.onBank(books);
   }
@@ -163,9 +165,10 @@ const termsOf = ({ customerId, issueDate, dueDate, items, taxBps }: Invoice): In
 function changes(from: Books, to: Books) {
   const before = new Map<string, string>();
   for (const list of LISTS) for (const item of from[list]) before.set(`${list}/${item.id}`, JSON.stringify(item));
-  return Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))]));
+  const policy = JSON.stringify(from.policy) === JSON.stringify(to.policy) ? {} : { policy: to.policy };
+  return { ...policy, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
 }
-const LISTS = ["vendors", "journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments"] as const;
+const LISTS = ["vendors", "journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "customers"] as const;
 
 /** What may happen by itself: how each bill is judged, and what each bank line is taken for. */
 function judge(books: Books) {
@@ -206,7 +209,7 @@ describe("what the server is held to", () => {
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
-      "approve", "credit_invoice", "finalize_invoice", "match_bank_line", "record_payment", "reject", "reverse", "reverse_payment",
+      "add_customer", "approve", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_payment", "reject", "reverse", "reverse_payment",
       "save_invoice", "undo", "unmatch_bank_line", "void_invoice", "write_off_invoice",
     ]);
     const codes = new Set(steps.flatMap((step) => ("error" in step ? [step.error.code] : [])));

@@ -31,6 +31,10 @@ export function callFor(command: Command): Call {
       return { method: "POST", path: `/v1/bank-lines/${segment(command.lineId)}/unmatch`, body: { revision: command.revision } };
     case "lock_month":
       return { method: "POST", path: `/v1/periods/${segment(command.start)}/lock`, body: {} };
+    case "change_policy":
+      return { method: "PUT", path: "/v1/policy", body: command.changes };
+    case "add_customer":
+      return { method: "POST", path: "/v1/customers", body: command.customer };
     default:
       return invoiceCall(command);
   }

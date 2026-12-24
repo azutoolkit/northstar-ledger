@@ -9,11 +9,12 @@ import { BOOKS_KEY } from "./use-ledger";
 
 type Asking<T> = (work: WorkClient, by: { readonly key: string; readonly actorId: string }) => Promise<T>;
 
-/** Asks the server for work that shows its result later. Null when the browser keeps the books: nobody would do it. */
+/** Asks the server for work that shows its result later. Null when nobody would do it, or this person may not ask. */
 export function useWork() {
   const { client, actor } = useSession();
   const queries = useQueryClient();
-  const { work } = client;
+  // Whoever may only look is not offered any.
+  const work = actor.access === "VIEWER" ? undefined : client.work;
 
   const ask = useCallback(
     async <T>(asking: Asking<T>): Promise<Result<T>> => {

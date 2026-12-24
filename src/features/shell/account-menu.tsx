@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { accounts } from "@/data/accounts";
 import { ON_SERVER, type Session, useSession } from "@/data/session";
 import { useLedger } from "@/data/use-ledger";
@@ -37,6 +38,9 @@ export function AccountMenu({ onDone }: { readonly onDone: () => void }) {
         <p className="mb-1.5 px-1 text-muted">Theme</p>
         <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
       </div>
+      <Link href="/settings" onClick={onDone} className="flex h-9 items-center justify-center rounded-lg border border-line-strong bg-surface font-medium transition hover:bg-selected">
+        Settings
+      </Link>
       {ON_SERVER && (
         <Button onClick={signOut} className="w-full">
           {sample ? "Leave the sample" : "Sign out"}

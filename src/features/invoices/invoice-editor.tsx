@@ -2,6 +2,7 @@
 
 import { Plus, X } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
+import { useLedger } from "@/data/use-ledger";
 import { type Books, customerName, personName } from "@/ledger/books";
 import { type Invoice, invoiceTotal, issueLines, salesTax, subtotal } from "@/ledger/invoices";
 import { MAX_ITEMS } from "@/ledger/invoicing";
@@ -14,6 +15,7 @@ import { Button, IconButton } from "@/ui/button";
 import { Field, Switch } from "@/ui/field";
 import { DrawerLayout } from "@/ui/sheet";
 import { percent } from "./describe";
+import { NewCustomer } from "./new-customer";
 import { useInvoiceCommands } from "./use-invoice-commands";
 import { type InvoiceDraft, typedItemTotal, useInvoiceDraft } from "./use-invoice-draft";
 
@@ -24,6 +26,7 @@ interface InvoiceEditorProps {
 }
 
 export function InvoiceEditor({ books, invoice, onDone }: InvoiceEditorProps) {
+  const { mayChange } = useLedger();
   const draft = useInvoiceDraft(books, invoice);
   const { send, refuse } = useInvoiceCommands();
   // Errors wait for the first attempt: nobody wants red on a form they have just opened.
@@ -76,7 +79,7 @@ export function InvoiceEditor({ books, invoice, onDone }: InvoiceEditorProps) {
     <DrawerLayout
       title={invoice ? customerName(books, invoice.customerId) : "New invoice"}
       subtitle={invoice ? `Draft by ${personName(books, invoice.preparedBy)}` : "It gets its number when you finalize it"}
-      footer={footer}
+      footer={mayChange ? footer : undefined}
     >
       {invoice?.note && <p className="mt-1 mb-6 text-pretty">{invoice.note}</p>}
       {changed && (
@@ -90,12 +93,14 @@ export function InvoiceEditor({ books, invoice, onDone }: InvoiceEditorProps) {
       <form id="invoice-form" ref={form} noValidate onSubmit={onSubmit}>
         <Terms books={books} draft={draft} showErrors={tried} />
         <Items draft={draft} showErrors={tried} />
-        <Switch
-          label={`Charge ${percent(books.policy.salesTaxBps)} sales tax`}
-          className="-mx-2.5 mt-4"
-          checked={typed.taxed}
-          onChange={(event) => draft.set({ taxed: event.target.checked })}
-        />
+        {books.policy.salesTaxBps > 0 && (
+          <Switch
+            label={`Charge ${percent(books.policy.salesTaxBps)} sales tax`}
+            className="-mx-2.5 mt-4"
+            checked={typed.taxed}
+            onChange={(event) => draft.set({ taxed: event.target.checked })}
+          />
+        )}
       </form>
       {terms ? (
         <>
@@ -129,6 +134,7 @@ interface PartProps {
 
 function Terms({ books, draft, showErrors }: PartProps & { readonly books: Books }) {
   const { typed, errors, set, setCustomer } = draft;
+  const [isAdding, setIsAdding] = useState(books.customers.length === 0);
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-4 pt-1">
       <div className="col-span-2">
@@ -142,6 +148,20 @@ function Terms({ books, draft, showErrors }: PartProps & { readonly books: Books
             </select>
           )}
         </Field>
+        {isAdding ? (
+          <NewCustomer
+            onAdded={(customer) => {
+              setCustomer(customer.id, customer.termsDays);
+              setIsAdding(false);
+            }}
+            onCancel={() => setIsAdding(false)}
+          />
+        ) : (
+          <Button variant="ghost" className="mt-1 -ml-3" onClick={() => setIsAdding(true)}>
+            <Plus aria-hidden className="size-4" />
+            New customer
+          </Button>
+        )}
       </div>
       {/* A date that is there but wrong is worth saying at once. */}
       <Field label="Invoice date" error={errors.issueDate}>

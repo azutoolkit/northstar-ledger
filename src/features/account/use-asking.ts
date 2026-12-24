@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { AccountRefused } from "@/data/accounts";
+import { AccountRefused, SignedOut } from "@/data/accounts";
 
 export interface Problem {
   readonly code: string;
@@ -7,7 +7,11 @@ export interface Problem {
 }
 
 const problemIn = (error: unknown): Problem =>
-  error instanceof AccountRefused ? { code: error.code, message: error.message } : { code: "unreachable", message: "The server could not be reached. Try again." };
+  error instanceof AccountRefused
+    ? { code: error.code, message: error.message }
+    : error instanceof SignedOut
+      ? { code: "signed_out", message: error.message }
+      : { code: "unreachable", message: "The server could not be reached. Try again." };
 
 /** One request at a time, with what went wrong with the last one. */
 export function useAsking() {

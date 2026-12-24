@@ -10,5 +10,7 @@ module Northstar
   value InvoiceChanged, kind : String = "invoice", did : String, invoice : Invoice, entry : JournalEntry?
   value BankChanged, kind : String = "bank", did : String, line : BankLine, entries : Array(JournalEntry)
   value Locked, kind : String = "locked", period : Period
+  value PolicyChanged, kind : String = "policy_changed", policy : Policy
+  value CustomerAdded, kind : String = "customer_added", customer : Customer
   value DocumentChanged, kind : String = "document", document : IncomingDocument
 end

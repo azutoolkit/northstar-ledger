@@ -96,7 +96,7 @@ interface ReverseProps {
 }
 
 function Reverse({ books, entry, onReversed }: ReverseProps) {
-  const { run } = useLedger();
+  const { run, mayChange } = useLedger();
   const { show } = useToasts();
   const [asking, setAsking] = useState(false);
   const reversible = reversibleBill(books, entry);
@@ -125,7 +125,7 @@ function Reverse({ books, entry, onReversed }: ReverseProps) {
   ) : (
     <div className="flex items-center justify-between gap-4">
       <p className="text-muted">Posted entries cannot be changed.</p>
-      <Button onClick={() => setAsking(true)}>Reverse</Button>
+      {mayChange && <Button onClick={() => setAsking(true)}>Reverse</Button>}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useMemo } from "react";
+import { useLedger } from "@/data/use-ledger";
 import { type BankLine, netOf, sideOf } from "@/ledger/bank";
 import { type Books, customerName } from "@/ledger/books";
 import { invoiceDue } from "@/ledger/invoices";
@@ -27,12 +28,13 @@ interface LineMatcherProps {
 /** Explains one bank line: the suggestion is already filled in, and anything else is a tick away. */
 export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
   const draft = useMatchDraft(books, line);
+  const { mayChange } = useLedger();
   const { send } = useBankCommands();
   const { command } = draft;
 
   const actions = useMemo<readonly Action[]>(
-    () => (command ? [{ id: "match-line", label: "Match this bank line", shortcut: "M", group: "Here", run: () => void (send(command) && onDone()) }] : []),
-    [command, send, onDone],
+    () => (command && mayChange ? [{ id: "match-line", label: "Match this bank line", shortcut: "M", group: "Here", run: () => void (send(command) && onDone()) }] : []),
+    [command, mayChange, send, onDone],
   );
   useActions(actions);
 
@@ -48,14 +50,14 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
     <DrawerLayout
       title={line.description}
       subtitle={lineSubtitle(line)}
-      footer={
+      footer={mayChange && (
         <div className="flex items-center justify-between gap-4">
           <p aria-live="polite" className="text-pretty text-muted">{draft.problem ?? (command ? null : "Choose what this is.")}</p>
           <Button variant="primary" shortcut="M" disabled={!command} onClick={() => command && send(command) && onDone()}>
             Match
           </Button>
         </div>
-      }
+      )}
     >
       <div className="mt-2 mb-6">
         <Money amount={line.amount} className="text-figure font-medium" />

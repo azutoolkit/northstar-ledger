@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useSession } from "@/data/session";
+import { useLedger } from "@/data/use-ledger";
 import { type Books, vendorName } from "@/ledger/books";
 import { type Action, useActions } from "@/features/command/actions";
 import { CollapsingRow } from "@/features/shared/collapsing-row";
@@ -37,6 +38,7 @@ export function QueueScreen() {
 
 function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpecting: boolean }) {
   const { actor } = useSession();
+  const { mayChange } = useLedger();
   const { approve, refuse } = useDecisions();
   const { id: openId, open, close } = useOpenItem("proposal");
   const [intent, setIntent] = useState<DrawerIntent>("read");
@@ -71,7 +73,7 @@ function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpec
     };
     if (items.length === 0) return [];
     // An open drawer offers its own decisions, about the bill it shows.
-    if (openId) return moves;
+    if (openId || !mayChange) return moves;
     const isReady = () => focused() !== undefined;
     return [
       ...moves,
@@ -90,7 +92,7 @@ function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpec
       { id: "edit", label: "Edit", shortcut: "E", group: "Here", isReady, run: withRow("edit") },
       { id: "reject", label: "Reject", shortcut: "R", group: "Here", isReady, run: withRow("reject") },
     ];
-  }, [items, openId, moves, focused, openAs, approve, refuse, restore]);
+  }, [items, openId, mayChange, moves, focused, openAs, approve, refuse, restore]);
   useActions(actions);
 
   const row = ({ proposal, assessment }: QueueItem) => (

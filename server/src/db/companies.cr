@@ -1,4 +1,5 @@
 require "./books"
+require "../ledger/company"
 require "./schema"
 
 module Northstar
@@ -41,8 +42,8 @@ module Northstar
     # An address signs in to one company, so one that is taken is refused.
     def add_person(org_id : Int64, name : String, email : String, access : AccessLevel) : String
       email = email.strip.downcase
-      Northstar.refuse("invalid_input", "This is not an email address.") unless email.matches?(/\A[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+\z/)
-      Northstar.refuse("invalid_input", "Give their name.") if name.strip.empty?
+      Northstar.refuse("invalid_input", "This is not an email address.") unless CompanyDesk.email?(email)
+      Northstar.refuse("invalid_input", "Give their name.") if name.strip.empty? || name.size > 200
       taken = DATABASE.query.from(:people).select(:id).where(email: email, kind: "human", left_at: nil).first(as: String)
       Northstar.refuse("email_taken", "This address cannot be invited. It may belong to another company already.") if taken
       id = "person-#{Random::Secure.hex(6)}"

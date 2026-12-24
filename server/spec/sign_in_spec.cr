@@ -1,53 +1,7 @@
 require "./spec_helper"
+require "./support/office"
 
 module Northstar::Specs
-  private PASSWORD = "a long enough password"
-
-  # A browser at a real company's door, with an address of its own so limits do not add up between examples.
-  private class Visitor
-    getter client = Azu::Testing::Client.new(APP, Northstar.handlers(APP))
-
-    def send(path : String, body = {} of String => String, method : String = "POST", headers = {"X-Requested-With" => "northstar"}) : {Int32, JSON::Any}
-      answer(@client.request(method, path, headers: headers, json: body))
-    end
-
-    def get(path : String, headers = {} of String => String) : {Int32, JSON::Any}
-      answer(@client.get(path, headers: headers))
-    end
-
-    def sign_in(email : String, password : String = PASSWORD, code : String? = nil) : {Int32, String?}
-      status, body = send("/v1/session", {email: email, password: password, code: code})
-      {status, body["error"]?.try(&.["code"].as_s)}
-    end
-
-    def cookie : String
-      @client.cookies["northstar"]?.to_s
-    end
-
-    private def answer(response : Azu::Testing::Response) : {Int32, JSON::Any}
-      {response.status_code, response.body.empty? ? JSON.parse("{}") : JSON.parse(response.body)}
-    end
-  end
-
-  private class Office
-    getter org_id : Int64
-    getter person_id : String
-    getter email : String = "owner-#{Random::Secure.hex(6)}@office.example"
-
-    def initialize(password : String? = PASSWORD)
-      @org_id, @person_id = Companies.create("Office", "Ada Marsh", @email)
-      Accounts.use_link(link, password, "spec") if password
-    end
-
-    def link : String
-      Links.issue(@org_id, @person_id)[1]
-    end
-
-    def member(token : String) : Member
-      Access.member(token) || raise "Nobody is signed in"
-    end
-  end
-
   Spec.before_each { sql("DELETE FROM attempts WHERE key LIKE 'address/%'") }
 
   describe "Signing in" do
@@ -124,9 +78,27 @@ module Northstar::Specs
       APP.router.registered_routes.reject(&.public?).each do |route|
         method, path = route.method.to_s.upcase, route.path.gsub(/:\w+/, "x")
         next if method.in?("HEAD", "OPTIONS") || path == "/v1/session"
+        next if path.starts_with?("/v1/two-step") || path == "/v1/password" # Their own account.
         status, _ = method == "GET" ? visitor.get(path) : visitor.send(path, method: method)
         {route.path, status == 403}.should eq({route.path, method != "GET"})
       end
+    end
+
+    it "holds up nobody else while a password is checked" do
+      Passwords.cost = 10
+      turns = 0
+      done = false
+      spawn do
+        until done
+          turns += 1
+          sleep 2.milliseconds
+        end
+      end
+      Passwords.digest(PASSWORD)
+      done = true
+      turns.should be > 5
+    ensure
+      Passwords.cost = 4
     end
 
     it "ends for somebody who has left" do

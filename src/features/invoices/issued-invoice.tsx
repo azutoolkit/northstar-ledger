@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useMemo, useState } from "react";
 import { today } from "@/data/clock";
+import { useLedger } from "@/data/use-ledger";
 import { type Books, customerName, findById, personName } from "@/ledger/books";
 import { isIsoDate, isPeriodOpen } from "@/ledger/calendar";
 import {
@@ -42,24 +43,26 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
   const [reason, setReason] = useState("");
   const on = { invoiceId: invoice.id, revision: invoice.revision };
   const amount = readAmount(amountText, due);
+  const { mayChange } = useLedger();
   const isOwed = due > 0;
+  const canSettle = mayChange && isOwed;
 
   const actions = useMemo<readonly Action[]>(
     () =>
-      isOwed
+      canSettle
         ? [
             { id: "record-payment", label: "Record a payment", shortcut: "P", group: "Here", run: () => setMode("payment") },
             { id: "credit-invoice", label: "Credit this invoice", shortcut: "C", group: "Here", run: () => setMode("credit") },
           ]
         : [],
-    [isOwed],
+    [canSettle],
   );
   useActions(actions);
 
   const preview = previewLines(books, invoice, mode, amount.value);
   const back = () => setMode("read");
   const footer = {
-    read: isOwed ? <Choices invoice={invoice} onChoose={setMode} /> : undefined,
+    read: canSettle ? <Choices invoice={invoice} onChoose={setMode} /> : undefined,
     payment: (
       <PaymentForm
         books={books} invoice={invoice} amountText={amountText} amountError={amount.error} date={date} onAmount={setAmountText} onDate={setDate} onCancel={back}
@@ -104,7 +107,7 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
         action={(entry) => {
           const payment = invoice.payments.find((candidate) => candidate.entryId === entry.id);
           if (payment?.bankLineId) return <Link href={`/bank?line=${payment.bankLineId}`} className={linkStyle}>In the bank</Link>;
-          return payment && invoice.state === "ISSUED" ? (
+          return payment && mayChange && invoice.state === "ISSUED" ? (
             <Button variant="ghost" className="-mt-2 -mr-3" onClick={() => send({ type: "reverse_payment", ...on, paymentId: payment.id })}>
               Take back
             </Button>

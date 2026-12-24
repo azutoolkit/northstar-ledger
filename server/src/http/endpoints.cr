@@ -3,6 +3,30 @@ require "./requests"
 require "../db/snapshot"
 
 module Northstar::Http
+  struct ChangePolicyEndpoint
+    include Azu::Endpoint(PolicyRequest, Azu::Response::Json(PolicyChanged))
+    include CommandEndpoint
+    summary "Change limits, sales tax and what may happen without a person. Only what is named changes"
+    put "/v1/policy"
+
+    def call : Azu::Response::Json(PolicyChanged)
+      input = policy_request
+      perform(input, PolicyChanged) { |books, actor, _now| CompanyDesk.new(books, actor).change(input.changes) }
+    end
+  end
+
+  struct AddCustomerEndpoint
+    include Azu::Endpoint(CustomerRequest, Azu::Response::Json(CustomerAdded))
+    include CommandEndpoint
+    summary "Add a customer"
+    post "/v1/customers"
+
+    def call : Azu::Response::Json(CustomerAdded)
+      input = customer_request
+      perform(input, CustomerAdded) { |books, actor, _now| CompanyDesk.new(books, actor).add_customer(input.customer) }
+    end
+  end
+
   struct ShowBooksEndpoint
     include Azu::Endpoint(NoInput, Azu::Response::Json(Snapshot))
     humans_only!

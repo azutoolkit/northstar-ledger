@@ -12,7 +12,7 @@ module Northstar
       periods = @books.periods
       period = periods.find { |candidate| Dates::WIRE.format(candidate.start) == start }
       Northstar.refuse("not_found", "This month does not exist.") unless period
-      Northstar.refuse("not_allowed", "Only an owner can lock a month.") unless owner?
+      Northstar.refuse("not_allowed", "Only an owner can lock a month.") unless @books.owner?(@actor_id)
       Northstar.refuse("already_decided", "#{period.name} is already locked.") if period.status.locked?
       earlier = periods.find(&.status.open?)
       Northstar.refuse("wrong_state", "Lock #{earlier.name} first.") if earlier && earlier.start < period.start
@@ -22,10 +22,6 @@ module Northstar
       end
       @books.lock_period(period)
       Locked.new(period: Period.new(start: period.start, end: period.end, status: PeriodStatus::LOCKED))
-    end
-
-    private def owner? : Bool
-      @books.people.any? { |person| person.id == @actor_id && person.owner? }
     end
   end
 end

@@ -2,6 +2,7 @@ import { accountOf, isBillable } from "./accounts";
 import { type Bill, type Books, type Proposal, type ProposalTerms, findById, vendorName } from "./books";
 import { dateOf } from "./calendar";
 import { type CloseCommand, type CloseOutcome, lockMonth } from "./closing";
+import { type CompanyCommand, type CompanyOutcome, applyCompanyCommand } from "./company";
 import { type InvoiceCommand, type InvoiceOutcome, applyInvoiceCommand } from "./invoicing";
 import { type JournalEntry, type SourceType, findReversal, post, reversedLines } from "./journal";
 import { ZERO } from "./money";
@@ -22,7 +23,8 @@ export type Command =
   | { readonly type: "reverse"; readonly entryId: string }
   | InvoiceCommand
   | BankCommand
-  | CloseCommand;
+  | CloseCommand
+  | CompanyCommand;
 
 export type Outcome =
   | { readonly kind: "posted"; readonly proposal: Proposal; readonly entry: JournalEntry }
@@ -32,7 +34,8 @@ export type Outcome =
   | { readonly kind: "reversed"; readonly reversal: JournalEntry }
   | InvoiceOutcome
   | BankOutcome
-  | CloseOutcome;
+  | CloseOutcome
+  | CompanyOutcome;
 
 export interface Applied {
   readonly books: Books;
@@ -262,6 +265,9 @@ export function applyCommand(books: Books, command: Command, context: Context): 
       return undo(books, command, context);
     case "reverse":
       return reverse(books, command, context);
+    case "change_policy":
+    case "add_customer":
+      return applyCompanyCommand(books, command, context);
     case "lock_month":
       return lockMonth(books, command, context);
     case "match_bank_line":

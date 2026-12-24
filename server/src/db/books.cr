@@ -106,6 +106,22 @@ module Northstar
       ordered(:people).all(as: Person)
     end
 
+    def owner?(person_id : String) : Bool
+      people.any? { |person| person.id == person_id && person.owner? }
+    end
+
+    def change_policy(policy : Policy) : Nil
+      DATABASE.update.table(:organizations).set(
+        auto_limit_cents: policy.auto_limit, min_confidence: policy.min_confidence, dual_approval_above_cents: policy.dual_approval_above,
+        sales_tax_bps: policy.sales_tax_bps, auto_post: policy.auto_post, auto_match: policy.auto_match, send_reminders: policy.send_reminders,
+      ).where(id: org_id).commit
+    end
+
+    def add_customer(customer : Customer) : Nil
+      DATABASE.insert.into(:customers)
+        .values(org_id: org_id, id: customer.id, name: customer.name, terms_days: customer.terms_days, email: customer.email).commit
+    end
+
     def customers : Array(Customer)
       ordered(:customers).all(as: Customer)
     end

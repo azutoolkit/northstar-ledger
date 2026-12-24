@@ -33,6 +33,9 @@ test.describe("on the server", () => {
     await expect(incoming).toBeHidden({ timeout: 15_000 });
     const sheet = await openRow(page, "Tidewater Packaging", "Mailer boxes for January");
     await expect(sheet).toContainText("980.00");
+    const original = await sheet.getByRole("link", { name: /tidewater-december\.pdf/ }).getAttribute("href");
+    const file = await page.request.get(original ?? "");
+    expect([file.status(), file.headers()["content-type"], file.headers()["content-security-policy"]]).toEqual([200, "application/pdf", "sandbox; default-src 'none'"]);
     await page.keyboard.press("a");
     await expect(page.getByText("Posted 980.00 to Tidewater Packaging")).toBeVisible();
     await expect.poll(async () => (await savedBooks(page))?.bills.some((one) => one.number === "TP-31000")).toBe(true);

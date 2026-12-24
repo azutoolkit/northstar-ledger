@@ -25,7 +25,8 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - A posted entry never changes. Undoing an approval posts a reversing entry.
 - A duplicate can only be rejected. A changed bank account needs a call to the vendor. A closed period needs another
   posting date.
-- Up to 1,000.00 with a score of 90 or more is posted automatically. Above 10,000.00 two people must approve.
+- In the sample, up to 1,000.00 with a score of 90 or more is posted automatically, and above 10,000.00 two people must
+  approve. **Settings** changes both.
 - An invoice is a draft until it is finalized: then it gets the next number, posts to receivables and cannot be edited.
   Corrections are credit notes, a reversed payment or, while nothing is paid, voiding it.
 - A payment waits in AR Clearing, or AP Clearing for bills, until a bank line is matched to it. Nobody can pay or credit more than is owed.
@@ -36,6 +37,8 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - What separates the bank balance from Cash is always exactly the lines not matched yet. Undoing a match posts the
   opposite entries.
 - Months are locked for good, in order, by an owner, once they are over and while the ledger agrees with its documents.
+- Owners decide who is in the company, its limits, and what may happen without a person. Bookkeepers do the daily work.
+  Viewers only look.
 - The score comes from the evidence in the books, never from the agent's own claim.
 
 ## Keys
@@ -50,7 +53,7 @@ credits it; `N` starts a new one. `M` matches a bank line. `1` to `6` change scr
 | `src/ledger` | The rules, as pure functions | nothing |
 | `src/ui` | Buttons, sheets, toasts and theme | nothing |
 | `src/data` | The client, sample books and hooks | `ledger` |
-| `src/features` | Queue, ledger, bills, invoices, bank, close, command palette, shell | all of the above |
+| `src/features` | Queue, ledger, bills, invoices, bank, close, settings, signing in, command palette, shell | all of the above |
 | `src/app` | Routes | features |
 
 ESLint enforces the table and refuses `any`.
@@ -79,6 +82,6 @@ npm run build && npm run e2e
 ```
 
 The browser tests run against whichever client was built. For the server, build with `NORTHSTAR_API_URL`, set it for the
-tests too, and leave the server and its worker running with `ANTHROPIC_API_KEY=any` and
+tests too, and leave the server and its worker running with `TRIES_PER_ADDRESS=2000`, `ANTHROPIC_API_KEY=any` and
 `ANTHROPIC_BASE_URL=http://127.0.0.1:4180`, where `node tests/stand-in-reader.mjs` answers instead of Claude. The server's
 own checks are in its README.

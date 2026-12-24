@@ -96,14 +96,15 @@ module Northstar
 
   # --- The organization
 
+  # Whoever left stays here, because their name is on what they did.
   # `role` is what they are called, `access` is what they may do. Agents have none: they never decide.
-  value Person, id : String, name : String, role : String, kind : String, access : AccessLevel?, email : String? do
+  value Person, id : String, name : String, role : String, kind : String, access : AccessLevel?, email : String?, left_at : Time? do
     def owner? : Bool
-      access.try(&.owner?) || false
+      left_at.nil? && (access.try(&.owner?) || false)
     end
 
     def approver? : Bool
-      access.try { |level| level.owner? || level.bookkeeper? } || false
+      left_at.nil? && (access.try { |level| level.owner? || level.bookkeeper? } || false)
     end
   end
 

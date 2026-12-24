@@ -13,6 +13,8 @@ export interface Person {
   /** What they may do. Agents have none, because they never decide. */
   readonly access?: "OWNER" | "BOOKKEEPER" | "VIEWER";
   readonly email?: string;
+  /** Set when they can no longer get in. Their name stays on what they did. */
+  readonly leftAt?: string;
 }
 
 export interface Vendor {

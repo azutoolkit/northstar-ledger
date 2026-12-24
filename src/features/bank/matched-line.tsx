@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useLedger } from "@/data/use-ledger";
 import { accountOf } from "@/ledger/accounts";
 import { type BankLine, clearingItems, itemLabel } from "@/ledger/bank";
 import { type Books, personName } from "@/ledger/books";
@@ -21,18 +22,19 @@ interface MatchedLineProps {
 }
 
 export function MatchedLine({ books, line, match }: MatchedLineProps) {
+  const { mayChange } = useLedger();
   const { send } = useBankCommands();
   const settled = clearingItems(books).filter((item) => item.bankLineId === line.id);
   return (
     <DrawerLayout
       title={line.description}
       subtitle={lineSubtitle(line)}
-      footer={
+      footer={mayChange && (
         <div className="flex items-center justify-between gap-4">
           <p className="text-pretty text-muted">Undoing posts the opposite entries.</p>
           <Button onClick={() => send({ type: "unmatch_bank_line", lineId: line.id, revision: line.revision })}>Undo match</Button>
         </div>
-      }
+      )}
     >
       <div className="mt-2 mb-6">
         <Money amount={line.amount} className="text-figure font-medium" />

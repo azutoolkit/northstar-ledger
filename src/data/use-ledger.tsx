@@ -7,6 +7,7 @@ import { type Command, type Outcome, applyCommand } from "@/ledger/commands";
 import { type Result, fail, ok } from "@/ledger/result";
 import { type LedgerClient, type Request, Unreachable } from "./client";
 import { now } from "./clock";
+import { SignedOut } from "./server";
 
 export const BOOKS_KEY = ["books"] as const;
 /** How often to look again while the server is still busy with something it was given. */
@@ -23,6 +24,8 @@ export interface Problem {
 interface Ledger {
   readonly books: Books | undefined;
   readonly unreachable: boolean;
+  /** False for somebody who may only look. The server refuses them too. */
+  readonly mayChange: boolean;
   readonly reload: () => void;
   /** Checks the command against the books on screen, shows its result at once, and sends it. */
   readonly run: (command: Command) => Result<Outcome>;
@@ -41,6 +44,7 @@ export function useLedger(): Ledger {
 interface LedgerProviderProps {
   readonly client: LedgerClient;
   readonly actorId: string;
+  readonly mayChange: boolean;
   readonly onProblem: (problem: Problem) => void;
   readonly children: ReactNode;
 }
@@ -50,7 +54,7 @@ interface LedgerProviderProps {
  * back when one fails: it leaves the pile and the screen follows. A command that is confirmed while still in the pile
  * changes nothing, because its revision no longer matches.
  */
-function LedgerState({ client, actorId, onProblem, children }: LedgerProviderProps) {
+function LedgerState({ client, actorId, mayChange, onProblem, children }: LedgerProviderProps) {
   const queries = useQueryClient();
   const query = useQuery({
     queryKey: BOOKS_KEY,
@@ -67,11 +71,13 @@ function LedgerState({ client, actorId, onProblem, children }: LedgerProviderPro
     mutationKey: COMMAND_KEY,
     scope: { id: "ledger" },
     mutationFn: (request: Request) => client.execute(request),
-    onError: (error, request) =>
+    onError: (error, request) => {
+      if (error instanceof SignedOut) return;
       onProblem({
         message: error instanceof Unreachable ? "That was not saved. The ledger could not be reached." : error.message,
         ...(error instanceof Unreachable ? { retry: () => mutate(request) } : {}),
-      }),
+      });
+    },
     // Awaited, so a command stays in the pile until the books that include it have arrived.
     onSettled: () => queries.invalidateQueries({ queryKey: BOOKS_KEY }),
   });
@@ -117,7 +123,7 @@ function LedgerState({ client, actorId, onProblem, children }: LedgerProviderPro
   const { refetch } = query;
   const reload = useCallback(() => void refetch(), [refetch]);
   const unreachable = query.isError && !query.data;
-  const value = useMemo(() => ({ books, unreachable, reload, run, preview }), [books, unreachable, reload, run, preview]);
+  const value = useMemo(() => ({ books, unreachable, mayChange, reload, run, preview }), [books, unreachable, mayChange, reload, run, preview]);
   return <LedgerContext.Provider value={value}>{children}</LedgerContext.Provider>;
 }
 

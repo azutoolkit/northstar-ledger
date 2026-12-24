@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { today } from "@/data/clock";
 import { useSession } from "@/data/session";
+import { useLedger } from "@/data/use-ledger";
 import { type Books, type Proposal, findById, personName, vendorName } from "@/ledger/books";
 import { ZERO, formatMoney } from "@/ledger/money";
 import { assess, billLines, findStops } from "@/ledger/policy";
@@ -63,6 +64,7 @@ interface ReviewProps {
 
 function Review({ books, proposal, intent, onDone }: ReviewProps) {
   const { actor } = useSession();
+  const { mayChange } = useLedger();
   const { approve, reject, undo, refuse } = useDecisions();
   const [mode, setMode] = useState<DrawerIntent>(intent);
   const [bankConfirmed, setBankConfirmed] = useState(false);
@@ -108,7 +110,7 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
     finish();
   };
 
-  const canDecide = !approvedByMe;
+  const canDecide = mayChange && !approvedByMe;
   const isDuplicate = duplicate !== undefined;
   const latestApprove = useRef(onApprove);
   useEffect(() => {
@@ -161,7 +163,7 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
   );
 
   return (
-    <DrawerLayout title={vendor} subtitle={billSubtitle(proposal)} footer={footer}>
+    <DrawerLayout title={vendor} subtitle={billSubtitle(proposal)} footer={mayChange ? footer : undefined}>
       <div className="mt-2 mb-6">
         <Money amount={live.amount} className="text-figure font-medium" />
         <p className="mt-1 text-muted">{dueLabel(live.dueDate)}</p>

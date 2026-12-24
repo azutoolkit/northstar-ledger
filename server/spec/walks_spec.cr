@@ -9,6 +9,7 @@ module Northstar::Specs
   private def self.expected(start : JSON::Any, changes : JSON::Any) : JSON::Any
     books = start.as_h.dup
     changes.as_h.each do |list, changed|
+      next books[list] = changed unless changed.as_a?
       items = books[list].as_a.dup
       changed.as_a.each do |item|
         index = items.index { |other| other["id"] == item["id"] }

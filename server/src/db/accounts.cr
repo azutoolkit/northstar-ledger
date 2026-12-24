@@ -16,17 +16,19 @@ module Northstar
   module Accounts
     extend self
 
-    TRIES_PER_EMAIL   = 10
-    TRIES_PER_ADDRESS = 60
-    MAILS_PER_EMAIL   =  3
-    RECOVERY_CODES    = 10
-    NOT_RIGHT         = "The email or the password is not right."
-    LINK_GONE         = "This link has been used or has expired. Ask for a new one."
+    TRIES_PER_EMAIL = 10
+    MAILS_PER_EMAIL =  3
+    RECOVERY_CODES  = 10
+    NOT_RIGHT       = "The email or the password is not right."
+
+    # An office shares one address, so a large one needs more.
+    class_getter tries_per_address : Int32 { Azu::Env.int("TRIES_PER_ADDRESS", 60) }
+    LINK_GONE = "This link has been used or has expired. Ask for a new one."
 
     # Answers the token of a new session.
     def sign_in(email : String, password : String, code : String?, address : String) : String
       email = plain(email)
-      Attempts.count("address", address, TRIES_PER_ADDRESS)
+      Attempts.count("address", address, tries_per_address)
       Attempts.count("sign-in", email, TRIES_PER_EMAIL)
       login = login_of(email)
       right = Passwords.right?(password, login.try(&.password_digest))
@@ -39,7 +41,7 @@ module Northstar
     # Sends a link if there is somebody to send it to.
     def forgot(email : String, address : String) : Nil
       email = plain(email)
-      Attempts.count("address", address, TRIES_PER_ADDRESS)
+      Attempts.count("address", address, tries_per_address)
       Attempts.count("forgot", email, MAILS_PER_EMAIL)
       person = DATABASE.query.from(:people).where(email: email, kind: "human", left_at: nil).first(as: PersonRow)
       send_link(person.org_id, person.id) if person
@@ -51,7 +53,7 @@ module Northstar
     end
 
     def look_at(token : String, address : String) : LinkShown
-      Attempts.count("address", address, TRIES_PER_ADDRESS)
+      Attempts.count("address", address, tries_per_address)
       link = Links.find(token)
       person = link.try { |found| Access.person(found.org_id, found.person_id) }
       email = person.try(&.email)
@@ -62,7 +64,7 @@ module Northstar
     # Chooses a password. Every open session of this person ends. Answers a new one, unless a code is needed too: the
     # link proves who reads the mail, and not who holds the phone.
     def use_link(token : String, password : String, address : String) : String?
-      Attempts.count("address", address, TRIES_PER_ADDRESS)
+      Attempts.count("address", address, tries_per_address)
       # Before the link is spent, so a weak password can be corrected.
       digest = Passwords.digest(password)
       login = DATABASE.transaction do
@@ -116,6 +118,8 @@ module Northstar
       digest = Passwords.digest(new_password)
       DATABASE.transaction do
         DATABASE.update.table(:logins).set(password_digest: digest).where(org_id: login.org_id, person_id: login.person_id).commit
+        # A link that was asked for before would still open the door.
+        DATABASE.delete.from(:links).where(org_id: login.org_id, person_id: login.person_id).commit
         Access.end_all(login.org_id, login.person_id, except: member.session)
       end
     end

@@ -74,7 +74,7 @@ function ConnectedLedger({ children }: { readonly children: ReactNode }) {
     [show],
   );
   return (
-    <LedgerProvider client={client} actorId={actor.id} onProblem={onProblem}>
+    <LedgerProvider client={client} actorId={actor.id} mayChange={actor.access !== "VIEWER"} onProblem={onProblem}>
       {children}
     </LedgerProvider>
   );
@@ -84,6 +84,7 @@ type Overlay = "palette" | "shortcuts" | null;
 
 function Frame({ children }: { readonly children: ReactNode }) {
   const router = useRouter();
+  const { mayChange } = useLedger();
   const { latest, dismiss } = useToasts();
   const [, setTheme] = useTheme();
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -110,11 +111,12 @@ function Frame({ children }: { readonly children: ReactNode }) {
   const actions = useMemo<readonly Action[]>(
     () => [
       ...PLACES.map(({ href, label }, index): Action => ({ id: `go-${label}`, label, shortcut: String(index + 1), group: "Go to", run: () => router.push(href) })),
-      { id: "new-invoice", label: "New invoice", shortcut: "N", group: "Go to", run: () => router.push(`/invoices?invoice=${NEW_INVOICE}`) },
+      { id: "go-settings", label: "Settings", group: "Go to", run: () => router.push("/settings") },
+      ...(mayChange ? [{ id: "new-invoice", label: "New invoice", shortcut: "N", group: "Go to", run: () => router.push(`/invoices?invoice=${NEW_INVOICE}`) } satisfies Action] : []),
       { id: "theme", label: "Switch theme", group: "Settings", run: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
       { id: "shortcuts", label: "Keyboard shortcuts", shortcut: "?", group: "Settings", run: () => show("shortcuts") },
     ],
-    [router, setTheme, show],
+    [router, mayChange, setTheme, show],
   );
   useActions(actions);
 

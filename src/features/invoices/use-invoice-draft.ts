@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { today } from "@/data/clock";
 import { type Books, findById } from "@/ledger/books";
-import { type IsoDate, addDays, isIsoDate, isPeriodOpen } from "@/ledger/calendar";
+import { addDays, isIsoDate, isPeriodOpen } from "@/ledger/calendar";
 import type { Invoice, InvoiceItem, InvoiceTerms } from "@/ledger/invoices";
 import { MAX_QUANTITY, MAX_UNIT_PRICE, checkTerms } from "@/ledger/invoicing";
 import { type Cents, ZERO, cents, formatMoney, parseMoney } from "@/ledger/money";
@@ -133,7 +133,6 @@ export function useInvoiceDraft(books: Books, invoice: Invoice | undefined) {
     unsaved.set(slot, next);
     setTyped(next);
   };
-  const dueFor = (customerId: string, issueDate: IsoDate): IsoDate => addDays(issueDate, findById(books.customers, customerId)?.termsDays ?? 30);
 
   const { terms, errors } = read(books, typed);
   return {
@@ -143,8 +142,9 @@ export function useInvoiceDraft(books: Books, invoice: Invoice | undefined) {
     changed: contentOf(typed) !== contentOf(original),
     set: (fields: Partial<Pick<Typed, "issueDate" | "dueDate" | "taxed">>) => change({ ...typed, ...fields }),
     /** Each customer has terms of their own, so the due date follows. */
-    setCustomer: (customerId: string) =>
-      change({ ...typed, customerId, ...(isIsoDate(typed.issueDate) ? { dueDate: dueFor(customerId, typed.issueDate) } : {}) }),
+    /** Somebody added a moment ago is not in the books yet, so their terms are given. */
+    setCustomer: (customerId: string, termsDays = findById(books.customers, customerId)?.termsDays ?? 30) =>
+      change({ ...typed, customerId, ...(isIsoDate(typed.issueDate) ? { dueDate: addDays(typed.issueDate, termsDays) } : {}) }),
     setItem: (key: string, fields: Partial<Omit<TypedItem, "key">>) =>
       change({ ...typed, items: typed.items.map((item) => (item.key === key ? { ...item, ...fields } : item)) }),
     addItem: () => change({ ...typed, items: [...typed.items, blankItem()] }),
