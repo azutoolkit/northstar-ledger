@@ -50,7 +50,7 @@ module Northstar
       Northstar.refuse("wrong_state", "This cannot be paid here at the moment.")
     end
 
-    private def ask(connection : Connection, checkout : Checkout, title : String) : Connections::Provider::Started
+    private def ask(connection : Connection, checkout : Checkout, title : String) : Connections::PaymentProvider::Started
       Connections.open(@org_id, connection).start(checkout, title, "#{Letters.address}/i?paid=#{checkout.service}")
     rescue ex : Connections::Provider::Locked
       Connections.lost(@org_id, connection, ex)
@@ -61,7 +61,7 @@ module Northstar
     end
 
     # False when the invoice changed meanwhile. Nobody has seen the page, and it is closed again.
-    private def keep(books : Books, id : String, started : Connections::Provider::Started) : Bool
+    private def keep(books : Books, id : String, started : Connections::PaymentProvider::Started) : Bool
       checkout = books.checkout(id) || raise "Checkout #{id} is gone"
       return checkout.status.open? if checkout.outside_id
       due = books.invoice(checkout.invoice_id).try(&.due)

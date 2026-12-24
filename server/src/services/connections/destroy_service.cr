@@ -44,7 +44,7 @@ module Northstar
     end
 
     private def revoked?(connection : Connection) : Bool
-      give_back(Connections.open(@member.org_id, connection), connection.service, connection.account_id)
+      give_back(Connections.provider(@member.org_id, connection), connection.service, connection.account_id)
     rescue Provider::Locked
       false
     end

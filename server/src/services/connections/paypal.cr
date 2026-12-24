@@ -1,9 +1,10 @@
 require "base64"
 require "./client"
+require "./payment_provider"
 
 module Northstar
   # PayPal, through an app the company makes for itself.
-  class Connections::PayPal < Connections::Provider
+  class Connections::PayPal < Connections::PaymentProvider
     URL     = "https://api-m.paypal.com"
     SANDBOX = "https://api-m.sandbox.paypal.com"
     # Without it, nobody would hear of fees, refunds and withdrawals.
@@ -154,10 +155,6 @@ module Northstar
 
     private def dollars(amount : Cents) : String
       "#{amount // 100}.#{(amount % 100).to_s.rjust(2, '0')}"
-    end
-
-    private def segment(id : String) : String
-      URI.encode_path_segment(id)
     end
 
     # Only the company can delete its app.

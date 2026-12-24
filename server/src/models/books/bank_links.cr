@@ -39,6 +39,20 @@ module Northstar
         AND NOT EXISTS (SELECT 1 FROM bank_lines taker WHERE taker.org_id = line.org_id AND taker.takes_back = line.id)
       SQL
 
+    # For lines that were added just now.
+    def add_bank_links(service : String, account_id : String, links : Array(BankLink)) : Nil
+      return if links.empty?
+      DATABASE.with_connection(&.exec(<<-SQL, org_id, service, account_id, links.map(&.outside_id), links.map(&.line_id), links.map { |link| Dates::WIRE.format(link.on) }))
+        INSERT INTO bank_links (org_id, service, account_id, outside_id, line_id, on_date, live)
+        SELECT $1, $2, $3, outside_id, line_id, on_date::date, TRUE FROM unnest($4::text[], $5::text[], $6::text[]) AS link (outside_id, line_id, on_date)
+        ON CONFLICT (org_id, service, account_id, outside_id) DO UPDATE SET line_id = EXCLUDED.line_id, on_date = EXCLUDED.on_date, live = TRUE
+        SQL
+    end
+
+    def first_line_on : Day?
+      rows(:bank_lines).select(:on_date).order(on_date: :asc).limit(1).first(as: Time)
+    end
+
     # The last day anything reached the books from a bank or a statement.
     def last_line_on : Day?
       rows(:bank_lines).select(:on_date).order(on_date: :desc).limit(1).first(as: Time)

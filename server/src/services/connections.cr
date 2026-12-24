@@ -5,6 +5,9 @@ module Northstar
   module Connections
     extend self
 
+    # In the order in which they are offered.
+    NAMES = PaymentService::NAMES.merge(BankService::NAMES)
+
     SECRET_CHANGED = "The server's own secret changed, so the keys cannot be read any more. Connect it again."
 
     # Play money, for trying things out. It must never reach real books, so production has none of it.
@@ -19,20 +22,39 @@ module Northstar
 
     # Square needs an app of whoever runs Northstar. PayPal needs one of the company itself.
     def offered?(service : String) : Bool
-      service != "square" || Square.app? != nil
+      case service
+      when "square" then Square.app? != nil
+      when "plaid"  then false
+      else               true
+      end
     end
 
     def seal(org_id : Int64, service : String, keys) : String
       Sealed.seal(keys.to_json, purpose(org_id, service))
     end
 
-    def open(org_id : Int64, connection : Connection) : Provider
+    # Whoever takes payments.
+    def open(org_id : Int64, connection : Connection) : PaymentProvider
+      provider(org_id, connection).as(PaymentProvider)
+    end
+
+    def bank(org_id : Int64, connection : Connection) : Bank
+      provider(org_id, connection).as(Bank)
+    end
+
+    # Reads the news of a service from now on. Belongs in the transaction that connects.
+    def begin_reading(books : Books, connection : Connection) : Nil
+      connection.bank? ? BankSync.begin(books, connection) : ProviderSync.begin(books, connection)
+    end
+
+    def provider(org_id : Int64, connection : Connection) : Provider
       sealed = connection.sealed_keys || raise Provider::Locked.new("It is not connected.")
       keys = Sealed.open(sealed, purpose(org_id, connection.service))
       case connection.service
-      when "square" then Square.new(Square::Keys.from_json(keys), connection.place_id)
-      when "paypal" then PayPal.new(PayPal::Keys.from_json(keys))
-      else               raise "Unknown service: #{connection.service}"
+      when "square"  then Square.new(Square::Keys.from_json(keys), connection.place_id)
+      when "paypal"  then PayPal.new(PayPal::Keys.from_json(keys))
+      when "mercury" then Mercury.new(Mercury::Keys.from_json(keys), connection.place_id)
+      else                raise "Unknown service: #{connection.service}"
       end
     rescue Sealed::Broken
       raise Provider::Locked.new(SECRET_CHANGED)

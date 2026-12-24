@@ -10,8 +10,9 @@ module Northstar
 
     alias News = BankNews::Line
 
-    # Lines before `from` count only if the books have them. `service` and `account_id` are whose news it is.
-    def call(service : String, account_id : String, news : BankNews, from : Day) : Nil
+    # Lines before `from` count only if the books have them. `service` and `account_id` are whose news it is. Answers
+    # how many are new.
+    def call(service : String, account_id : String, news : BankNews, from : Day) : Int32
       links = links_to(service, account_id, news)
       lines = links.transform_values { |link| @books.bank_line(link.line_id) || raise "Bank line #{link.line_id} is gone" }
       changed = news.lines.select { |one| lines[one.outside_id]?.try(&.amount.!= one.amount) }
@@ -27,8 +28,9 @@ module Northstar
       freed = gone.map { |id| Linkable.new(id: lines[id].id, on: links[id].on, amount: lines[id].amount) }
       came = link(came, freed, save) { |line| freed.delete(line) }
       came = link(came, known, save) { }
-      add_new(came, save)
+      @books.add_bank_links(service, account_id, add_new(came))
       freed.each { |line| take_back(line.id) }
+      came.size
     end
 
     private def links_to(service : String, account_id : String, news : BankNews) : Hash(String, BankLink)
@@ -52,14 +54,14 @@ module Northstar
       Pairing.left(came, pairs)
     end
 
-    private def add_new(came : Array(News), save : BankLink ->) : Nil
+    private def add_new(came : Array(News)) : Array(BankLink)
       Northstar.refuse("invalid_input", "With its lines the bank would hold more than these books can.") unless fits?(came.map(&.amount))
       came = came.sort_by(&.on)
       lines = came.map do |one|
         new_line(open_day(one.on), one.amount, dated(one.description, one.on))
       end
       add(lines)
-      came.zip(lines) { |one, line| save.call(BankLink.new(outside_id: one.outside_id, line_id: line.id, on: one.on, live: true)) }
+      came.map_with_index { |one, index| BankLink.new(outside_id: one.outside_id, line_id: lines[index].id, on: one.on, live: true) }
     end
 
     # Nobody has to do anything if nobody said yet what the line was.

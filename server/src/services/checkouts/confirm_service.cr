@@ -2,7 +2,7 @@ module Northstar
   # Asks what became of a checkout, and writes it down. The customer's browser and the worker may do this at once, and as
   # often as they like: a payment is in the books once.
   class Checkouts::ConfirmService
-    alias Standing = Connections::Provider::Standing
+    alias Standing = Connections::PaymentProvider::Standing
 
     AGENT = "agent-payments"
 
@@ -73,7 +73,7 @@ module Northstar
       end
     end
 
-    private def write_down(books : Books, id : String, look : Connections::Provider::Look) : Nil
+    private def write_down(books : Books, id : String, look : Connections::PaymentProvider::Look) : Nil
       # Somebody else may have asked at the same time.
       checkout = books.checkout(id)
       return if checkout.nil? || checkout.status.paid?

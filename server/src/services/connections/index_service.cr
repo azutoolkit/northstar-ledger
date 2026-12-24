@@ -5,7 +5,7 @@ module Northstar
     end
 
     def call : Array(Connections::ShowResponse)
-      PaymentService::NAMES.keys.map { |service| Connections::ShowResponse.of(@books, service) }
+      Connections::NAMES.keys.map { |service| Connections::ShowResponse.of(@books, service) }
     end
   end
 end

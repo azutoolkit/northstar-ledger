@@ -112,12 +112,12 @@ module Northstar
       email = person.email
       return unless email && person.owner? && person.left_at.nil?
       return unless @books.connection(service).try(&.status.broken?)
-      name = PaymentService::NAMES[service]
+      name = Connections::NAMES[service]
+      missing = BankService::NAMES.has_key?(service) ? "its lines do not come into the books of #{company}." : "customers of #{company} cannot pay with it, and its payments do not come into the books."
       message email, "#{name} needs to be connected again", <<-TEXT
         Hello #{person.name},
 
-        #{name} does not let Northstar in any more. Until somebody connects it again, customers of #{company} cannot
-        pay with it, and its payments do not come into the books. Nothing is lost.
+        #{name} does not let Northstar in any more. Until somebody connects it again, #{missing} Nothing is lost.
 
         #{Letters.address}/settings#connections
         TEXT

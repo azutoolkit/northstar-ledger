@@ -1,8 +1,9 @@
 require "./client"
+require "./payment_provider"
 
 module Northstar
   # Square, through the app of whoever runs Northstar. A company allows it access with one click.
-  class Connections::Square < Connections::Provider
+  class Connections::Square < Connections::PaymentProvider
     # What Square calls the behaviour this was written for.
     VERSION = "2026-12-16"
     URL     = "https://connect.squareup.com"
@@ -223,10 +224,6 @@ module Northstar
         return found unless cursor = answer["cursor"]?.try(&.as_s?).presence
       end
       raise Silent.new("Square did not come to an end")
-    end
-
-    private def segment(id : String) : String
-      URI.encode_path_segment(id)
     end
 
     def revoke : Bool

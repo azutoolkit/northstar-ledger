@@ -30,6 +30,7 @@ POST /v1/bills/:id/payments/:payment_id/reverse bookkeeper forbidden 65536
 POST /v1/connections/:service/begin owner forbidden 16384
 POST /v1/connections/:service/place owner forbidden 16384
 POST /v1/connections/finish owner forbidden 16384
+POST /v1/connections/mercury owner forbidden 16384
 POST /v1/connections/paypal owner forbidden 16384
 POST /v1/customers bookkeeper forbidden 65536
 POST /v1/documents bookkeeper forbidden 14680064
