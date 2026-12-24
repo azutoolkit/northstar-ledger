@@ -1,7 +1,8 @@
 import type { Books } from "@/ledger/books";
 import { type Outcome, applyCommand } from "@/ledger/commands";
 import { type LedgerClient, Refused, type Request, Unreachable } from "./client";
-import { NOW, sampleBooks } from "./seed";
+import { NOW } from "./clock";
+import { sampleBooks } from "./seed";
 
 export const STORAGE_KEY = "northstar:books:1";
 
@@ -26,23 +27,21 @@ function isSaved(value: unknown): value is Saved {
 export interface MockOptions {
   readonly store: Store;
   readonly latency: () => number;
+  /** False makes every request fail, to see how the interface recovers. */
+  readonly reachable: () => boolean;
 }
 
 /** Keeps the sample books in the browser, with the delays and failures of a real service. */
 export class MockLedgerClient implements LedgerClient {
-  /** Makes every write fail, to see how the interface recovers. */
-  failing = false;
-
   constructor(private readonly options: MockOptions) {}
 
   async load(): Promise<Books> {
-    await this.wait();
+    await this.arrive();
     return this.read().books;
   }
 
   async execute({ key, actorId, command }: Request): Promise<Outcome> {
-    await this.wait();
-    if (this.failing) throw new Unreachable();
+    await this.arrive();
     const { books, receipts } = this.read();
     const earlier = receipts[key];
     if (earlier) return earlier;
@@ -73,7 +72,8 @@ export class MockLedgerClient implements LedgerClient {
     this.options.store.setItem(STORAGE_KEY, JSON.stringify(saved));
   }
 
-  private wait(): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, this.options.latency()));
+  private async arrive(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, this.options.latency()));
+    if (!this.options.reachable()) throw new Unreachable();
   }
 }

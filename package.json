@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test --trace off"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.9",
@@ -38,6 +38,10 @@
     "fast-check": "5.0.1",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "playwright-core": "1.63.0"
+  },
+  "overrides": {
+    "playwright-core": "$playwright-core"
   }
 }

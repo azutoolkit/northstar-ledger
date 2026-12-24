@@ -6,10 +6,8 @@ import { type EntryDraft, type JournalLine, credit, debit, post } from "@/ledger
 import { ZERO, cents, sumBy } from "@/ledger/money";
 import { postBill } from "@/ledger/commands";
 import type { Result } from "@/ledger/result";
+import { TODAY } from "./clock";
 
-/** The sample company lives on this day, so its ages and due dates read the same whenever it is opened. */
-export const NOW = "2026-12-24T14:20:00Z";
-export const TODAY: IsoDate = "2026-12-24";
 
 export const AGENT_ID = "agent-payables";
 export const PEOPLE = [

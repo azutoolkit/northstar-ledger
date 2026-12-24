@@ -9,9 +9,13 @@ const store = {
   removeItem: (key: string) => void saved.delete(key),
 };
 const request: Request = { key: "k1", actorId: "elena", command: { type: "approve", proposalId: "p-meridian", revision: 1 } };
-const open = () => new MockLedgerClient({ store, latency: () => 0 });
+let online = true;
+const open = () => new MockLedgerClient({ store, latency: () => 0, reachable: () => online });
 
-beforeEach(() => saved.clear());
+beforeEach(() => {
+  saved.clear();
+  online = true;
+});
 
 describe("the sample client", () => {
   it("remembers decisions across visits, and forgets them on reset", async () => {
@@ -32,9 +36,9 @@ describe("the sample client", () => {
 
   it("tells a refusal from a failure to connect", async () => {
     const client = open();
-    client.failing = true;
+    online = false;
     await expect(client.execute(request)).rejects.toBeInstanceOf(Unreachable);
-    client.failing = false;
+    online = true;
     await client.execute(request);
     await expect(client.execute({ ...request, key: "k2" })).rejects.toBeInstanceOf(Refused);
   });

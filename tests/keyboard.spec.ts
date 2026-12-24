@@ -1,0 +1,103 @@
+import { expect, test } from "@playwright/test";
+import { drawer, openRow, row, visit } from "./support";
+
+test("the queue works without a pointer", async ({ page }) => {
+  await visit(page);
+  await page.keyboard.press("j");
+  await expect(row(page, "Alder & Moss LLP")).toBeFocused();
+  await page.keyboard.press("j");
+  await page.keyboard.press("k");
+  await expect(row(page, "Alder & Moss LLP")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(drawer(page)).toContainText("Alder & Moss LLP");
+  await page.keyboard.press("j");
+  await expect(drawer(page)).toContainText("Brightline Freight");
+  await page.keyboard.press("Escape");
+  await expect(drawer(page)).toHaveCount(0);
+  await expect(row(page, "Brightline Freight")).toBeFocused();
+});
+
+test("approving from the list moves on to the next bill", async ({ page }) => {
+  await visit(page);
+  await row(page, "Northline").focus();
+  await page.keyboard.press("a");
+  await expect(row(page, "Northline")).toHaveCount(0);
+  await expect(row(page, "Meridian")).toBeFocused();
+});
+
+test("a stopped bill is opened, never approved from the list", async ({ page }) => {
+  await visit(page);
+  await row(page, "Brightline").focus();
+  await page.keyboard.press("a");
+  await expect(drawer(page)).toContainText("The bank account changed");
+});
+
+test("without a chosen bill, A does nothing but explain", async ({ page }) => {
+  await visit(page);
+  await page.keyboard.press("a");
+  await expect(page.getByText("Choose a bill first. J and K move through the list.")).toBeVisible();
+});
+
+test("keys act on the bill in the drawer when it was opened by a link", async ({ page }) => {
+  await page.goto("/?proposal=p-northline");
+  await expect(drawer(page)).toBeVisible();
+  await page.keyboard.press("e");
+  await expect(drawer(page).getByLabel("Amount")).toBeVisible();
+  await expect(page.getByText("Choose a bill first")).toHaveCount(0);
+});
+
+test("the palette finds a bill and opens it", async ({ page }) => {
+  await visit(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("CG-3527");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/bills\?bill=/);
+  await expect(drawer(page)).toContainText("CG-3527");
+});
+
+test("the palette acts on the row you came from", async ({ page }) => {
+  await visit(page);
+  await row(page, "Northline").focus();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("appr");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Posted 1,642.18 to Northline Power & Gas")).toBeVisible();
+});
+
+test("the palette offers no decision when no row is chosen, and says when nothing matches", async ({ page }) => {
+  await visit(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("option", { name: "Bills" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Approve" })).toHaveCount(0);
+  await page.keyboard.type("zzzz");
+  await expect(page.getByText("Nothing matches")).toBeVisible();
+});
+
+test("numbers move between screens and ? lists the keys", async ({ page }) => {
+  await visit(page);
+  await page.keyboard.press("2");
+  await expect(page.getByRole("heading", { name: "Ledger", level: 1 })).toBeVisible();
+  await page.keyboard.press("3");
+  await expect(page.getByRole("heading", { name: "Bills", level: 1 })).toBeVisible();
+  await page.keyboard.press("?");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toContainText("Queue");
+});
+
+test("Back closes the drawer and stays on the screen", async ({ page }) => {
+  await visit(page);
+  await openRow(page, "Meridian");
+  await page.goBack();
+  await expect(drawer(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Queue", level: 1 })).toBeVisible();
+});
+
+test("a posted entry is reversed from the ledger, once", async ({ page }) => {
+  await visit(page, "/ledger");
+  await row(page, "Loom Hosting, bill LH-57951").click();
+  await page.getByRole("button", { name: "Open entry" }).click();
+  await drawer(page).getByRole("button", { name: "Reverse" }).click();
+  await drawer(page).getByRole("button", { name: "Reverse entry" }).click();
+  await expect(page.getByText(/Entry \d+ reverses entry \d+/)).toBeVisible();
+  await expect(drawer(page)).toContainText("Reverses");
+});

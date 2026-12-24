@@ -1,0 +1,232 @@
+"use client";
+
+import { BookOpen, ChevronsUpDown, Inbox, Receipt, Search, type LucideIcon } from "lucide-react";
+import { MotionConfig, motion } from "motion/react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SampleSessionProvider, useSampleSession } from "@/data/sample-session";
+import { LedgerProvider, type Problem, useLedger } from "@/data/use-ledger";
+import { type Action, ActionProvider, useActions } from "@/features/command/actions";
+import { CommandPalette } from "@/features/command/command-palette";
+import { ShortcutSheet } from "@/features/command/shortcut-sheet";
+import { decisionsWaiting } from "@/features/queue/groups";
+import { cx } from "@/ui/cx";
+import { SPRING } from "@/ui/motion";
+import { Popover } from "@/ui/popover";
+import { useTheme } from "@/ui/theme";
+import { ToastProvider, useToasts } from "@/ui/toast";
+import { SampleMenu } from "./sample-menu";
+
+const PLACES: readonly { readonly href: string; readonly label: string; readonly icon: LucideIcon }[] = [
+  { href: "/", label: "Queue", icon: Inbox },
+  { href: "/ledger", label: "Ledger", icon: BookOpen },
+  { href: "/bills", label: "Bills", icon: Receipt },
+];
+
+export function AppShell({ children }: { readonly children: ReactNode }) {
+  return (
+    <MotionConfig reducedMotion="user">
+      <SampleSessionProvider>
+        <ToastProvider>
+          <ActionProvider>
+            <ConnectedLedger>
+              <Frame>{children}</Frame>
+            </ConnectedLedger>
+          </ActionProvider>
+        </ToastProvider>
+      </SampleSessionProvider>
+    </MotionConfig>
+  );
+}
+
+function ConnectedLedger({ children }: { readonly children: ReactNode }) {
+  const { client, actor } = useSampleSession();
+  const { show } = useToasts();
+  const onProblem = useCallback(
+    ({ message, retry }: Problem) => show({ text: message, tone: "problem", ...(retry ? { action: { label: "Try again", run: retry } } : {}) }),
+    [show],
+  );
+  return (
+    <LedgerProvider client={client} actorId={actor.id} onProblem={onProblem}>
+      {children}
+    </LedgerProvider>
+  );
+}
+
+type Overlay = "palette" | "shortcuts" | null;
+
+function Frame({ children }: { readonly children: ReactNode }) {
+  const router = useRouter();
+  const { latest, dismiss } = useToasts();
+  const [, setTheme] = useTheme();
+  const [overlay, setOverlay] = useState<Overlay>(null);
+  const cameFrom = useRef<HTMLElement | null>(null);
+
+  const show = useCallback((next: Overlay) => {
+    cameFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOverlay(next);
+  }, []);
+  const close = useCallback(() => setOverlay(null), []);
+  const returnFocus = useCallback(() => cameFrom.current?.focus(), []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
+      event.preventDefault();
+      if (overlay) close();
+      else show("palette");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [overlay, close, show]);
+
+  const actions = useMemo<readonly Action[]>(
+    () => [
+      ...PLACES.map(({ href, label }, index): Action => ({ id: `go-${label}`, label, shortcut: String(index + 1), group: "Go to", run: () => router.push(href) })),
+      { id: "theme", label: "Switch theme", group: "Settings", run: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
+      { id: "shortcuts", label: "Keyboard shortcuts", shortcut: "?", group: "Settings", run: () => show("shortcuts") },
+    ],
+    [router, setTheme, show],
+  );
+  useActions(actions);
+
+  const undo = latest?.action?.shortcut ? latest.action : undefined;
+  const undoActions = useMemo<readonly Action[]>(
+    () => (undo ? [{ id: "undo", label: "Undo the last decision", shortcut: "Z", group: "Here", run: () => { dismiss(); undo.run(); } }] : []),
+    [undo, dismiss],
+  );
+  useActions(undoActions);
+
+  // A message about one screen does not follow you to the next.
+  const pathname = usePathname();
+  useEffect(() => dismiss, [pathname, dismiss]);
+
+  return (
+    <div className="min-h-dvh md:pl-56">
+      <a href="#main" className="sr-only z-50 rounded-lg bg-raised px-3 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
+        Skip to content
+      </a>
+      <Sidebar onSearch={() => show("palette")} />
+      <main id="main" tabIndex={-1} className="outline-none">
+        {children}
+      </main>
+      <TabBar onSearch={() => show("palette")} />
+      <CommandPalette open={overlay === "palette"} onClose={close} returnFocus={returnFocus} />
+      <ShortcutSheet open={overlay === "shortcuts"} onClose={close} returnFocus={returnFocus} />
+    </div>
+  );
+}
+
+function useWaitingCount(): number {
+  const { books } = useLedger();
+  const { actor } = useSampleSession();
+  return useMemo(() => (books ? decisionsWaiting(books, actor.id) : 0), [books, actor.id]);
+}
+
+function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
+  const pathname = usePathname();
+  const waiting = useWaitingCount();
+  const { actor } = useSampleSession();
+  return (
+    <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col border-r px-3 pt-5 pb-3 md:flex">
+      <p className="flex items-center gap-2 px-2.5 text-base font-semibold tracking-tight">
+        <Mark />
+        Northstar
+      </p>
+      <button type="button" onClick={onSearch} className="mt-6 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-muted transition hover:bg-hover hover:text-ink">
+        <Search aria-hidden className="size-4" />
+        Search
+        <span aria-hidden className="ml-auto text-xs">⌘K</span>
+      </button>
+      <nav aria-label="Main" className="mt-1 space-y-0.5">
+        {PLACES.map(({ href, label, icon: Icon }) => {
+          const isHere = pathname === href;
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={isHere ? "page" : undefined}
+              className={cx("relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 transition hover:text-ink", isHere ? "font-medium text-ink" : "text-muted hover:bg-hover")}
+            >
+              {isHere && <motion.span layoutId="here" aria-hidden className="absolute inset-0 rounded-lg bg-selected" transition={SPRING} />}
+              <Icon aria-hidden className="relative size-4" />
+              <span className="relative">{label}</span>
+              {href === "/" && waiting > 0 && (
+                <span className="figures relative ml-auto text-muted">
+                  {waiting}
+                  <span className="sr-only"> waiting</span>
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="mt-auto">
+        <Popover
+          label="Sample data settings"
+          side="top"
+          trigger={
+            <button type="button" className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition hover:bg-hover">
+              <span>
+                <span className="block font-medium">{actor.name}</span>
+                <span className="block text-muted">Sample data</span>
+              </span>
+              <ChevronsUpDown aria-hidden className="size-4 text-muted" />
+            </button>
+          }
+        >
+          {(close) => <SampleMenu onDone={close} />}
+        </Popover>
+      </div>
+    </aside>
+  );
+}
+
+function Mark() {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-current">
+      <path d="M8 0 9.4 6.6 16 8 9.4 9.4 8 16 6.6 9.4 0 8 6.6 6.6Z" />
+    </svg>
+  );
+}
+
+const tabStyle = "flex flex-1 flex-col items-center gap-1 rounded-lg py-2 text-xs transition active:bg-selected";
+
+function TabBar({ onSearch }: { readonly onSearch: () => void }) {
+  const pathname = usePathname();
+  const waiting = useWaitingCount();
+  return (
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-surface px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
+      {PLACES.map(({ href, label, icon: Icon }) => {
+        const isHere = pathname === href;
+        return (
+          <Link key={href} href={href} aria-current={isHere ? "page" : undefined} className={cx(tabStyle, isHere ? "font-medium text-ink" : "text-muted")}>
+            <Icon aria-hidden className="size-5" />
+            <span>
+              {label}
+              {href === "/" && waiting > 0 && <span className="figures ml-1">{waiting}</span>}
+            </span>
+          </Link>
+        );
+      })}
+      <button type="button" onClick={onSearch} className={cx(tabStyle, "text-muted")}>
+        <Search aria-hidden className="size-5" />
+        Search
+      </button>
+      <Popover
+        label="Sample data settings"
+        side="top"
+        align="end"
+        trigger={
+          <button type="button" className={cx(tabStyle, "text-muted")}>
+            <ChevronsUpDown aria-hidden className="size-5" />
+            Sample
+          </button>
+        }
+      >
+        {(close) => <SampleMenu onDone={close} />}
+      </Popover>
+    </nav>
+  );
+}

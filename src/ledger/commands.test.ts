@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { NOW, sampleBooks } from "@/data/seed";
+import { NOW } from "@/data/clock";
+import { sampleBooks } from "@/data/seed";
 import { ACCOUNTS, type AccountCode } from "./accounts";
 import { type Books, type Proposal, amountDue, findById } from "./books";
 import { type Command, applyCommand } from "./commands";
