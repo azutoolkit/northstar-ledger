@@ -8,6 +8,7 @@ module Northstar
     include BankLines::Adding
 
     def call(lines : Array(BankLines::Statement::Line)) : BankLines::ImportResponse
+      Northstar.refuse("wrong_state", "Lines come in from the bank by themselves. To import statements, disconnect the bank first.") if @books.bank_connection
       known = @books.bank_lines_between(lines.min_of(&.on), lines.max_of(&.on)).group_by { |line| sameness(line.on, line.amount, line.description) }
       seen = Set(String).new
       fresh = lines.reject do |line|

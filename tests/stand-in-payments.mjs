@@ -1,6 +1,7 @@
-// Stands in for Square and PayPal, with the pages a person would see there.
-// Start the server and the worker with SQUARE_URL and PAYPAL_URL set to http://127.0.0.1:4181, SQUARE_APP_ID=sq0idp-test and
-// any SQUARE_APP_SECRET. Every browser is a seller of its own at Square. A PayPal secret is good when it is "good".
+// Stands in for Square, PayPal, Plaid and Mercury, with the pages a person would see there.
+// Start the server and the worker with SQUARE_URL, PAYPAL_URL, PLAID_URL and MERCURY_URL set to http://127.0.0.1:4181,
+// SQUARE_APP_ID=sq0idp-test, and anything as SQUARE_APP_SECRET, PLAID_CLIENT_ID and PLAID_SECRET. Every browser is a seller of
+// its own at Square. A PayPal secret is good when it is "good", and a token of Mercury when it begins with "good".
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 
@@ -38,6 +39,83 @@ function payoutOf({ id, amount, refund }) {
 const agreedOrder = ({ id, isAgreed, capture }) => ({
   id, status: capture ? "COMPLETED" : isAgreed ? "APPROVED" : "PAYER_ACTION_REQUIRED", purchase_units: [capture ? { payments: { captures: [capture] } } : {}],
 });
+
+/** Banks by the token or the access that opens them, and visits to Plaid's page. A bank sells beans, and pays for some. */
+const banks = new Map();
+const visits = new Map();
+const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+const newBank = (key) => {
+  banks.set(key, { lines: [{ id: `in-${key}`, on: day(2), amount: 18.5, text: "ACH CREDIT HARBOR INN" }, { id: `out-${key}`, on: day(1), amount: -6, text: "ACH DEBIT OAKLINE" }], removed: [] });
+  return banks.get(key);
+};
+const holds = ({ lines }) => lines.reduce((sum, { amount }) => sum + amount, 100);
+const plaidAccounts = (bank) => [["chk", "Checking", "0000"], ["sav", "Savings", "1111"]].map(([account_id, name, mask]) => ({
+  account_id, name, mask, type: "depository", subtype: name.toLowerCase(), balances: { current: holds(bank), iso_currency_code: "USD" },
+}));
+const plaidLine = ({ id, on, amount, text }) => ({
+  transaction_id: id, account_id: "chk", amount: -amount, date: on, pending: false, name: text, original_description: text, merchant_name: null, iso_currency_code: "USD",
+});
+const mercuryBank = ({ headers }) => {
+  const token = (headers.authorization ?? "").split(" ")[1] ?? "";
+  return token.startsWith("good") ? (banks.get(token) ?? newBank(token)) : undefined;
+};
+const mercury = (answer) => (asked) => {
+  const bank = mercuryBank(asked);
+  return bank ? { json: answer(bank) } : refuse(401, "unauthorized");
+};
+const plaid = (answer) => ({ body }) => {
+  const asked = JSON.parse(body);
+  const bank = banks.get(asked.access_token);
+  return bank ? { json: answer(bank, asked) } : { status: 400, json: { error_type: "INVALID_INPUT", error_code: "INVALID_ACCESS_TOKEN" } };
+};
+
+const BANKS = {
+  "POST /link/token/create": ({ body }) => {
+    const { hosted_link: { completion_redirect_uri: back } } = JSON.parse(body);
+    const link_token = `link-${randomUUID()}`;
+    visits.set(link_token, { back });
+    return { json: { link_token, hosted_link_url: `http://127.0.0.1:4181/bank?visit=${link_token}` } };
+  },
+  "GET /bank": ({ query }) => {
+    const visit = query.get("visit");
+    return { html: page("Sign in at your bank", `<p><a href="/bank/done?visit=${visit}&amp;in=1">Sign in</a> <a href="/bank/done?visit=${visit}">Leave</a></p>`) };
+  },
+  "GET /bank/done": ({ query }) => {
+    const visit = visits.get(query.get("visit"));
+    if (query.get("in")) visit.token = `public-${randomUUID()}`;
+    return { status: 302, html: page("Going back", ""), headers: { Location: visit.back } };
+  },
+  "POST /link/token/get": ({ body }) => {
+    const { token } = visits.get(JSON.parse(body).link_token);
+    return { json: { link_sessions: [{ results: { item_add_results: token ? [{ public_token: token }] : [] } }] } };
+  },
+  "POST /item/public_token/exchange": () => {
+    const access_token = `access-${randomUUID()}`;
+    newBank(access_token);
+    return { json: { access_token, item_id: `item-${access_token}` } };
+  },
+  "POST /accounts/get": plaid((bank, { access_token }) => ({ accounts: plaidAccounts(bank), item: { item_id: `item-${access_token}`, institution_name: "First Platypus Bank" } })),
+  "POST /transactions/sync": plaid((bank, { cursor }) => ({
+    added: cursor ? [] : bank.lines.map(plaidLine), modified: [], removed: [], next_cursor: "read", has_more: false, transactions_update_status: "HISTORICAL_UPDATE_COMPLETE", accounts: plaidAccounts(bank),
+  })),
+  "POST /item/remove": plaid(() => ({})),
+  "GET /api/v1/organization": mercury(() => ({ organization: { id: `org-${randomUUID()}`, legalBusinessName: "Marsh Coffee LLC" } })),
+  "GET /api/v1/accounts": mercury((bank) => ({
+    accounts: [{ id: "acc-1", name: "Mercury Checking", kind: "checking", type: "mercury", status: "active", accountNumber: "0001112223", currentBalance: holds(bank) }], page: {},
+  })),
+  "GET /api/v1/account/acc-1/transactions": mercury(({ lines, removed }) => {
+    const transactions = lines.map(({ id, on, amount, text }) => ({
+      id, amount, status: removed.includes(id) ? "failed" : "sent", createdAt: `${on}T10:00:00Z`, postedAt: `${on}T15:00:00Z`, bankDescription: text, counterpartyName: "",
+    }));
+    return { transactions, total: transactions.length };
+  }),
+  // Not a page of Mercury. A test opens it when the bank takes back what came in.
+  "GET /take-back": ({ query }) => {
+    const bank = banks.get(query.get("token"));
+    bank.removed.push(bank.lines[0].id);
+    return { html: page("Taken back", "") };
+  },
+};
 
 const page = (title, body) => `<!doctype html><html lang="en"><title>${title}</title><main><h1>${title}</h1>${body}</main></html>`;
 const refuse = (status, code) => ({ status, json: { errors: [{ code }] } });
@@ -138,7 +216,7 @@ createServer(async (request, response) => {
     const isForgotten = id && /^\S+ \/v2\/(checkout\/)?orders\//.test(route) && !orders.has(id);
     return (isForgotten ? undefined : answers?.({ ...asked, account, id })) ?? refuse(404, "NOT_FOUND");
   };
-  const answer = PUBLIC[route]?.(asked) ?? (account ? signedIn() : refuse(401, "UNAUTHORIZED"));
+  const answer = (PUBLIC[route] ?? BANKS[route])?.(asked) ?? (account ? signedIn() : refuse(401, "UNAUTHORIZED"));
   response.writeHead(answer.status ?? 200, { "Content-Type": answer.html ? "text/html" : "application/json", ...answer.headers });
   response.end(answer.html ?? JSON.stringify(answer.json ?? {}));
 }).listen(4181, "127.0.0.1");

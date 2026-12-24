@@ -128,6 +128,20 @@ module Northstar::Specs
       refusal(bank.hand_over)[1].should contain("another account")
     end
 
+    it "is asked at once by an owner, and takes no statements meanwhile" do
+      bank = Banked.new
+      bank.visitor.send("/v1/connections/mercury/refresh")[0].should eq 422
+      bank.connect
+      MERCURY.pay("m1", 12.0, bank.today)
+      status, connection = bank.visitor.send("/v1/connections/mercury/refresh")
+      {status, connection["balance"], bank.lines.map(&.amount)}.should eq({200, bank.connection.balance, [1200]})
+      statement = {name: "december.csv", content: "Date,Description,Amount\n#{bank.today.to_s("%F")},Beans,5.00\n"}
+      refusal(bank.visitor.command("/v1/bank-lines/import", statement))[1].should start_with("Lines come in from the bank by themselves.")
+      MERCURY.failures = 1
+      refusal(bank.visitor.send("/v1/connections/mercury/refresh")).should eq({422, "Mercury did not answer. Northstar tries again by itself."})
+      bank.visitor.send("/v1/connections/square/refresh")[0].should eq 404
+    end
+
     it "is chosen again when the account is closed, even if only one other is left" do
       bank = Banked.new
       bank.connect

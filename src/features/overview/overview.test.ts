@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { NOW, TODAY } from "@/data/clock";
 import { sampleBooks } from "@/data/seed";
 import { serviceBooks } from "@/data/service-books";
+import { takenBackBooks } from "@/data/taken-back-books";
 import { concernsOf } from "@/features/overview/attention";
 import { scaleFor } from "@/features/overview/scale";
 import { activityOf, resultOf, revenueOf, spendingOf } from "@/ledger/activity";
@@ -82,6 +83,17 @@ describe("what needs attention", () => {
       ["2 other amounts at a payment service need an explanation", "/bank"],
     ]);
     expect(found.at(-1)?.names).toEqual(["Square"]);
+  });
+
+  it("says when the bank took back what was matched already", () => {
+    const taken = takenBackBooks();
+    const lines = taken.bankLines.filter(({ takesBack }) => takesBack && books.bankLines.some(({ id, match }) => id === takesBack && match));
+    const found = (of: Books) => concerns(of).filter(({ title }) => title.startsWith("The bank took back"));
+    expect(found(taken)).toMatchObject([{ title: `The bank took back ${lines.length} lines that were matched`, href: "/bank", isStop: true }]);
+    const [one] = lines;
+    const only = { ...taken, bankLines: taken.bankLines.filter(({ id, takesBack }) => !takesBack || id === one?.id) };
+    expect(found(only)).toMatchObject([{ title: expect.stringMatching(/^The bank took back [\d,.]+$/), href: `/bank?line=${one?.id}` }]);
+    expect(found(workingSet(only, NOW))).toHaveLength(1);
   });
 
   it("is nothing when nothing waits", () => {

@@ -121,6 +121,13 @@ export const shortfallOf = (items: readonly ClearingItem[], line: BankLine): Cen
 
 export const unmatchedLines = (books: Books): readonly BankLine[] => books.bankLines.filter((line) => !line.match);
 
+/** What the bank took back after it was explained. Only a person can say what that means. */
+export const takenBackLater = (books: Books): readonly { readonly line: BankLine; readonly taken: BankLine }[] =>
+  books.bankLines.flatMap((line) => {
+    const taken = line.takesBack !== undefined && !line.match ? books.bankLines.find(({ id }) => id === line.takesBack) : undefined;
+    return taken?.match ? [{ line, taken }] : [];
+  });
+
 /** The line that this one takes back, or the one that takes this back. */
 export const counterpartOf = (books: Books, line: BankLine): BankLine | undefined =>
   books.bankLines.find((other) => other.id === line.takesBack || other.takesBack === line.id);
