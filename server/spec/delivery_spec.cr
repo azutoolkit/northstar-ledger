@@ -48,6 +48,7 @@ module Northstar::Specs
       mail.reply_to.try(&.email).should eq billing.office.email
       mail.text.to_s.should contain(delivery["link"].as_s)
       mail.text.to_s.should contain("$30.00 is due")
+      mail.text.to_s.should_not contain("Hello")
       mail.html.to_s.should contain("Thank you &lt;3<br>see you")
       mail.attachments.map(&.filename).should eq ["invoice-1001.pdf"]
       String.new(mail.attachments[0].content[0, 5]).should eq "%PDF-"

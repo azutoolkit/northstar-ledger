@@ -30,8 +30,7 @@ module Northstar::Work
 
     private def text : String
       [
-        "Hello #{@paper.customer},",
-        @mail.message || "Here is invoice #{@paper.number} from #{@paper.company}. It is attached as a PDF.",
+        @mail.message || "Hello #{@paper.customer},\n\nhere is invoice #{@paper.number} from #{@paper.company}. It is attached as a PDF.",
         standing,
         @link.try { |link| "See it online: #{link}" },
         (@paper.instructions if @paper.due > 0),
