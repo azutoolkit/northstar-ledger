@@ -1,8 +1,5 @@
-require "./values"
-
 # What a command answers.
 module Northstar
-  value BankChanged, kind : String = "bank", did : String, line : BankLine, entries : Array(JournalEntry)
   value Locked, kind : String = "locked", period : Period
   value PolicyChanged, kind : String = "policy_changed", policy : Policy
   value LetterheadChanged, kind : String = "letterhead_changed", letterhead : Letterhead

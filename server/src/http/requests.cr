@@ -1,13 +1,4 @@
-require "../ledger/values"
-
 module Northstar::Http
-  struct MatchRequest
-    include Azu::Request
-    getter revision : Int32
-    getter how : BankMatch
-    validate revision, gte: 1
-  end
-
   struct PolicyRequest
     include Azu::Request
     @[JSON::Field(key: "autoLimit")]

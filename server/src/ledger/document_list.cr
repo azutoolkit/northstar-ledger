@@ -1,6 +1,3 @@
-require "./csv"
-require "./values"
-
 module Northstar
   # Reads the list of open invoices or unpaid bills the old books export as CSV. Nothing is posted from it: a person sees
   # every row, fills in what could not be read, and sends the whole.

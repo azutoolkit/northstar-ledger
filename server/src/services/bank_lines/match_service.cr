@@ -1,6 +1,11 @@
+require "./changing"
+
 module Northstar
-  # Says what a line of the bank statement was, and takes that back.
-  class Reconciling
+  # Says what a line of the bank statement was.
+  class BankLines::MatchService
+    include CommandService
+    include BankLines::Changing
+
     # The most a deposit may fall short and still be called a fee. Beyond it, something else is wrong.
     MAX_FEE_PERCENT = 10
     # More choices than any one bank line needs, and few enough that their sum stays a whole number of cents.
@@ -12,11 +17,7 @@ module Northstar
 
     private record Explained, entries : Array(JournalEntry), created : Array(CreatedPayment) = [] of CreatedPayment
 
-    def initialize(@books : Books, @actor_id : String, @now : Time)
-      @journal = JournalPoster.new(@books, @actor_id, @now)
-    end
-
-    def match(id : String, revision : Int32, how : BankMatch) : BankChanged
+    def call(id : String, revision : Int32, how : BankMatch) : BankLines::ChangeResponse
       line = line(id, revision)
       Northstar.refuse("already_decided", "This bank line is already matched.") if line.match
       explained = explain(line, how)
@@ -24,42 +25,6 @@ module Northstar
         how: how, by: @actor_id, at: @now, entry_ids: explained.entries.map(&.id), created_payments: explained.created,
       )
       finish("match_bank_line", line, made, explained.entries)
-    end
-
-    # Reverses what the match posted, last step first.
-    def unmatch(id : String, revision : Int32) : BankChanged
-      line = line(id, revision)
-      made = line.match || Northstar.refuse("wrong_state", "This bank line is not matched.")
-      entry = made.entry_ids.last?.try { |entry_id| @books.entry(entry_id) }
-      Northstar.refuse("not_found", "The entry behind this match is missing.") unless entry
-      entries = [@journal.reverse(entry, line.id)]
-      @books.settle(@books.settled_by(line), nil)
-      made.created_payments.each do |created|
-        take_back(created).try { |reversal| entries << reversal }
-      end
-      finish("unmatch_bank_line", line, nil, entries)
-    end
-
-    private def take_back(created : CreatedPayment) : JournalEntry?
-      if id = created.bill_id
-        revision = @books.bill(id).try(&.revision) || 0
-        return Bills::ReversePaymentService.new(@books, @actor_id, @now).call(id, revision, created.payment_id).entry
-      end
-      id = created.invoice_id || raise "A payment of nothing"
-      revision = @books.invoice(id).try(&.revision) || 0
-      Invoices::ReversePaymentService.new(@books, @actor_id, @now).call(id, revision, created.payment_id).entry
-    end
-
-    private def finish(did : String, line : BankLine, match : MatchMade?, entries : Array(JournalEntry)) : BankChanged
-      changed = line.copy_with(match: match, revision: line.revision + 1)
-      @books.save_bank_line(changed)
-      BankChanged.new(did: did, line: changed, entries: entries)
-    end
-
-    private def line(id : String, revision : Int32) : BankLine
-      line = @books.bank_line(id) || Northstar.refuse("not_found", "This bank line does not exist.")
-      Northstar.refuse("stale", "This changed while you were looking. Review it again.") if line.revision != revision
-      line
     end
 
     private def explain(line : BankLine, how : BankMatch) : Explained
@@ -98,7 +63,7 @@ module Northstar
       Northstar.refuse("unbalanced", "These come to #{Money.format(-missing)} less than #{size}.") if missing < 0
       Northstar.refuse("unbalanced", "These come to #{Money.format(missing)} more than #{size}.") unless line.inward?
       gross = items.sum(&.amount)
-      unless Reconciling.plausible_fee?(gross - line.size, gross)
+      unless BankLines::MatchService.plausible_fee?(gross - line.size, gross)
         Northstar.refuse("unbalanced", "#{Money.format(missing)} is missing. That is more than #{MAX_FEE_PERCENT}%, too much for a fee.")
       end
       return if accept_fee
@@ -172,7 +137,7 @@ module Northstar
     end
 
     private def post(line : BankLine, type : SourceType, lines : Array(JournalLine)) : JournalEntry
-      @journal.post EntryDraft.new(
+      journal.post EntryDraft.new(
         posting_date: booked_on(line), source: Source.new(type: type, id: line.id), description: line.description, lines: lines,
         idempotency_key: "#{line.id}-r#{line.revision}",
       )

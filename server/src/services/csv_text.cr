@@ -1,5 +1,4 @@
 require "csv"
-require "./refusal"
 
 module Northstar
   # Reads the CSV files people download from a bank or from the books they kept before. Whoever made the file may be

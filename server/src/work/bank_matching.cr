@@ -33,7 +33,7 @@ module Northstar::Work
     private def match(books : Books, line : BankLine, how : BankMatch) : Bool
       agent = books.agent(AGENT).id
       DATABASE.transaction do
-        made = Reconciling.new(books, agent, books.now).match(line.id, line.revision, how)
+        made = BankLines::MatchService.new(books, agent, books.now).call(line.id, line.revision, how)
         command = {do: "match automatically", with: {lineId: line.id, revision: line.revision, how: how}}
         books.add_receipt("#{Commands::AUTOMATIC}#{line.id}-r#{line.revision}", Receipt.new(actor_id: agent, command: JSON.parse(command.to_json), outcome: JSON.parse(made.to_json)))
       end

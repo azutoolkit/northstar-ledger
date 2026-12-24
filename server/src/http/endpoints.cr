@@ -71,30 +71,6 @@ module Northstar::Http
 
   # --- The bank
 
-  struct MatchBankLineEndpoint
-    include Azu::Endpoint(MatchRequest, Azu::Response::Json(BankChanged))
-    include CommandEndpoint
-    summary "Say what a line of the bank statement was"
-    post "/v1/bank-lines/:id/match"
-
-    def call : Azu::Response::Json(BankChanged)
-      input = match_request
-      perform(input, BankChanged) { |books, actor, now| Reconciling.new(books, actor, now).match(params["id"], input.revision, input.how) }
-    end
-  end
-
-  struct UnmatchBankLineEndpoint
-    include Azu::Endpoint(RevisionRequest, Azu::Response::Json(BankChanged))
-    include CommandEndpoint
-    summary "Take a match back"
-    post "/v1/bank-lines/:id/unmatch"
-
-    def call : Azu::Response::Json(BankChanged)
-      input = revision_request
-      perform(input, BankChanged) { |books, actor, now| Reconciling.new(books, actor, now).unmatch(params["id"], input.revision) }
-    end
-  end
-
   # --- Months
 
   struct LockMonthEndpoint

@@ -2,14 +2,14 @@ require "./spec_helper"
 
 module Northstar::Specs
   private def self.lines(text : String)
-    Statement.read(text).map { |line| {line.on.to_s("%F"), line.amount, line.description} }
+    BankLines::Statement.read(text).map { |line| {line.on.to_s("%F"), line.amount, line.description} }
   end
 
   private def self.import(company : Company, text : String) : Azu::Testing::Response
     company.send("/v1/bank-lines/import", {name: "december.csv", content: text})
   end
 
-  describe Statement do
+  describe BankLines::Statement do
     it "finds its columns whatever the bank calls them" do
       wanted = [{"2026-12-01", -1250_i64, "COFFEE"}, {"2026-12-02", 123_456_i64, "PAYMENT"}]
       lines("Date,Description,Amount\n2026-12-01,COFFEE,-12.50\n2026-12-02,PAYMENT,1234.56\n").should eq(wanted)
@@ -32,13 +32,13 @@ module Northstar::Specs
         "2026-12-02"             => "The amount in row 3 could not be read.",
         "2026-12-02,X,1.00,EUR"  => "Row 3 is in EUR. Only US dollars can be booked.",
       }.each do |row, problem|
-        expect_raises(Refusal, problem) { Statement.read(head + row) }
+        expect_raises(Refusal, problem) { BankLines::Statement.read(head + row) }
       end
     end
 
     it "refuses what is no statement" do
       ["", "hello", "Date,Amount\n2026-12-01,1", "Date,Description,Amount\n", "a,\"b\nc", "\u0000\u0001"].each do |text|
-        expect_raises(Refusal) { Statement.read(text) }
+        expect_raises(Refusal) { BankLines::Statement.read(text) }
       end
     end
   end
@@ -58,10 +58,10 @@ module Northstar::Specs
     it "refuses a file that does not say for certain which way money went" do
       typed = "Date,Description,Amount,Type\n2026-12-22,SHOP,4.00,Debit\n"
       ["Check", "Fee", "", "Debit card refund"].each do |type|
-        expect_raises(Refusal, "which way") { Statement.read("#{typed}2026-12-23,OTHER,88.88,#{type}\n") }
+        expect_raises(Refusal, "which way") { BankLines::Statement.read("#{typed}2026-12-23,OTHER,88.88,#{type}\n") }
       end
-      expect_raises(Refusal, "which way") { Statement.read("Date,Description,Amount,Type\n2026-12-23,REFUND,10.01,DEBIT_CARD\n") }
-      Statement.read("#{typed}2026-12-23,OTHER,88.88, CR \n").map(&.amount).should eq([-400, 8888])
+      expect_raises(Refusal, "which way") { BankLines::Statement.read("Date,Description,Amount,Type\n2026-12-23,REFUND,10.01,DEBIT_CARD\n") }
+      BankLines::Statement.read("#{typed}2026-12-23,OTHER,88.88, CR \n").map(&.amount).should eq([-400, 8888])
     end
 
     it "tells lines apart that differ only in letters that are not Latin" do
