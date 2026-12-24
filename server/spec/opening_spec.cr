@@ -29,14 +29,14 @@ module Northstar::Specs
   end
 
   private def self.books(office : Office) : JSON::Any
-    JSON.parse(SnapshotReader.read_all(office.org_id).to_json)
+    JSON.parse(Books::SnapshotReader.read_all(office.org_id).to_json)
   end
 
   private def self.message(answer : {Int32, JSON::Any}) : String
     answer[1]["error"]["message"].as_s
   end
 
-  describe Opening do
+  describe Openings::CreateService do
     it "starts the books with what the company had and owed" do
       office = Office.new
       owner = owner_of(office)
@@ -49,7 +49,7 @@ module Northstar::Specs
       now["balances"].should eq(JSON.parse({"1010" => 5_000_00, "1020" => 1_200_00, "1510" => 2_000_00, "1520" => -500_00, "2010" => -700_00, "3010" => -7_000_00}.to_json))
       {now["bankBalance"], now["periods"][0]["start"], now["lastInvoice"]}.should eq({5_000_00, first_day(3), 500})
       {now["invoices"][0]["reference"], now["invoices"][0]["number"], now["bills"][0]["opening"]}.should eq({"A-499", nil, true})
-      LedgerCheck.problems(office.org_id).should be_empty
+      Books::CheckService.problems(office.org_id).should be_empty
     end
 
     it "goes on from there: payments, credit, numbers and closing" do
@@ -68,7 +68,7 @@ module Northstar::Specs
       terms = {customerId: customer, issueDate: day(0), dueDate: day(0), items: [{description: "Beans", quantity: 1, unitPrice: 100}], taxBps: 0}
       owner.command("/v1/invoices/first/finalize", {revision: 0, terms: terms})[1]["invoice"]["number"].should eq 501
       owner.command("/v1/periods/#{first_day(1)}/lock").first.should eq 200
-      LedgerCheck.problems(office.org_id).should be_empty
+      Books::CheckService.problems(office.org_id).should be_empty
     end
 
     it "is taken back whole, and can be done again" do
@@ -81,14 +81,14 @@ module Northstar::Specs
       now = books(office)
       {now["bankBalance"], now["balances"].as_h.values.map(&.as_i64).uniq!}.should eq({0, [0]})
       {now["invoices"][0]["state"], now["bills"][0]["voided"], now["journal"][1]["postingDate"]}.should eq({"VOID", true, first_day})
-      LedgerCheck.problems(office.org_id).should be_empty
+      Books::CheckService.problems(office.org_id).should be_empty
       message(owner.command("/v1/opening/take-back")).should eq "There are no opening balances to take back."
       # An earlier month, a later one, and the same customer.
       post(owner, opening(first_day(2), invoices: [] of String, bills: [] of String, balances: [{account: "3010", amount: 5_000_00}])).first.should eq 200
       owner.command("/v1/opening/take-back").first.should eq 200
       post(owner, opening).first.should eq 200
       books(office)["customers"].size.should eq 1
-      LedgerCheck.problems(office.org_id).should be_empty
+      Books::CheckService.problems(office.org_id).should be_empty
     end
 
     it "stays once its month is locked" do
@@ -183,9 +183,9 @@ module Northstar::Specs
     end
   end
 
-  describe DocumentList do
+  describe Openings::ReadListService do
     it "reads what the old books export, and leaves what it cannot read to a person" do
-      rows = DocumentList.read("A/R Aging Detail\n\nCustomer,Num,Date,Due Date,Amount,Open Balance\nHarbor Inn,12,11/02/2026,12/02/2026,500.00,\"1,250.50\"\nMill,13,soon,,9,x\nTOTAL,,,,,1250.50\n")
+      rows = Openings::ReadListService.new.call("A/R Aging Detail\n\nCustomer,Num,Date,Due Date,Amount,Open Balance\nHarbor Inn,12,11/02/2026,12/02/2026,500.00,\"1,250.50\"\nMill,13,soon,,9,x\nTOTAL,,,,,1250.50\n")
       rows.map { |row| {row.party, row.number, row.issued, row.due_date, row.due} }.should eq([
         {"Harbor Inn", "12", "2026-11-02", "2026-12-02", 1_250_50_i64}, {"Mill", "13", nil, nil, nil},
       ])
@@ -194,7 +194,7 @@ module Northstar::Specs
     it "refuses what is no such list, and what is made to exhaust it" do
       ["", "Name,Number\nA,1", "Customer,Number,Date,Balance\n", "Customer,Number,Date,Balance\n" + "a,1,2026-01-01,1\n" * 1_100, "a," * 1_000_000,
        "Customer,Number,Date,Balance\na,1,2026-01-01,1\n\0b,2,2026-01-01,1"].each do |text|
-        expect_raises(Refusal) { DocumentList.read(text) }
+        expect_raises(Refusal) { Openings::ReadListService.new.call(text) }
       end
     end
   end

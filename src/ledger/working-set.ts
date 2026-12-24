@@ -12,7 +12,7 @@ export type { Slice } from "./books";
 /**
  * The books of a company that has traded for years are far too much to load. What matters now is not: the work that is
  * open, and whatever the rules look at to judge it. Every rule answers the same from that part as from the whole
- * (`working-set.test.ts` holds them to it). The server picks the same rows with SQL (`server/src/db/selection.cr`).
+ * (`working-set.test.ts` holds them to it). The server picks the same rows with SQL (`server/src/services/books/selection.cr`).
  */
 
 /** Documents to show in full, by id. */

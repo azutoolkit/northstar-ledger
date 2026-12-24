@@ -11,7 +11,7 @@ interface InvoicePaperProps {
   readonly logo?: string | undefined;
 }
 
-/** An invoice as its customer sees it, always on white paper. The PDF shows the same (`server/src/work/invoice_pdf.cr`). */
+/** An invoice as its customer sees it, always on white paper. The PDF shows the same (`server/src/pdfs/invoice_pdf.cr`). */
 export function InvoicePaper({ paper, logo }: InvoicePaperProps) {
   return (
     <article

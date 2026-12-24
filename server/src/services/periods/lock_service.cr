@@ -1,0 +1,22 @@
+module Northstar
+  # Closes a month for good. Corrections go into a month that is still open.
+  class Periods::LockService
+    include CommandService
+
+    def call(start : String) : Periods::LockResponse
+      periods = @books.periods
+      period = periods.find { |candidate| Dates::WIRE.format(candidate.start) == start }
+      Northstar.refuse("not_found", "This month does not exist.") unless period
+      Northstar.refuse("not_allowed", "Only an owner can lock a month.") unless @books.owner?(@actor_id)
+      Northstar.refuse("already_decided", "#{period.name} is already locked.") if period.status.locked?
+      earlier = periods.find(&.status.open?)
+      Northstar.refuse("wrong_state", "Lock #{earlier.name} first.") if earlier && earlier.start < period.start
+      Northstar.refuse("wrong_state", "#{period.name} is not over yet.") if Dates.of(@now) <= period.end
+      unless Books::CheckService.problems(@books.org_id).empty?
+        Northstar.refuse("books_disagree", "The ledger and the documents disagree, so nothing can be locked.")
+      end
+      @books.lock_period(period)
+      Periods::LockResponse.new(period: Period.new(start: period.start, end: period.end, status: PeriodStatus::LOCKED))
+    end
+  end
+end

@@ -1,0 +1,49 @@
+module Northstar
+  value BillAllocation, bill_id : String, amount : Cents
+
+  value Allocation, invoice_id : String, amount : Cents
+
+  # What a bank line turned out to be.
+  abstract struct BankMatch
+    include JSON::Serializable
+    extend JsonText
+
+    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, bills: BillsMatch, account: AccountMatch}
+  end
+
+  # Money already in the books that was on its way.
+  struct ClearingMatch < BankMatch
+    getter kind : String = "clearing"
+    @[JSON::Field(key: "itemIds")]
+    getter item_ids : Array(String)
+    @[JSON::Field(key: "acceptFee")]
+    getter? accept_fee : Bool
+
+    def initialize(@item_ids, @accept_fee)
+    end
+  end
+
+  # Customers paid, and nobody has recorded it yet.
+  struct InvoicesMatch < BankMatch
+    getter kind : String = "invoices"
+    getter allocations : Array(Allocation)
+
+    def initialize(@allocations)
+    end
+  end
+
+  # Vendors were paid, and nobody has recorded it yet.
+  struct BillsMatch < BankMatch
+    getter kind : String = "bills"
+    getter allocations : Array(BillAllocation)
+
+    def initialize(@allocations)
+    end
+  end
+
+  # Something with no document, such as a bank fee.
+  struct AccountMatch < BankMatch
+    getter kind : String = "account"
+    getter account : String
+  end
+end

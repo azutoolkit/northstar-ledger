@@ -9,15 +9,15 @@ module Northstar::Specs
       seen = [] of String
       page = first
       while after = page["next"]?
-        from = Place.parse(after.as_s)
+        from = Books::Place.parse(after.as_s)
         page = JSON.parse(company.get("/v1/entries?#{URI::Params.encode({"after" => after.as_s})}").body)
         page["rows"]["journal"].as_a.each do |entry|
           place = {entry["postingDate"].as_s, entry["number"].as_i64}
-          seen << entry["id"].as_s if place < {from.on, from.number} && (upto = page["next"]?.try { |text| Place.parse(text.as_s) }; upto.nil? || place >= {upto.on, upto.number})
+          seen << entry["id"].as_s if place < {from.on, from.number} && (upto = page["next"]?.try { |text| Books::Place.parse(text.as_s) }; upto.nil? || place >= {upto.on, upto.number})
         end
       end
       seen.should eq seen.uniq
-      seen.size.should eq company.books["journal"].as_a.size - 1 - History::PAGE_SIZE
+      seen.size.should eq company.books["journal"].as_a.size - 1 - Books::History::PAGE_SIZE
     end
 
     it "adds up six months, with an entry in the month of its posting date" do
@@ -87,7 +87,7 @@ module Northstar::Specs
       company = Company.new
       Specs.sql("UPDATE account_balances SET balance_cents = balance_cents + 1 WHERE org_id = $1 AND account = '5100'", company.org_id)
       Specs.sql("UPDATE organizations SET bank_balance_cents = bank_balance_cents + 1 WHERE id = $1", company.org_id)
-      LedgerCheck.problems(company.org_id).count(&.includes?("kept")).should eq 2
+      Books::CheckService.problems(company.org_id).count(&.includes?("kept")).should eq 2
     end
   end
 end

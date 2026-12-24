@@ -36,7 +36,7 @@ module Northstar::Specs
 
     # Everything the company has, as no route answers it.
     def books : JSON::Any
-      JSON.parse(SnapshotReader.read_all(@org_id).to_json)
+      JSON.parse(Books::SnapshotReader.read_all(@org_id).to_json)
     end
 
     # What the interface starts with.

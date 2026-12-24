@@ -32,7 +32,7 @@ anything disagrees.
 | Two approvals are two people | the primary key of `proposal_approvals` |
 | Nobody pays more than is owed, and a finalized invoice stays as it is | a check and a trigger |
 | One organization never reaches another's rows | every key and foreign key starts with `org_id` |
-| Who may decide what, and when | `src/ledger`, with contracts on posting and on what an invoice is owed |
+| Who may decide what, and when | `src/services` and the rules in `src/ledger`, with contracts on posting and on what an invoice is owed |
 
 | A locked month is never opened, changed or removed | a trigger |
 
@@ -128,7 +128,7 @@ invoices or bills and posts nothing.
 in 15 minutes for one company. The token of a link is only kept sealed and as a digest, and it is in the part of the address
 after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new one, and the old one stops working.
 `/v1/shared-invoices` answers whoever has a link, without a session, and nothing but that invoice.
-`src/work/pdf.cr` writes the PDFs itself, with the fonts in `src/work/fonts`. A sample company sends no mail.
+`src/pdfs/pdf.cr` writes the PDFs itself, with the fonts in `src/pdfs/fonts`. A sample company sends no mail.
 
 **Closing a month.** `POST /v1/periods/:start/lock` is for owners, one month after the other, once the month is over. It
 is refused while the ledger and its documents disagree, and it cannot be taken back: corrections go into a later month.
@@ -178,12 +178,21 @@ Redis carries numbers of rows and never what they say. Still, give it a password
 
 ## Structure
 
+The folders and names follow Azu's own projects: `Northstar::Invoices::SendEndpoint` is in
+`src/endpoints/invoices/send_endpoint.cr`, and the same name leads to its request, its service and its answer.
+[`CLAUDE.md`](../CLAUDE.md) has the conventions, and says where this server differs from them and why.
+
 | Folder | What it holds |
 |---|---|
-| `src/ledger` | The rules and the values they work on |
-| `src/db` | Tables, migrations, reading and writing, the ledger check |
-| `src/http` | Requests and endpoints |
-| `src/work` | The outbox, the worker and what it does |
+| `src/endpoints` | One route per file |
+| `src/requests`, `src/responses` | What a route takes and what it answers |
+| `src/services` | What happens to the books, one command per file |
+| `src/models` | The values, and `Books`, which reads and writes them under the company's lock |
+| `src/ledger` | Rules that need no database: money, accounts, posting, matching, assessing |
+| `src/jobs`, `src/worker.cr` | The outbox, and what the worker does |
+| `src/mailers`, `src/pdfs` | Mails and invoices on paper |
+| `src/middleware`, `src/initializers` | Cookies, and how the database, sign-in and the queue are set up |
+| `src/db` | Tables, migrations, and what the server's role may do |
 | `src/safety.cr` | What has to be true before anything starts |
 
 ## Checks

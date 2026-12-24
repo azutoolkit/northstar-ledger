@@ -1,5 +1,3 @@
-require "./values"
-
 module Northstar
   # What a bank line is, where that is beyond doubt. The interface suggests more (`src/ledger/matching.ts`), and a person
   # decides on it.

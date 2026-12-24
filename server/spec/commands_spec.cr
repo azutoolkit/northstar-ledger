@@ -44,7 +44,7 @@ module Northstar::Specs
         spawn { statuses.send company.send("/v1/invoices/new-#{index}/finalize", {revision: 0, terms: TERMS}, key: "invoice-#{index}").status_code }
       end
       Array.new(20) { statuses.receive }.tally.should eq({200 => 11, 409 => 9})
-      LedgerCheck.problems(company.org_id).should be_empty
+      Books::CheckService.problems(company.org_id).should be_empty
       books = company.books
       books["journal"].as_a.map(&.["number"].as_i).should eq((1..books["journal"].size).to_a)
       numbers = books["invoices"].as_a.compact_map(&.["number"].as_i?).sort!

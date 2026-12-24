@@ -40,15 +40,15 @@ module Northstar::Specs
     getter email : String = "owner-#{Random::Secure.hex(6)}@office.example"
 
     def initialize(password : String? = PASSWORD)
-      @org_id, @person_id = Companies.create("Office", "Ada Marsh", @email)
-      Accounts.use_link(link, password) if password
+      @org_id, @person_id = Companies::CreateService.new.call("Office", "Ada Marsh", @email)
+      Links::UseService.new.call(link, password) if password
     end
 
     # Somebody else who works here, and has joined.
     def add(name : String, access : AccessLevel) : {String, String}
       email = "#{name.downcase}-#{Random::Secure.hex(6)}@office.example"
       id = Companies.add_person(@org_id, name, email, access)
-      Accounts.use_link(Links.issue(@org_id, id)[1], PASSWORD)
+      Links::UseService.new.call(Links.issue(@org_id, id)[1], PASSWORD)
       {id, email}
     end
 

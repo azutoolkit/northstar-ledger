@@ -5,25 +5,26 @@ require "azu"
 require "azu/cql"
 require "azu/joobq"
 require "azu/runs"
+# The layers, each after what it is made of. A file requires another one only if that has to be there first.
+require "./initializers/**"
 require "./db/schema"
 require "./db/migrations/*"
-require "./db/books"
-require "./db/snapshot"
-require "./db/ledger_check"
-require "./db/accounts"
-require "./db/companies"
-require "./ledger/matching"
-require "./work/worker"
-require "./work/invoice_pdf"
-require "./http/endpoints"
-require "./http/reading_endpoints"
-require "./http/document_endpoints"
-require "./http/statement_endpoint"
-require "./http/delivery_endpoints"
-require "./http/opening_endpoints"
-require "./http/session_endpoints"
-require "./http/team_endpoints"
-require "./http/sample_endpoint"
+require "./models/concerns/*"
+require "./models/**"
+require "./ledger/*"
+require "./services/concerns/*"
+require "./services/security/*"
+require "./services/**"
+require "./db/grants"
+require "./pdfs/*"
+require "./mailers/*"
+require "./jobs/*"
+require "./worker"
+require "./requests/**"
+require "./responses/**"
+require "./middleware/**"
+require "./endpoints/concerns/*"
+require "./endpoints/**"
 require "./safety"
 
 module Northstar
@@ -34,17 +35,9 @@ module Northstar
     raise "NORTHSTAR_SAMPLE hands out access to anyone, so it cannot be on in production." if sample && Azu.strict_environment?
     app = Azu::App.default
     app.config.api_defaults!
-    # What a route requires replaces these defaults, so every route says its role itself.
-    app.config.auth.role_hierarchy "viewer", "bookkeeper", "owner"
-    app.config.auth.authenticator = Azu::Auth::ProcAuthenticator.new { |context| Http::SessionCookie.read(context.request).as(Azu::Auth::Principal?) }
-    # Without this, Azu installs no role checks: only its own authenticators turn them on by themselves.
-    app.config.auth.enabled = true
-    # A cookie comes along with requests other sites cause. The header does not, and the origin gives them away.
-    app.config.csrf_guard.enabled = true
-    app.config.csrf_guard.check_origin = true
-    Azu::Env.require_at_boot("NORTHSTAR_SECRET")
-    Http::ShowDoorEndpoint.sample = sample
-    app.routes { post "/v1/sample", Http::StartSampleEndpoint } if sample
+    configure_auth(app.config)
+    Doors::ShowEndpoint.sample = sample
+    app.routes { post "/v1/sample", Samples::CreateEndpoint } if sample
     app
   end
 
