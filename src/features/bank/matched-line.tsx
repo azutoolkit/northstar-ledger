@@ -14,6 +14,7 @@ import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
 import { DrawerLayout } from "@/ui/sheet";
 import { lineEntries, lineSubtitle } from "./describe";
+import { PayoutContents } from "./payout-details";
 import { useBankCommands } from "./use-bank-commands";
 
 interface MatchedLineProps {
@@ -45,8 +46,8 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
       <Facts
         items={[
           ...(payout ? [[`${SERVICE_NAMES[payout.service]} payout`, payoutDetail(books, payout)] as const] : []),
-          match.how.kind === "account"
-            ? ["Account", accountOf(match.how.account).name]
+          ...(payout ? [] : [match.how.kind === "account"
+            ? ["Account", accountOf(match.how.account).name] as const
             : [
                 "Explained by",
                 <ul key="items" className="space-y-1">
@@ -56,11 +57,12 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
                     </li>
                   ))}
                 </ul>,
-              ],
+              ] as const]),
           ["Matched by", personName(books, match.by)],
           ["Matched on", dateTime(match.at)],
         ]}
       />
+      {payout && <PayoutContents books={books} payout={payout} />}
       <EntryHistory books={books} entries={lineEntries(books, line)} />
     </DrawerLayout>
   );

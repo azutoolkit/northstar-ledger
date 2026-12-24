@@ -7,6 +7,7 @@ import { disagreements, monthToClose } from "@/ledger/closing";
 import type { CashAhead } from "@/ledger/forecast";
 import { invoiceDue } from "@/ledger/invoices";
 import { formatMoney, sumBy } from "@/ledger/money";
+import { type Movement, type MovementKind, SERVICE_NAMES, undecidedMovements } from "@/ledger/payouts";
 
 export interface Concern {
   readonly title: string;
@@ -17,6 +18,28 @@ export interface Concern {
 }
 
 const unique = (names: readonly string[]): readonly string[] => [...new Set(names)];
+
+const MOVED: readonly { readonly kind: MovementKind; readonly one: string; readonly many: string }[] = [
+  { kind: "DISPUTE", one: "disputed payment needs", many: "disputed payments need" },
+  { kind: "REFUND", one: "refund needs", many: "refunds need" },
+  { kind: "PAYMENT", one: "payment came without an open invoice and needs", many: "payments came without an open invoice and need" },
+  { kind: "OTHER", one: "other amount at a payment service needs", many: "other amounts at a payment service need" },
+];
+
+/** What happened at Square or PayPal, and only a person can say what it was. */
+function movedConcerns(books: Books): readonly Concern[] {
+  const undecided = undecidedMovements(books);
+  const about = ({ invoiceId, service }: Movement): string => {
+    const invoice = books.invoices.find(({ id }) => id === invoiceId);
+    return invoice ? customerName(books, invoice.customerId) : SERVICE_NAMES[service];
+  };
+  return MOVED.flatMap(({ kind, one, many }) => {
+    const found = undecided.filter((movement) => movement.kind === kind);
+    const [first] = found;
+    if (!first) return [];
+    return [{ title: `${plural(found.length, one, many)} an explanation`, names: unique(found.map(about)), href: found.length === 1 ? `/bank?movement=${first.id}` : "/bank" }];
+  });
+}
 
 /** What should not wait, the most serious first. Empty when all is well. */
 export function concernsOf(books: Books, ahead: CashAhead, actorId: string, today: IsoDate): readonly Concern[] {
@@ -36,6 +59,7 @@ export function concernsOf(books: Books, ahead: CashAhead, actorId: string, toda
     yours.length > 0 && { title: `${plural(yours.length, "bill waits", "bills wait")} for a decision`, names: vendors(yours), href: "/" },
     waiting.length > 0 && { title: `${plural(waiting.length, "bill waits", "bills wait")} for a second person`, names: vendors(waiting), href: "/" },
     failed.length > 0 && { title: `${plural(failed.length, "file", "files")} could not be read`, names: failed.map(({ name }) => name), href: "/" },
+    ...movedConcerns(books),
     lateInvoices.length > 0 && {
       title: `${plural(lateInvoices.length, "invoice is", "invoices are")} late, ${formatMoney(sumBy(lateInvoices, invoiceDue))}`,
       names: unique(lateInvoices.map(({ customerId }) => customerName(books, customerId))), href: "/invoices",

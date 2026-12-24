@@ -5,7 +5,7 @@ import { type IsoDate, type Period, addDays, dateOf, daysBetween, monthName } fr
 import { type Invoice, invoiceDue } from "./invoices";
 import { balanceOf } from "./journal";
 import { type Cents, add, sumBy } from "./money";
-import { type Payout, heldAtServices, waitingPayouts } from "./payouts";
+import { type Movement, type Payout, heldAtServices, undecidedMovements, waitingPayouts } from "./payouts";
 import { type Result, fail, ok } from "./result";
 
 /** Closes a month for good. What is corrected later goes into a month that is still open. */
@@ -51,6 +51,8 @@ export interface OpenWork {
   readonly bankLines: Books["bankLines"];
   readonly slowPayments: readonly ClearingItem[];
   readonly slowPayouts: readonly Payout[];
+  /** Money at a service that is in no account yet. */
+  readonly unexplained: readonly Movement[];
   /** Vendors who sent a bill in each of the two months before, and none for this one. */
   readonly missingBills: readonly Vendor[];
 }
@@ -64,6 +66,7 @@ export function openWork(books: Books, { start, end }: Period, today: IsoDate): 
     bankLines: unmatchedLines(books).filter((line) => line.on <= end),
     slowPayments: waitingItems(books).filter(isSlow),
     slowPayouts: waitingPayouts(books).filter(isSlow),
+    unexplained: undecidedMovements(books).filter((movement) => movement.on <= end),
     missingBills: missingBills(books, start),
   };
 }

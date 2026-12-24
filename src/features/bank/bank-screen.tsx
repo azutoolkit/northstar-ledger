@@ -1,16 +1,17 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { type HistoryState, useHistory, useOpened } from "@/data/use-ledger";
 import { type BankLine, cashBalance, netOf, unmatchedLines, waitingItems } from "@/ledger/bank";
 import { type Books, findById } from "@/ledger/books";
 import { type History, rowsOf } from "@/ledger/history";
 import { suggestMatch } from "@/ledger/matching";
 import { cents, subtract } from "@/ledger/money";
-import { SERVICE_NAMES, payoutDetail, waitingPayouts } from "@/ledger/payouts";
+import { type Movement, SERVICE_NAMES, isUndecided, movementLabel, payoutDetail, undecidedMovements, waitingPayouts } from "@/ledger/payouts";
 import { useActions } from "@/features/command/actions";
 import { DocumentRow } from "@/features/shared/document-row";
+import { Group } from "@/features/shared/group";
 import { dayLabel } from "@/features/shared/format";
 import { Missing } from "@/features/shared/missing";
 import { Money } from "@/features/shared/money";
@@ -22,8 +23,11 @@ import { Segmented } from "@/ui/field";
 import { Drawer } from "@/ui/sheet";
 import { EmptyState } from "@/ui/states";
 import { ImportStatement } from "./import-statement";
+import { movementStory } from "./describe";
 import { LineMatcher } from "./line-matcher";
 import { MatchedLine } from "./matched-line";
+import { MovementDetails } from "./movement-details";
+import { PayoutDetails } from "./payout-details";
 
 type Filter = "open" | "waiting" | "matched";
 
@@ -39,32 +43,42 @@ const EMPTY: Readonly<Record<Filter, readonly [title: string, text: string]>> = 
   matched: ["Nothing matched yet", "Bank lines appear here once they are explained."],
 };
 
+/** What the drawer can show. The address calls them by these names. */
+type Kind = "line" | "payout" | "movement";
+
 interface Row {
+  readonly kind: Kind;
   readonly id: string;
   readonly title: string;
   readonly detail: string;
   readonly amount: BankLine["amount"];
   readonly on: BankLine["on"];
-  /** Where it leads, when that is not a bank line. */
+  /** Where it leads, when that is another screen. */
   readonly href?: string;
 }
 
 /** Only this list goes back further than the work that is open. */
 const MATCHED: History = { list: "bankLines" };
 
+const movementRow = (books: Books, movement: Movement, detail: string): Row => ({
+  kind: "movement", id: movement.id, title: movementLabel(books, movement), detail, amount: movement.amount, on: movement.on,
+});
+
 function rowsFor(books: Books, filter: Filter, past: HistoryState): readonly Row[] {
   if (filter === "waiting") {
     const payouts = waitingPayouts(books).map((payout) => ({
-      id: payout.id, title: `${SERVICE_NAMES[payout.service]} payout`, detail: payoutDetail(books, payout), amount: payout.amount, on: payout.on, href: "/bank",
+      kind: "payout" as const, id: payout.id, title: `${SERVICE_NAMES[payout.service]} payout`, detail: payoutDetail(books, payout), amount: payout.amount, on: payout.on,
     }));
+    // Explained, and not sent to the bank yet.
+    const moved = books.movements.filter((one) => one.payoutId === undefined && one.bankLineId === undefined && one.amount !== 0 && !isUndecided(one));
     const items = waitingItems(books).map((item) => ({
-      id: item.entryId, href: `/ledger?entry=${item.entryId}`, title: item.name, detail: item.detail, amount: item.side === "in" ? netOf(item) : cents(-item.amount), on: item.on,
+      kind: "line" as const, id: item.entryId, href: `/ledger?entry=${item.entryId}`, title: item.name, detail: item.detail, amount: item.side === "in" ? netOf(item) : cents(-item.amount), on: item.on,
     }));
-    return [...items, ...payouts].toSorted((a, b) => a.on.localeCompare(b.on));
+    return [...items, ...payouts, ...moved.map((one) => movementRow(books, one, `Waits for a payout of ${SERVICE_NAMES[one.service]}`))].toSorted((a, b) => a.on.localeCompare(b.on));
   }
   const lines = filter === "open" ? unmatchedLines(books) : past.hasArrived ? rowsOf(books, { list: "bankLines" }, past.end) : [];
   return lines.map((line) => ({
-    id: line.id, title: line.description, amount: line.amount, on: line.on,
+    kind: "line", id: line.id, title: line.description, amount: line.amount, on: line.on,
     detail: filter === "open" ? (suggestMatch(books, line)?.reason ?? "Nothing explains this yet") : line.amount > 0 ? "Money in" : "Money out",
   }));
 }
@@ -90,46 +104,83 @@ export function BankScreen() {
 
 function Bank({ books, filter }: { readonly books: Books; readonly filter: Filter }) {
   const router = useRouter();
-  const { id: openId, open, close } = useOpenItem("line");
-  const state = useOpened("bankLines", openId);
-  const line = openId ? findById(books.bankLines, openId) : undefined;
+  const { name, id: openId, open, close } = useOpenItem<Kind>("line", "payout", "movement");
   const past = useHistory(filter === "matched" ? MATCHED : null);
   const rows = useMemo(() => rowsFor(books, filter, past), [books, filter, past]);
-  const ids = useMemo(() => rows.map((row) => row.id), [rows]);
-  const { register, remember, restore, actions } = useRowFocus(ids, openId ? open : undefined);
+  const undecided = useMemo(() => (filter === "open" ? undecidedMovements(books).map((one) => movementRow(books, one, movementStory(one))) : []), [books, filter]);
+  const ids = useMemo(() => [...undecided, ...rows].map((row) => row.id), [undecided, rows]);
+  const show = useCallback(
+    (id: string) => {
+      const row = [...undecided, ...rows].find((candidate) => candidate.id === id);
+      if (row?.href) router.push(row.href);
+      else if (row) open(row.id, row.kind);
+    },
+    [undecided, rows, open, router],
+  );
+  const { register, remember, restore, actions } = useRowFocus(ids, openId ? show : undefined);
   useActions(actions);
   const [emptyTitle, emptyText] = EMPTY[filter];
+
+  const list = (shown: readonly Row[]) => (
+    <ul>
+      {shown.map((row) => (
+        <li key={row.id} className="border-b last:border-b-0">
+          <DocumentRow
+            ref={register(row.id)}
+            title={row.title}
+            detail={row.detail}
+            amount={row.amount}
+            status={<time dateTime={row.on} className="text-muted">{dayLabel(row.on)}</time>}
+            voided={false}
+            isOpen={openId === row.id}
+            onOpen={() => show(row.id)}
+            onFocus={() => remember(row.id)}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+  const empty = <EmptyState title={emptyTitle}>{emptyText}</EmptyState>;
 
   return (
     <>
       {filter === "open" && <Agreement books={books} />}
-      {!past.hasArrived ? null : rows.length === 0 ? (
-        <EmptyState title={emptyTitle}>{emptyText}</EmptyState>
-      ) : (
-        <ul>
-          {rows.map((row) => (
-            <li key={row.id} className="border-b last:border-b-0">
-              <DocumentRow
-                ref={register(row.id)}
-                title={row.title}
-                detail={row.detail}
-                amount={row.amount}
-                status={<time dateTime={row.on} className="text-muted">{dayLabel(row.on)}</time>}
-                voided={false}
-                isOpen={openId === row.id}
-                onOpen={() => (row.href ? router.push(row.href) : open(row.id))}
-                onFocus={() => remember(row.id)}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
+      {undecided.length > 0 ? (
+        <div className="space-y-10">
+          <Group title="Needs attention">{list(undecided)}</Group>
+          <Group title="From the bank">{rows.length === 0 ? <p className="px-3 text-muted">Every line is matched.</p> : list(rows)}</Group>
+        </div>
+      ) : !past.hasArrived ? null : rows.length === 0 ? empty : list(rows)}
       <More past={past} />
       <Drawer open={openId !== null} onClose={close} onClosed={restore}>
-        {line ? <LineDetails books={books} line={line} onDone={close} /> : <Missing state={state} title="This bank line does not exist" />}
+        <Details books={books} kind={name ?? "line"} id={openId} onDone={close} />
       </Drawer>
     </>
   );
+}
+
+interface DetailsProps {
+  readonly books: Books;
+  readonly kind: Kind;
+  readonly id: string | null;
+  readonly onDone: () => void;
+}
+
+function Details({ books, kind, id, onDone }: DetailsProps) {
+  const lineId = kind === "line" ? id : null;
+  const state = useOpened("bankLines", lineId);
+  if (kind === "payout") {
+    const payout = id === null ? undefined : findById(books.payouts, id);
+    return payout ? <PayoutDetails books={books} payout={payout} /> : <Missing state="ready" title="This payout is not on the way">It may be matched already.</Missing>;
+  }
+  if (kind === "movement") {
+    const movement = id === null ? undefined : findById(books.movements, id);
+    return movement
+      ? <MovementDetails key={`${movement.id}-${movement.revision}`} books={books} movement={movement} onDone={onDone} />
+      : <Missing state="ready" title="Nothing waits here">It may be matched to the bank already.</Missing>;
+  }
+  const line = lineId === null ? undefined : findById(books.bankLines, lineId);
+  return line ? <LineDetails books={books} line={line} onDone={onDone} /> : <Missing state={state} title="This bank line does not exist" />;
 }
 
 /** What the bank holds, and how far the ledger is from it. */

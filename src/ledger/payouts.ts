@@ -67,6 +67,8 @@ export function movementLabel(books: Pick<Books, "invoices" | "customers">, { se
 /** Whether a person still has to say what it was. */
 export const isUndecided = ({ amount, posted }: Movement): boolean => amount !== 0 && !posted;
 
+export const undecidedMovements = ({ movements }: Pick<Books, "movements">): readonly Movement[] => movements.filter(isUndecided);
+
 export interface PayoutContents {
   readonly payments: readonly { readonly invoice: Invoice; readonly payment: InvoicePayment }[];
   readonly movements: readonly Movement[];

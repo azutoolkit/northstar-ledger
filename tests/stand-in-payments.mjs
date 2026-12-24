@@ -1,6 +1,6 @@
 // Stands in for Square and PayPal, with the pages a person would see there.
 // Start the server and the worker with SQUARE_URL and PAYPAL_URL set to http://127.0.0.1:4181, SQUARE_APP_ID=sq0idp-test and
-// any SQUARE_APP_SECRET. Every code makes an account of its own. A PayPal secret is good when it is "good".
+// any SQUARE_APP_SECRET. Every browser is a seller of its own at Square. A PayPal secret is good when it is "good".
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 
@@ -12,15 +12,28 @@ const PLACES = [
 
 /** What each token opens. */
 const accounts = new Map();
-const newAccount = () => {
+const sellers = new Map();
+const newAccount = (seller = randomUUID()) => {
   const token = `token-${randomUUID()}`;
-  accounts.set(token, { id: `M-${randomUUID().slice(0, 8)}` });
+  if (!sellers.has(seller)) sellers.set(seller, { id: `M-${seller.slice(0, 8)}`, orders: [] });
+  accounts.set(token, sellers.get(seller));
   return token;
 };
 
 /** Pages to pay on by their order, with what was paid there. */
 const orders = new Map();
 const usd = (amount) => ({ amount, currency: "USD" });
+
+/** The payment, a part of it that was given back, and a sale in the shop, all in one payout. */
+function payoutOf({ id, amount, refund }) {
+  const at = new Date().toISOString();
+  const entry = (type, gross, fee, details = {}) => ({
+    id: `${type}-${id}`, type, effective_at: at, gross_amount_money: usd(gross), fee_amount_money: usd(fee), net_amount_money: usd(gross - fee), [`type_${type.toLowerCase()}_details`]: details,
+  });
+  const payment = { payment_id: `pay-${id}` };
+  const entries = [entry("CHARGE", amount, 84, payment), entry("REFUND", -refund, 0, { ...payment, refund_id: `refund-${id}` }), { ...entry("CHARGE", 4000, 130, { payment_id: `shop-${id}` }), id: `shop-${id}` }];
+  return { entries, payout: { id: `payout-${id}`, status: "SENT", created_at: at, amount_money: usd(entries.reduce((sum, { net_amount_money: { amount: net } }) => sum + net, 0)) } };
+}
 
 const agreedOrder = ({ id, isAgreed, capture }) => ({
   id, status: capture ? "COMPLETED" : isAgreed ? "APPROVED" : "PAYER_ACTION_REQUIRED", purchase_units: [capture ? { payments: { captures: [capture] } } : {}],
@@ -30,11 +43,12 @@ const page = (title, body) => `<!doctype html><html lang="en"><title>${title}</t
 const refuse = (status, code) => ({ status, json: { errors: [{ code }] } });
 
 const PUBLIC = {
-  "GET /oauth2/authorize": ({ query }) => {
+  "GET /oauth2/authorize": ({ query, headers }) => {
+    const seller = /seller=([\w-]+)/.exec(headers.cookie ?? "")?.[1] ?? randomUUID();
     const back = (answer) => `${HOME}/connect?${new URLSearchParams({ ...answer, state: query.get("state") ?? "" })}`.replaceAll("&", "&amp;");
-    return { html: page("Allow access?", `<p><a href="${back({ code: "allowed", response_type: "code" })}">Allow</a> <a href="${back({ error: "access_denied" })}">Deny</a></p>`) };
+    return { headers: { "Set-Cookie": `seller=${seller}; Path=/; HttpOnly` }, html: page("Allow access?", `<p><a href="${back({ code: seller, response_type: "code" })}">Allow</a> <a href="${back({ error: "access_denied" })}">Deny</a></p>`) };
   },
-  "POST /oauth2/token": () => ({ json: { access_token: newAccount(), refresh_token: "renewal", merchant_id: "M", expires_at: "2030-01-01T00:00:00Z" } }),
+  "POST /oauth2/token": ({ body }) => ({ json: { access_token: newAccount(JSON.parse(body).code), refresh_token: "renewal", merchant_id: "M", expires_at: "2030-01-01T00:00:00Z" } }),
   "GET /pay": ({ query }) => {
     const order = orders.get(query.get("order"));
     if (!order || order.isClosed || order.payment) return { status: 410, html: page("This page is closed", "") };
@@ -49,6 +63,11 @@ const PUBLIC = {
     order.payment = { id: `pay-${order.id}`, status: "COMPLETED", total_money: usd(order.amount), created_at: new Date().toISOString() };
     return { status: 302, html: page("Paid", ""), headers: { Location: order.back } };
   },
+  // Not a page of Square. A test opens it when the seller gave something back and is paid out.
+  "GET /give-back": ({ query }) => {
+    for (const order of sellers.get(query.get("seller")).orders) order.refund = 850;
+    return { html: page("Given back", "") };
+  },
   "POST /oauth2/revoke": () => ({ json: { success: true } }),
   "POST /v1/oauth2/token": ({ headers }) =>
     Buffer.from((headers.authorization ?? "").split(" ")[1] ?? "", "base64").toString().endsWith(":good")
@@ -61,9 +80,12 @@ const SIGNED_IN = {
   "GET /v2/locations": () => ({
     json: { locations: PLACES.map(([id, name]) => ({ id, name, currency: "USD", status: "ACTIVE", capabilities: ["CREDIT_CARD_PROCESSING"] })) },
   }),
-  "POST /v2/online-checkout/payment-links": ({ body }) => {
+  "POST /v2/online-checkout/payment-links": ({ body, account }) => {
     const { idempotency_key: id, quick_pay: { name, price_money: { amount } }, checkout_options: { redirect_url: back } } = JSON.parse(body);
-    if (!orders.has(id)) orders.set(id, { id, name, amount, back });
+    if (!orders.has(id)) {
+      orders.set(id, { id, name, amount, back });
+      account.orders.push(orders.get(id));
+    }
     return { json: { payment_link: { id, order_id: id, url: `http://127.0.0.1:4181/pay?order=${id}` } } };
   },
   "GET /v2/orders/:id": ({ id }) => {
@@ -90,8 +112,15 @@ const SIGNED_IN = {
     };
     return { status: 201, json: agreedOrder(order) };
   },
-  "GET /v2/refunds": () => ({ json: {} }),
-  "GET /v2/payouts": () => ({ json: {} }),
+  "GET /v2/refunds": ({ account }) => ({
+    json: {
+      refunds: account.orders.filter(({ refund }) => refund).map(({ id, refund }) => ({
+        id: `refund-${id}`, payment_id: `pay-${id}`, status: "COMPLETED", amount_money: usd(refund), created_at: new Date().toISOString(),
+      })),
+    },
+  }),
+  "GET /v2/payouts": ({ account }) => ({ json: { payouts: account.orders.filter(({ refund }) => refund).map((order) => payoutOf(order).payout) } }),
+  "GET /v2/payouts/:id/payout-entries": ({ id }) => ({ json: { payout_entries: payoutOf(orders.get(id.slice("payout-".length))).entries } }),
   "GET /v1/reporting/transactions": () => ({ json: { transaction_details: [], account_number: "PPMARSH", page: 1, total_items: 0, total_pages: 0 } }),
 };
 
@@ -103,9 +132,11 @@ createServer(async (request, response) => {
   const asked = { query, headers: request.headers, body: Buffer.concat(chunks).toString() };
   const account = accounts.get((request.headers.authorization ?? "").split(" ")[1]);
   const signedIn = () => {
-    const [, before, id, after = ""] = /^(.*\/)(?!capture$)([^/]+?)(\/capture)?$/.exec(route) ?? [];
+    const [, before, id, after = ""] = /^(.*\/)(?!capture$|payout-entries$)([^/]+?)(\/capture|\/payout-entries)?$/.exec(route) ?? [];
     const answers = SIGNED_IN[route] ?? SIGNED_IN[`${before}:id${after}`];
-    return answers?.({ ...asked, account, id }) ?? refuse(404, "NOT_FOUND");
+    // It starts empty, and the worker may still ask about something from before.
+    const isForgotten = id && /^\S+ \/v2\/(checkout\/)?orders\//.test(route) && !orders.has(id);
+    return (isForgotten ? undefined : answers?.({ ...asked, account, id })) ?? refuse(404, "NOT_FOUND");
   };
   const answer = PUBLIC[route]?.(asked) ?? (account ? signedIn() : refuse(401, "UNAUTHORIZED"));
   response.writeHead(answer.status ?? 200, { "Content-Type": answer.html ? "text/html" : "application/json", ...answer.headers });
