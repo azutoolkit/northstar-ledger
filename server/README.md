@@ -110,7 +110,8 @@ else, has no tools, and its answer is checked as strictly as anybody's. What it 
 If it refuses a file, the API may have another model read it.
 
 **Importing a statement.** `POST /v1/bank-lines/import` takes the CSV a bank offers for download, up to 2 MB. A file
-with a row that cannot be read changes nothing. Lines the books already have are skipped, so overlapping exports are
+with a row that cannot be read changes nothing, and neither does one whose amounts have no sign unless a column says
+`Debit` or `Credit` for each of them. Lines the books already have are skipped, so overlapping exports are
 safe. With `organizations.auto_match` on, the worker then matches new lines that have exactly one exact answer. It never
 matches a line again that a person has undone.
 

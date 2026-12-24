@@ -19,7 +19,8 @@ module Northstar
     MONEY_OUT    = ["debit", "debits", "debit amount", "withdrawal", "withdrawals", "money out", "paid out"]
     MONEY_IN     = ["credit", "credits", "credit amount", "deposit", "deposits", "money in", "paid in"]
     TYPES        = ["type", "transaction type", "debit credit", "credit debit", "dr cr", "cr dr", "debit or credit"]
-    OUTWARD      = /\b(debit|dr|withdrawal)\b/i
+    OUTWARD      = %w[debit debits dr d withdrawal withdrawals]
+    INWARD       = %w[credit credits cr c deposit deposits]
     CURRENCIES   = ["currency", "currency code"]
 
     record Line, on : Day, amount : Cents, description : String
@@ -34,17 +35,29 @@ module Northstar
         refuse("This does not look like a bank statement. It needs columns for the date, the description and the amount.")
       end
       lines = [] of Line
-      outward = [] of Int32
+      ways = [] of String
       rows.each_with_index do |row, index|
         next if index <= header || row.all?(&.blank?)
         next unless line = line(row, columns, index + 1)
-        outward << lines.size if columns.amount && columns.type.try { |place| row[place]?.try(&.gsub('_', ' ').matches?(OUTWARD)) }
         lines << line
+        columns.type.try { |place| ways << (row[place]? || "").strip.downcase }
       end
-      # Where no amount has a sign, the column beside it says which way the money went.
-      outward.each { |place| lines[place] = lines[place].copy_with(amount: -lines[place].amount) } if lines.all?(&.amount.> 0)
+      lines = directed(lines, ways) if columns.amount && columns.type && lines.all?(&.amount.> 0)
       refuse("This statement has no lines.") if lines.empty?
       lines.first.on > lines.last.on ? lines.reverse! : lines
+    end
+
+    # Where no amount has a sign, the column beside it has to say of every line which way the money went. A guess would book
+    # a payment as income, and matching would believe it.
+    private def directed(lines : Array(Line), ways : Array(String)) : Array(Line)
+      lines.map_with_index do |line, index|
+        case ways[index]
+        when .in?(INWARD)  then line
+        when .in?(OUTWARD) then line.copy_with(amount: -line.amount)
+        else
+          refuse("No amount here is below zero, and \"#{CsvText.plain(ways[index], 30)}\" does not say which way money went. Export it with signs, or with columns for debit and credit.")
+        end
+      end
     end
 
     private def columns(row : Array(String)) : Columns?
@@ -104,7 +117,7 @@ module Northstar
     end
 
     private def sameness(on : Day, amount : Cents, description : String)
-      {on, amount, Matching.plain(description).presence || Names.number(description)}
+      {on, amount, description.downcase.gsub(/[^\p{L}\p{M}\p{N}]+/, " ").strip.presence || description}
     end
 
     # A line that nobody could ever match must not get in.

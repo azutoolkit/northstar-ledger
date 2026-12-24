@@ -55,6 +55,21 @@ module Northstar::Specs
       LedgerCheck.problems(company.org_id).should be_empty
     end
 
+    it "refuses a file that does not say for certain which way money went" do
+      typed = "Date,Description,Amount,Type\n2026-12-22,SHOP,4.00,Debit\n"
+      ["Check", "Fee", "", "Debit card refund"].each do |type|
+        expect_raises(Refusal, "which way") { Statement.read("#{typed}2026-12-23,OTHER,88.88,#{type}\n") }
+      end
+      expect_raises(Refusal, "which way") { Statement.read("Date,Description,Amount,Type\n2026-12-23,REFUND,10.01,DEBIT_CARD\n") }
+      Statement.read("#{typed}2026-12-23,OTHER,88.88, CR \n").map(&.amount).should eq([-400, 8888])
+    end
+
+    it "tells lines apart that differ only in letters that are not Latin" do
+      company = Company.new
+      import(company, head + "2026-12-23,株式会社 12,-9.00\n")
+      JSON.parse(import(company, head + "2026-12-23,有限会社 12,-9.00\n").body)["added"].should eq(1)
+    end
+
     it "tells lines apart that have no Latin letters" do
       company = Company.new
       import(company, head + "2026-12-23,Магазин,-5.00\n")
