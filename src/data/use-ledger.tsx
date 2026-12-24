@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  QueryClient, QueryClientProvider, type UseQueryResult, useInfiniteQuery, useIsFetching, useMutation, useMutationState, useQueries, useQuery, useQueryClient,
+  QueryClient, QueryClientProvider, type UseQueryResult, useInfiniteQuery, useMutation, useMutationState, useQueries, useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import { type ReactNode, createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Books, type Slice, findById } from "@/ledger/books";
@@ -153,6 +153,10 @@ function LedgerState({ client, actorId, mayChange, onProblem, children }: Ledger
     await queries.invalidateQueries({ queryKey: BOOKS_KEY });
   }, [queries]);
 
+  // After a command everything is asked for again, and arrives piece by piece. The old books stay until all of it is
+  // here: a new part next to an old one would show the command twice, or not at all. They stay for these reads only. A
+  // document opened meanwhile may take longer, and by then the command has left the pile that is applied to the old books.
+  const [isSettling, setIsSettling] = useState(false);
   const { mutate } = useMutation({
     mutationKey: COMMAND_KEY,
     scope: { id: "ledger" },
@@ -165,16 +169,17 @@ function LedgerState({ client, actorId, mayChange, onProblem, children }: Ledger
       });
     },
     // Awaited, so a command stays in the pile until the books that include it have arrived.
-    onSettled: readAgain,
+    onSettled: async () => {
+      setIsSettling(true);
+      await readAgain();
+      setIsSettling(false);
+    },
   });
 
   const latest = useMemo(() => {
     const loaded = (history && pages.data?.pages) ?? [];
     return query.data && { books: withMore(query.data, [...documents.slices, ...loaded.map((page) => page.rows)]), history, hasArrived: history === null || loaded.length > 0, end: loaded.at(-1)?.next };
   }, [query.data, documents.slices, history, pages.data]);
-  // After a command everything is asked for again, and arrives piece by piece. The old books stay until all of it is
-  // here: a new part next to an old one would show the command twice, or not at all.
-  const isSettling = useIsFetching({ queryKey: BOOKS_KEY }) > 0 && pending.length > 0;
   const [settled, setSettled] = useState(latest);
   if (!isSettling && settled !== latest) setSettled(latest);
   const confirmed = isSettling && settled ? settled : latest;
