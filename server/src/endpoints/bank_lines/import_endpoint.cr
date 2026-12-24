@@ -10,7 +10,7 @@ module Northstar
 
     def call : Azu::Response::Json(BankLines::ImportResponse)
       input = import_request
-      kept = {name: Work::BillAnswer.clean(input.name), digest: Digest::SHA256.hexdigest(input.content)}
+      kept = {name: Documents::BillAnswer.clean(input.name), digest: Digest::SHA256.hexdigest(input.content)}
       # Before the books are held for this company: nobody should wait for a file to be read.
       lines = read(input.content)
       perform(kept, BankLines::ImportResponse) do |books, actor, now|

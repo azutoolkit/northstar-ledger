@@ -68,6 +68,12 @@ module Northstar
       find(id) || Northstar.refuse("not_found", "This document does not exist.")
     end
 
+    def find_failed!(id : String) : IncomingDocument
+      document = find!(id)
+      Northstar.refuse("wrong_state", "This document did not fail.") unless document.status.failed?
+      document
+    end
+
     def content(id : String) : Content?
       row = rows.select(:media_type, :content).where(id: id).first(as: {media_type: String, content: Bytes})
       row.try { |found| Content.new(found[:media_type], found[:content]) }

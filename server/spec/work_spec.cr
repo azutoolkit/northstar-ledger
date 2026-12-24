@@ -5,7 +5,7 @@ module Northstar::Specs
   CLAUDE = FakeClaude.new
   WORKER = WorkerProcess.new(CLAUDE)
   # The web side only asks whether there is a reader.
-  Work::BillReader.current = Work::ClaudeReader.new("spec-only", "spec-model", URI.parse(CLAUDE.url))
+  Documents::BillReader.current = Documents::ClaudeReader.new("spec-only", "spec-model", URI.parse(CLAUDE.url))
 
   private def self.add(company : Company, bytes : Bytes, name : String = "bill.pdf") : JSON::Any
     response = company.send("/v1/documents", {name: name, content: Base64.strict_encode(bytes)})
@@ -130,10 +130,10 @@ module Northstar::Specs
     end
 
     it "says so when reading is not set up" do
-      reader, Work::BillReader.current = Work::BillReader.current, nil
+      reader, Documents::BillReader.current = Documents::BillReader.current, nil
       Company.new.send("/v1/documents", {name: "bill.pdf", content: Base64.strict_encode("%PDF-1")}).body.should contain("reading_not_set_up")
     ensure
-      Work::BillReader.current = reader
+      Documents::BillReader.current = reader
     end
 
     it "keeps the same file once" do
@@ -157,13 +157,13 @@ module Northstar::Specs
   describe "Reading an answer" do
     it "moves digits instead of rounding" do
       {"0.1" => 10, "1234.56" => 123_456, "-0.05" => -5, "-12" => -1200, "99999999999.99" => 9_999_999_999_999}.each do |text, cents|
-        Work::BillAnswer.cents(text).should eq(cents)
+        Documents::BillAnswer.cents(text).should eq(cents)
       end
-      ["1,234.56", "$5", "1.234", "", "1e5", "NaN", "123456789012"].each { |text| Work::BillAnswer.cents(text).should be_nil }
+      ["1,234.56", "$5", "1.234", "", "1e5", "NaN", "123456789012"].each { |text| Documents::BillAnswer.cents(text).should be_nil }
     end
 
     it "asks for an answer whose form it can check, with the file and nothing else" do
-      facts = there(Work::BillReader.current).read(there(IncomingDocuments::Content.of(FakeClaude.pdf(FakeClaude.answer))))
+      facts = there(Documents::BillReader.current).read(there(IncomingDocuments::Content.of(FakeClaude.pdf(FakeClaude.answer))))
       facts.amount.should eq(41_250)
       sent = CLAUDE.requests.last
       sent["output_config"]["format"]["type"].should eq("json_schema")

@@ -1,7 +1,5 @@
 require "azu/runs"
 require "../ledger/commands"
-require "../ledger/intake"
-require "./bill_reader"
 
 module Northstar::Work
   # From a file to a decision: read it, propose a bill, post it if nobody has to look, and otherwise wait until somebody
@@ -39,7 +37,7 @@ module Northstar::Work
       def finish(input : Input, *, last_try : Bool) : Bool
         input.check
         read(input)
-      rescue ex : BillReader::Unusable
+      rescue ex : Documents::BillReader::Unusable
         give_up(input, ex.message.to_s)
       rescue ex
         # Whatever went wrong, it ends: an outsider's bill must not be read, and paid for, for ever.
@@ -47,7 +45,7 @@ module Northstar::Work
         Outbox::Log.error(exception: ex) { "Document #{input.document_id} could not be read" }
         # Work that belongs to another document says nothing about this one.
         input.check
-        give_up(input, ex.is_a?(BillReader::Unavailable) ? "Reading files is not working right now. Try again later." : "This file could not be read.")
+        give_up(input, ex.is_a?(Documents::BillReader::Unavailable) ? "Reading files is not working right now. Try again later." : "This file could not be read.")
       end
 
       private def read(input : Input) : Bool
@@ -57,13 +55,13 @@ module Northstar::Work
         end
         return document.status.proposed? unless document.status.received?
         facts ||= read(documents.content(input.document_id) || raise "Document #{input.document_id} has no content")
-        BillAnswer.checked(facts)
+        Documents::BillAnswer.checked(facts)
         Books.change(input.org_id) { |books| IncomingDocuments.new(books).keep_facts(input.document_id, facts) }
         true
       end
 
       private def read(content : IncomingDocuments::Content) : BillFacts
-        reader = BillReader.current || raise BillReader::Unusable.new("Reading files is not set up.")
+        reader = Documents::BillReader.current || raise Documents::BillReader::Unusable.new("Reading files is not set up.")
         reader.read(content)
       end
 
@@ -96,7 +94,7 @@ module Northstar::Work
         document = documents.find!(input.document_id)
         next unless document.status.received?
         facts = documents.facts(input.document_id) || raise "Document #{input.document_id} was not read"
-        Intake.new(books, books.now).propose(document, facts)
+        Documents::ProposeService.new(books, books.now).call(document, facts)
       end
     end
 
@@ -118,7 +116,7 @@ module Northstar::Work
 
     # The posting and its record commit together. A repeat finds the proposal decided and does nothing.
     private def self.post(books : Books, proposal : Proposal) : Bool
-      agent = books.agent(Intake::AGENT).id
+      agent = books.agent(Documents::ProposeService::AGENT).id
       return false unless approved = Proposals::PostAutomaticallyService.new(books, agent, books.now).call(proposal.id)
       command = JSON.parse({do: "post automatically", with: {proposalId: proposal.id, revision: proposal.revision}}.to_json)
       books.add_receipt("#{Commands::AUTOMATIC}#{proposal.id}-r#{proposal.revision}", Receipt.new(actor_id: agent, command: command, outcome: JSON.parse(approved.to_json)))

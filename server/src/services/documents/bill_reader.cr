@@ -1,6 +1,6 @@
-module Northstar::Work
+module Northstar
   # Reads what a bill says out of a file.
-  abstract class BillReader
+  abstract class Documents::BillReader
     # The file was read and is not a bill this ledger can use. Trying again would not change that.
     class Unusable < Exception
     end
@@ -9,7 +9,7 @@ module Northstar::Work
     class Unavailable < Exception
     end
 
-    class_property current : BillReader? { ClaudeReader.from_env }
+    class_property current : BillReader? { Documents::ClaudeReader.from_env }
 
     abstract def read(content : IncomingDocuments::Content) : BillFacts
   end

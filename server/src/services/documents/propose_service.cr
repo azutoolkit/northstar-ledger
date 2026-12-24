@@ -1,8 +1,6 @@
-require "./names"
-
 module Northstar
   # Turns what a bill says into a proposal somebody can decide on.
-  class Intake
+  class Documents::ProposeService
     AGENT       = "agent-payables"
     USUAL_TERMS = 30.days
     # Where a new vendor's bill starts when the reader has no idea. A person looks at it either way.
@@ -13,7 +11,7 @@ module Northstar
     end
 
     # The same document always becomes the same proposal.
-    def propose(document : IncomingDocument, facts : BillFacts) : Proposal
+    def call(document : IncomingDocument, facts : BillFacts) : Proposal
       id = "p-#{document.id.lchop("doc-")}"
       if existing = @books.proposal(id)
         return existing

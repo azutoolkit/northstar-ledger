@@ -5,5 +5,4 @@ module Northstar
   value LetterheadChanged, kind : String = "letterhead_changed", letterhead : Letterhead
   value CustomerAdded, kind : String = "customer_added", customer : Customer
   value CustomerChanged, kind : String = "customer_changed", customer : Customer
-  value DocumentChanged, kind : String = "document", document : IncomingDocument
 end
