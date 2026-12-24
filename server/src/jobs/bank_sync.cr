@@ -6,6 +6,8 @@ module Northstar
     KIND  = "bank"
     AGENT = BankMatching::AGENT
     PAUSE = 1.hour
+    # The first time, a bank needs a while to tell of the past.
+    SOON = 5.minutes
 
     # Belongs in the transaction that connects. The work goes on until this very connection ends.
     def begin(books : Books, connection : Connection) : Nil
@@ -17,28 +19,28 @@ module Northstar
     def perform(item : WorkItem) : Time::Span?
       connection = Books.view(item.org_id, &.connection(item.input["service"].as_s))
       return unless connection && connection.live? && connection.connected_at.to_unix.to_s == item.input["connectedAt"].as_s
-      read(item.org_id, connection)
-      PAUSE
+      read(item.org_id, connection) ? PAUSE : SOON
     rescue ex : Connections::Provider::Silent
       Outbox::Log.warn { ex.message }
-      10.minutes
+      SOON
     rescue ex : Connections::Provider::Locked
       connection.try { |lost| Connections.lost(item.org_id, lost, ex) }
       nil
     end
 
     # What is new is asked with nothing locked. It is written in one piece with how far that was, so whatever comes
-    # between adds nothing twice.
-    def read(org_id : Int64, connection : Connection) : Nil
+    # between adds nothing twice. Answers whether that was all.
+    def read(org_id : Int64, connection : Connection) : Bool
       from = connection.reads_from || raise "A bank is connected without a first day"
       asked_at = Azu::Clock.now
       reading = Connections.bank(org_id, connection).read(from, connection.cursor)
       Books.change(org_id) do |books|
         same = same(books, connection) || next
-        added = BankLines::ReceiveService.new(books, AGENT, books.now).call(same.service, same.place_id.to_s, reading.news, from)
+        added = BankLines::ReceiveService.new(books, AGENT, books.now).call(same.service, "#{same.account_id}/#{same.place_id}", reading.news, from)
         BankMatching.ask(books) if added > 0
         books.save_connection(same.copy_with(cursor: reading.cursor, balance: reading.balance, worked_at: asked_at, revision: same.revision + 1))
       end
+      reading.complete
     rescue ex : Refusal
       raise Connections::Provider::Locked.new(ex.message)
     end

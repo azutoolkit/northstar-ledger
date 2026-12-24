@@ -118,7 +118,7 @@ module Northstar::Specs
       bank = Banked.new
       bank.connect
       MERCURY.failures = 1
-      bank.sync.should eq [10.minutes]
+      bank.sync.should eq [5.minutes]
       MERCURY.accounts.clear
       bank.sync.should eq [nil]
       {bank.connection.status, bank.connection.problem}.should eq({ConnectionStatus::BROKEN, "This account at Mercury is closed, or the token may not see it any more."})
@@ -126,6 +126,15 @@ module Northstar::Specs
       MERCURY.begin
       # Another company's account does not take the place of this one.
       refusal(bank.hand_over)[1].should contain("another account")
+    end
+
+    it "is chosen again when the account is closed, even if only one other is left" do
+      bank = Banked.new
+      bank.connect
+      MERCURY.accounts = [{id: "acc-9", name: "New", kind: "checking", status: "active"}]
+      bank.sync.should eq [nil]
+      connection = bank.hand_over[1]
+      {connection["status"], connection["places"].as_a.map(&.["id"])}.should eq({"CHOOSING", ["acc-9"]})
     end
 
     it "goes on where it stopped after a new token, and never beside another bank" do

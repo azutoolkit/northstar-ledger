@@ -3,9 +3,9 @@ require "./provider"
 module Northstar
   # What Northstar needs from a service that tells what happened in a bank account. Its places are the accounts.
   abstract class Connections::Bank < Connections::Provider
-    # `cursor` says how far it was read, in words of the service's own. `balance` is what the bank says the account holds
-    # now, if it says so.
-    record Reading, news : BankNews, cursor : String, balance : Cents?
+    # `cursor` says how far it was read, in words of the service's own, if it was at all. `balance` is what the bank says the account holds
+    # now, if it says so. One that is not `complete` has more to come soon.
+    record Reading, news : BankNews, cursor : String?, balance : Cents?, complete : Bool = true
 
     # What is new since `cursor`, or since the day `from` where there is none. It may tell again what it told before, and
     # a little more than was asked for.

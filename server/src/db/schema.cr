@@ -395,6 +395,15 @@ module Northstar
       text :person_id
       text :service
       timestamptz :expires_at
+      text :visit, null: true
+    end
+
+    table :accesses_ending do
+      bigint :org_id
+      text :id
+      text :service
+      text :sealed_keys
+      primary_key [:org_id, :id]
     end
 
     table :checkouts do

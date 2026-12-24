@@ -32,12 +32,16 @@ module Northstar
       Northstar.refuse("service_silent", "#{Connections::NAMES[service]} did not answer. Try again in a moment.")
     end
 
-    private def keep(service : String, keys, provider : Provider, renew_at : Time? = nil) : Connections::ShowResponse
+    private def keep(service : String, keys, provider : Provider, renew_at : Time? = nil, fresh : Bool = true) : Connections::ShowResponse
       account = asking(service) { provider.account }
       write(service, keys, account, renew_at)
     rescue ex : Refusal
       # The access was given already, and nobody here is going to use it.
-      give_back(provider, service, account.id) if account
+      if LettingGo::SERVICES.includes?(service)
+        LettingGo.now(@member.org_id, LettingGo.later(@member.org_id, service, Connections.seal(@member.org_id, service, keys))) if fresh
+      elsif account
+        give_back(provider, service, account.id)
+      end
       raise ex
     end
 
@@ -55,21 +59,29 @@ module Northstar
         check_same(before, account, service)
         check_one_bank(books, service)
         same = before if before && before.account_id == account.id
-        place = place_in(account, same)
-        began_at = same.try(&.began_at) || books.last_payout_on(service, account.id) || books.now
-        stays = same if still_connected?(same)
-        waits = choice?(account, service) && (place.nil? || stays.nil? || stays.status.choosing?)
-        connection = Connection.new(
-          service: service, account_id: account.id, account_name: account.name, place_id: place, places: account.places || [] of Place,
-          sealed_keys: Connections.seal(books.org_id, service, keys), status: waits ? ConnectionStatus::CHOOSING : ConnectionStatus::CONNECTED,
-          problem: nil, connected_by: @member.id, connected_at: books.now, began_at: began_at, renew_at: renew_at, worked_at: books.now,
-          synced_until: same.try(&.synced_until), reads_from: stays.try(&.reads_from), cursor: stays.try(&.cursor), balance: stays.try(&.balance),
-          revision: (before.try(&.revision) || 0) + 1,
+        # A sign-in that is over for good, with a new one in its place.
+        before.try(&.sealed_keys).try { |old| LettingGo.later(books.org_id, service, old) } if same.nil? && LettingGo::SERVICES.includes?(service)
+        connection = connection(books, service, account, same).copy_with(
+          sealed_keys: Connections.seal(books.org_id, service, keys), renew_at: renew_at, revision: (before.try(&.revision) || 0) + 1,
         )
         books.save_connection(connection)
         Connections.begin_reading(books, connection)
         Connections::ShowResponse.of(books, service)
       end
+    end
+
+    # The connection to an account, which goes on where `same` stopped.
+    private def connection(books : Books, service : String, account : Provider::Account, same : Connection?) : Connection
+      place = place_in(account, same)
+      stays = same if still_connected?(same)
+      waits = choice?(account, service) && (place.nil? || stays.nil? || stays.status.choosing? || stays.place_id != place)
+      Connection.new(
+        service: service, account_id: account.id, account_name: account.name, place_id: place, places: account.places || [] of Place,
+        sealed_keys: nil, status: waits ? ConnectionStatus::CHOOSING : ConnectionStatus::CONNECTED, problem: nil, connected_by: @member.id,
+        connected_at: books.now, began_at: same.try(&.began_at) || books.last_payout_on(service, account.id) || books.now, renew_at: nil,
+        worked_at: books.now, synced_until: same.try(&.synced_until), reads_from: stays.try(&.reads_from), cursor: stays.try(&.cursor),
+        balance: stays.try(&.balance), revision: 1,
+      )
     end
 
     # For a bank, somebody always sees first from which day its lines will come.
@@ -85,6 +97,8 @@ module Northstar
     # What lies at the first account would never be paid out here.
     private def check_same(before : Connection?, account : Provider::Account, service : String) : Nil
       return if before.nil? || before.status.disconnected? || before.account_id == account.id
+      # Every sign-in through Plaid is an account of its own. Which bank account it is for is chosen again.
+      return if service == "plaid" && before.status.broken?
       Northstar.refuse("wrong_state", "This is another account than #{before.account_name}. Disconnect that one first.")
     end
 

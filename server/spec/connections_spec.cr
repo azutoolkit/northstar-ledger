@@ -18,18 +18,6 @@ module Northstar::Specs
     visitor.get("/v1/connections")[1].as_a.find! { |one| one["service"] == service }
   end
 
-  # Every row of a company in every table, and all of the few tables that belong to none.
-  private def self.everything_about(org_id : Int64) : String
-    tables = DATABASE.with_connection(&.query_all(<<-SQL, as: {String, Bool}))
-      SELECT tablename::text, EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = tablename AND column_name = 'org_id')
-      FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'organizations'
-      SQL
-    tables.join do |table, has_company|
-      mine = "WHERE org_id = #{org_id}" if has_company
-      DATABASE.with_connection(&.query_one(%(SELECT COALESCE(string_agg(t::text, ' '), '') FROM "#{table}" t #{mine}), as: String))
-    end
-  end
-
   private def self.refusal(answer : {Int32, JSON::Any}) : {Int32, String}
     {answer[0], answer[1]["error"]["message"].as_s}
   end

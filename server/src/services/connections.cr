@@ -20,11 +20,11 @@ module Northstar
       Azu::Env.fetch?("#{service.upcase}_URL")
     end
 
-    # Square needs an app of whoever runs Northstar. PayPal needs one of the company itself.
+    # Square and Plaid need an app of whoever runs Northstar. PayPal and Mercury need one of the company itself.
     def offered?(service : String) : Bool
       case service
       when "square" then Square.app? != nil
-      when "plaid"  then false
+      when "plaid"  then Plaid.app? != nil
       else               true
       end
     end
@@ -48,16 +48,22 @@ module Northstar
     end
 
     def provider(org_id : Int64, connection : Connection) : Provider
-      sealed = connection.sealed_keys || raise Provider::Locked.new("It is not connected.")
-      keys = Sealed.open(sealed, purpose(org_id, connection.service))
-      case connection.service
-      when "square"  then Square.new(Square::Keys.from_json(keys), connection.place_id)
+      provider(org_id, connection.service, sealed(connection), connection.place_id)
+    end
+
+    def provider(org_id : Int64, service : String, sealed_keys : String, place_id : String? = nil) : Provider
+      keys = opened(org_id, service, sealed_keys)
+      case service
+      when "square"  then Square.new(Square::Keys.from_json(keys), place_id)
       when "paypal"  then PayPal.new(PayPal::Keys.from_json(keys))
-      when "mercury" then Mercury.new(Mercury::Keys.from_json(keys), connection.place_id)
-      else                raise "Unknown service: #{connection.service}"
+      when "plaid"   then Plaid.new(Plaid::Keys.from_json(keys), place_id)
+      when "mercury" then Mercury.new(Mercury::Keys.from_json(keys), place_id)
+      else                raise "Unknown service: #{service}"
       end
-    rescue Sealed::Broken
-      raise Provider::Locked.new(SECRET_CHANGED)
+    end
+
+    def plaid_keys(org_id : Int64, connection : Connection) : Plaid::Keys
+      Plaid::Keys.from_json(opened(org_id, connection.service, sealed(connection)))
     end
 
     # Whether any company here still uses an account. One seller may keep books for each location, and giving back the access
@@ -70,11 +76,8 @@ module Northstar
 
     # New keys for old ones, sealed.
     def renewed(org_id : Int64, connection : Connection) : String
-      sealed = connection.sealed_keys || raise Provider::Locked.new("It is not connected.")
-      keys = Square::Keys.from_json(Sealed.open(sealed, purpose(org_id, connection.service)))
+      keys = Square::Keys.from_json(opened(org_id, connection.service, sealed(connection)))
       seal(org_id, connection.service, Square.renewed(keys))
-    rescue Sealed::Broken
-      raise Provider::Locked.new(SECRET_CHANGED)
     end
 
     # Notes that a service does not let us in any more, and tells the owners. Nobody is told twice.
@@ -88,6 +91,16 @@ module Northstar
           Outbox.add(org_id, Mailing::KIND, "reconnect-#{found.service}-#{found.revision}-#{person.id}", {letter: "reconnect", personId: person.id, service: found.service})
         end
       end
+    end
+
+    private def sealed(connection : Connection) : String
+      connection.sealed_keys || raise Provider::Locked.new("It is not connected.")
+    end
+
+    private def opened(org_id : Int64, service : String, sealed_keys : String) : String
+      Sealed.open(sealed_keys, purpose(org_id, service))
+    rescue Sealed::Broken
+      raise Provider::Locked.new(SECRET_CHANGED)
     end
 
     private def purpose(org_id : Int64, service : String) : String

@@ -35,11 +35,24 @@ class ConnectBanks < CQL::Migration(20261224000018)
         FOREIGN KEY (org_id, line_id) REFERENCES bank_lines
       )
       SQL
+    # What the server has to ask afterwards when somebody comes back from a bank. Sealed.
+    schema.exec "ALTER TABLE connection_attempts ADD COLUMN visit TEXT"
+    # Keys of accesses that cost money until the service confirms their end.
+    schema.exec <<-SQL
+      CREATE TABLE accesses_ending (
+        org_id BIGINT NOT NULL REFERENCES organizations,
+        id TEXT NOT NULL,
+        service TEXT NOT NULL,
+        sealed_keys TEXT NOT NULL,
+        PRIMARY KEY (org_id, id)
+      )
+      SQL
     schema.exec "CREATE UNIQUE INDEX bank_line_linked_once ON bank_links (org_id, line_id, service, account_id) WHERE live"
   end
 
   def down
-    schema.exec "DROP TABLE bank_links"
+    schema.exec "DROP TABLE bank_links, accesses_ending"
+    schema.exec "ALTER TABLE connection_attempts DROP COLUMN visit"
     schema.exec "DROP INDEX one_bank_at_a_time"
     schema.exec "DELETE FROM connections WHERE service IN ('plaid', 'mercury')"
     schema.exec <<-SQL

@@ -1,7 +1,8 @@
 require "./keeping"
 
 module Northstar
-  # Disconnects. The keys are deleted here whatever the service says, and given back there if it answers.
+  # Disconnects. The keys are deleted here whatever the service says, and given back there if it answers. Where an access
+  # costs money, `LettingGo` keeps asking until it is over.
   class Connections::DestroyService
     include Connections::Keeping
 
@@ -10,7 +11,7 @@ module Northstar
     def call(service : String) : Connections::DestroyResponse
       check_now
       finish_checkouts(service)
-      unfinished = 0
+      unfinished, ending = 0, nil
       connection = change do |books|
         found = books.connection(service)
         Northstar.refuse("not_found", "This is not connected.") if found.nil? || found.status.disconnected?
@@ -19,6 +20,7 @@ module Northstar
         # At PayPal nothing is paid that Northstar does not collect.
         unfinished = left.count { |checkout| checkout.status.pending? || (checkout.status.open? && service != "paypal") }
         left.each { |checkout| books.save_checkout(checkout.copy_with(status: CheckoutStatus::ENDED)) }
+        ending = found.sealed_keys.try { |keys| LettingGo.later(books.org_id, service, keys) } if LettingGo::SERVICES.includes?(service)
         books.save_connection(found.copy_with(
           sealed_keys: nil, status: ConnectionStatus::DISCONNECTED, problem: nil, renew_at: nil, revision: found.revision + 1,
         ))
@@ -26,7 +28,7 @@ module Northstar
       end
       shown = Books.view(@member.org_id) { |books| Connections::ShowResponse.of(books, service) }
       Connections::DestroyResponse.new(
-        connection: shown, revoked: revoked?(connection), shared: Connections.used?(service, connection.account_id), unfinished: unfinished,
+        connection: shown, revoked: ending ? LettingGo.now(@member.org_id, ending) : revoked?(connection), shared: Connections.used?(service, connection.account_id), unfinished: unfinished,
       )
     end
 
