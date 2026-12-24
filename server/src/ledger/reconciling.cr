@@ -8,6 +8,10 @@ module Northstar
     # More choices than any one bank line needs, and few enough that their sum stays a whole number of cents.
     MAX_CHOICES = 200
 
+    def self.plausible_fee?(fee : Cents, gross : Cents) : Bool
+      fee >= 0 && fee.to_i128 * 100 <= gross.to_i128 * MAX_FEE_PERCENT
+    end
+
     private record Explained, entries : Array(JournalEntry), created : Array(CreatedPayment) = [] of CreatedPayment
 
     def initialize(@books : Books, @actor_id : String, @now : Time)
@@ -87,7 +91,7 @@ module Northstar
       Northstar.refuse("unbalanced", "These come to #{Money.format(-missing)} less than #{size}.") if missing < 0
       Northstar.refuse("unbalanced", "These come to #{Money.format(missing)} more than #{size}.") unless line.inward?
       gross = items.sum(&.amount)
-      if (gross - line.size).to_i128 * 100 > gross.to_i128 * MAX_FEE_PERCENT
+      unless Reconciling.plausible_fee?(gross - line.size, gross)
         Northstar.refuse("unbalanced", "#{Money.format(missing)} is missing. That is more than #{MAX_FEE_PERCENT}%, too much for a fee.")
       end
       return if accept_fee

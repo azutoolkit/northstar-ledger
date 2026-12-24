@@ -19,13 +19,34 @@ module Northstar::Specs
     JSON::Any.new(books)
   end
 
+  private def self.judgements(org_id : Int64) : NamedTuple(proposals: Array(JSON::Any), bankLines: Array(JSON::Any))
+    snapshot = SnapshotReader.read(org_id)
+    Books.change(org_id) do |books|
+      assessor, matching = Assessor.new(books), Matching.new(books)
+      proposals = snapshot.proposals.map do |proposal|
+        found = assessor.assess(proposal)
+        json({id: proposal.id, tier: found.tier.value, confidence: found.confidence, approvalsRequired: found.approvals_required,
+              stops: found.stops.map(&.to_s.downcase), passed: found.passed})
+      end
+      lines = snapshot.bank_lines.map do |line|
+        next json({id: line.id}) unless found = matching.suggest(line)
+        json({id: line.id, suggestion: {match: found.match, reason: found.reason, isExact: found.exact}})
+      end
+      {proposals: proposals, bankLines: lines}
+    end
+  end
+
+  private def self.json(value) : JSON::Any
+    JSON.parse(value.to_json)
+  end
+
   describe "The interface and the server" do
     it "start with the same sample company" do
       Company.new.books.should eq JSON.parse(SampleCompany::BOOKS)
     end
 
     WALKS.each do |walk|
-      it "agree on every step of walk #{walk["seed"]}" do
+      it "agree on every step of walk #{walk["seed"]}", tags: ["walks", "part#{walk["seed"].as_i % 3}"] do
         company = Company.new
         walk["steps"].as_a.each_with_index do |step, index|
           response = company.send(step["path"].as_s, step["body"], actor: step["actor"].as_s, method: step["method"].as_s)
@@ -37,6 +58,10 @@ module Northstar::Specs
           else
             {where, answer}.should eq({where, step["outcome"]})
           end
+          next unless judged = step["judged"]?
+          here = judgements(company.org_id)
+          {where, here[:proposals]}.should eq({where, judged["proposals"].as_a})
+          {where, here[:bankLines]}.should eq({where, judged["bankLines"].as_a})
         end
         books = company.books
         expected(JSON.parse(SampleCompany::BOOKS), walk["changes"]).as_h.each do |list, items|

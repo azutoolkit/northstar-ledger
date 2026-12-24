@@ -9,6 +9,7 @@ require "./db/books"
 require "./db/snapshot"
 require "./db/ledger_check"
 require "./db/access"
+require "./ledger/matching"
 require "./http/endpoints"
 require "./http/sample_endpoint"
 

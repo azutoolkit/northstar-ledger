@@ -195,12 +195,18 @@ module Northstar
     getter item_ids : Array(String)
     @[JSON::Field(key: "acceptFee")]
     getter? accept_fee : Bool
+
+    def initialize(@item_ids, @accept_fee)
+    end
   end
 
   # Customers paid, and nobody has recorded it yet.
   struct InvoicesMatch < BankMatch
     getter kind : String = "invoices"
     getter allocations : Array(Allocation)
+
+    def initialize(@allocations)
+    end
   end
 
   # Something with no document, such as a bank fee.
@@ -229,6 +235,18 @@ module Northstar
   record ClearingItem, id : String, inward : Bool, amount : Cents, fee : Cents, bank_line_id : String? do
     def net : Cents
       amount - fee
+    end
+  end
+
+  # The same, with what a person would call it.
+  record WaitingItem, id : String, inward : Bool, name : String, detail : String, on : Day, amount : Cents, fee : Cents do
+    def net : Cents
+      amount - fee
+    end
+
+    # "Oakline Grocers, invoice 1008"
+    def label : String
+      "#{name}, #{detail[0].downcase}#{detail[1..]}"
     end
   end
 

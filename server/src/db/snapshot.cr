@@ -2,7 +2,6 @@ require "./books"
 
 module Northstar
   value LineRow, entry_id : String, account : String, debit : Cents, credit : Cents
-  value PaymentRow, id : String, invoice_id : String, on : Day, amount : Cents, entry_id : String, bank_line_id : String?
   value CreditRow, id : String, invoice_id : String, on : Day, amount : Cents, reason : String, entry_id : String
 
   # Reads everything one organization has, as of one moment.

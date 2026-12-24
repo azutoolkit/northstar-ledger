@@ -6,6 +6,7 @@ import { type Command, applyCommand } from "@/ledger/commands";
 import { type Invoice, type InvoiceTerms, invoiceDue } from "@/ledger/invoices";
 import { suggestMatch } from "@/ledger/matching";
 import { cents } from "@/ledger/money";
+import { assess } from "@/ledger/policy";
 import { NOW, TODAY } from "./clock";
 import { callFor } from "./http-client";
 import { sampleBooks } from "./seed";
@@ -20,6 +21,7 @@ const WALKS = "../../server/spec/fixtures/walks.json";
 
 const WALK_COUNT = 12;
 const STEPS = 60;
+const JUDGE_EVERY = 10;
 
 /** Small and repeatable (mulberry32). */
 function randomFrom(seed: number): () => number {
@@ -160,16 +162,31 @@ function changes(from: Books, to: Books) {
 }
 const LISTS = ["vendors", "journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments"] as const;
 
+/** What may happen by itself: how each bill is judged, and what each bank line is taken for. */
+function judge(books: Books) {
+  return {
+    proposals: books.proposals.map((proposal) => {
+      const { tier, confidence, approvalsRequired, stops, signals } = assess(books, proposal);
+      return { id: proposal.id, tier, confidence, approvalsRequired, stops: stops.map(({ kind }) => kind), passed: signals.filter(({ passed }) => passed).map(({ id }) => id) };
+    }),
+    bankLines: books.bankLines.map((line) => {
+      const suggestion = suggestMatch(books, line);
+      return { id: line.id, ...(suggestion ? { suggestion } : {}) };
+    }),
+  };
+}
+
 function walk(seed: number) {
   const start = sampleBooks();
   const walker = new Walker(seed);
   let books = start;
-  const steps = Array.from({ length: STEPS }, () => {
+  const steps = Array.from({ length: STEPS }, (_, index) => {
     const actor = walker.actor();
     const command = walker.next(books);
     const applied = applyCommand(books, command, { actorId: actor, now: NOW });
     if (applied.ok) books = applied.value.books;
-    return { actor, type: command.type, ...callFor(command), ...(applied.ok ? { outcome: applied.value.outcome } : { error: applied.error }) };
+    const judged = index % JUDGE_EVERY === 0 ? { judged: judge(books) } : {};
+    return { actor, type: command.type, ...callFor(command), ...(applied.ok ? { outcome: applied.value.outcome } : { error: applied.error }), ...judged };
   });
   return { seed, steps, changes: changes(start, books) };
 }
@@ -192,6 +209,11 @@ describe("what the server is held to", () => {
       "already_decided", "bank_unverified", "duplicate_bill", "invalid_input", "not_found", "not_reversible", "overpaid", "period_closed",
       "same_approver", "stale", "unbalanced", "wrong_state",
     ]);
+    const judged = steps.flatMap((step) => ("judged" in step && step.judged ? [step.judged] : []));
+    expect(new Set(judged.flatMap(({ proposals }) => proposals.map(({ tier }) => tier)))).toEqual(new Set([1, 2, 3]));
+    const suggested = judged.flatMap(({ bankLines }) => bankLines.flatMap((line) => ("suggestion" in line && line.suggestion ? [line.suggestion] : [])));
+    expect(new Set(suggested.map(({ match }) => match.kind))).toEqual(new Set(["clearing", "invoices", "account"]));
+    expect(new Set(suggested.map(({ isExact }) => isExact))).toEqual(new Set([true, false]));
     await expect(`${JSON.stringify({ walks })}\n`).toMatchFileSnapshot(WALKS);
   });
 });

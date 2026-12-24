@@ -1,5 +1,6 @@
 require "./journal_poster"
 require "./outcomes"
+require "./assessment"
 
 module Northstar
   # Decisions on the bills agents propose.
@@ -76,16 +77,13 @@ module Northstar
 
     # What must be resolved before anybody can approve.
     private def check_stops(proposal : Proposal) : Nil
-      number = proposal.bill_number.downcase
-      if duplicate = @books.other_bills(proposal).find { |bill| bill.number.downcase == number }
+      assessor = Assessor.new(@books)
+      if duplicate = assessor.duplicate_of(proposal)
         Northstar.refuse("duplicate_bill", "Bill #{duplicate.number} is already in the books.")
       end
-      vendor = @books.vendor(proposal.vendor_id)
-      if vendor && vendor.bank_last4 != proposal.bank_last4 && proposal.bank_verified_by.nil?
-        Northstar.refuse("bank_unverified", "Confirm the new bank details with the vendor first.")
-      end
-      return if @books.period_open?(proposal.posting_date)
-      Northstar.refuse("period_closed", "The posting date is in a closed period.")
+      stops = assessor.stops(proposal)
+      Northstar.refuse("bank_unverified", "Confirm the new bank details with the vendor first.") if stops.includes?(Assessment::Stop::Bank)
+      Northstar.refuse("period_closed", "The posting date is in a closed period.") if stops.includes?(Assessment::Stop::Period)
     end
 
     private def approvals_required(proposal : Proposal) : Int32

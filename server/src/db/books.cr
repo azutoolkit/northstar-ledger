@@ -20,6 +20,8 @@ module Northstar
     end
   end
 
+  value PaymentRow, id : String, invoice_id : String, on : Day, amount : Cents, entry_id : String, bank_line_id : String?
+
   # A command that was done, and what it answered.
   value Receipt, actor_id : String, command : JSON::Any, outcome : JSON::Any
 
@@ -186,6 +188,12 @@ module Northstar
       )
     end
 
+    # Every invoice with something left to pay, the first due first.
+    def open_invoices : Array(Invoice)
+      open = ordered(:invoices).where(state: InvoiceState::ISSUED.to_s).where("paid_cents + credited_cents < total_cents").all(as: Invoice)
+      open.compact_map { |row| invoice(row.id) }.sort_by!(&.due_date)
+    end
+
     def last_invoice_number : Int32?
       rows(:invoices).select(:number).where_not_null(:number).order(number: :desc).limit(1).first(as: Int32)
     end
@@ -274,6 +282,47 @@ module Northstar
       payments.map { |item| ClearingItem.new(item.id, true, item.amount, 0_i64, item.bank_line_id) } +
         batches.map { |item| ClearingItem.new(item.id, true, item.amount, item.fee, item.bank_line_id) } +
         bills.map { |item| ClearingItem.new(item.id, false, item.amount, 0_i64, item.bank_line_id) }
+    end
+
+    # Money on its way that no bank line has settled, oldest first.
+    def waiting_items : Array(WaitingItem)
+      (waiting_payments + waiting_batches + waiting_bill_payments).sort_by(&.on)
+    end
+
+    # In the order a clerk would read them: by invoice, then as they were paid.
+    private def waiting_payments : Array(WaitingItem)
+      payments = ordered(:invoice_payments).where(reversal_id: nil, bank_line_id: nil).all(as: PaymentRow)
+      return [] of WaitingItem if payments.empty?
+      invoices = ordered(:invoices).where(id: payments.map(&.invoice_id).uniq!).all(as: Invoice)
+      paid = payments.group_by(&.invoice_id)
+      invoices.flat_map do |invoice|
+        paid[invoice.id].map do |row|
+          WaitingItem.new(row.id, true, customer(invoice.customer_id).try(&.name) || "", "Invoice #{invoice.number}", row.on, row.amount, 0_i64)
+        end
+      end
+    end
+
+    private def waiting_batches : Array(WaitingItem)
+      ordered(:card_batches).where(bank_line_id: nil).all(as: CardBatch).map do |batch|
+        WaitingItem.new(batch.id, true, "Card sales", "Weekly payout", batch.on, batch.amount, batch.fee)
+      end
+    end
+
+    private def waiting_bill_payments : Array(WaitingItem)
+      ordered(:bill_payments).where(bank_line_id: nil).all(as: BillPayment).map do |payment|
+        paid = bill(payment.bill_id)
+        name = paid.try { |found| vendor(found.vendor_id) }.try(&.name)
+        WaitingItem.new(payment.id, false, name || "", "Bill #{paid.try(&.number)}", payment.on, payment.amount, 0_i64)
+      end
+    end
+
+    # What a line with the same words, going the same way, was last charged to.
+    def last_account_match(line : BankLine) : AccountMatch?
+      wanted = Matching.plain(line.description)
+      rows(:bank_lines).where_not_null(:match).order(position: :desc).all(as: BankLine).each do |other|
+        how = other.match.try(&.how)
+        return how if how.is_a?(AccountMatch) && other.inward? == line.inward? && Matching.plain(other.description) == wanted
+      end
     end
 
     # Points clearing items at the bank line that settled them, or frees them again. An invoice whose payment moved

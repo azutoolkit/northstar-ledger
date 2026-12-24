@@ -7,7 +7,7 @@ module Northstar
   module SampleCompany
     extend self
 
-    # Written by `scripts/export-sample.ts` from the interface's own sample.
+    # Written by `src/data/server-fixtures.test.ts` from the interface's own sample.
     BOOKS = {{ read_file("#{__DIR__}/sample_books.json") }}
     NOW   = Time.utc(2026, 12, 24, 14, 20)
 
