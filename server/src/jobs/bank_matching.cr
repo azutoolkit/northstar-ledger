@@ -17,11 +17,14 @@ module Northstar
       Books.change(item.org_id) do |books|
         next unless books.policy.auto_match
         lines = books.new_bank_lines(after: item.input["after"].as_i64, limit: BATCH)
-        waiting = books.waiting_items
+        waiting, payouts = books.waiting_items, books.waiting_payouts
         lines.each do |row|
           line = books.bank_line(row.id) || next
-          only = Matching.exact(line, waiting) || next
-          waiting.delete(only) if match(books, line, ClearingMatch.new([only.id], accept_fee: false))
+          case only = Matching.exact(line, waiting, payouts, books)
+          in ClearingItem then waiting.delete(only) if match(books, line, ClearingMatch.new([only.id], accept_fee: false))
+          in Payout       then payouts.delete(only) if match(books, line, PayoutMatch.new(only.id))
+          in Nil          then next
+          end
         end
         ask(books, after: lines.last.position) if lines.size == BATCH
       end

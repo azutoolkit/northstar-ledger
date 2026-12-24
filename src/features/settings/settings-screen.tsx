@@ -6,6 +6,7 @@ import { linkStyle } from "@/features/shared/link-style";
 import { Page } from "@/features/shared/page";
 import { Automation, Limits } from "./policy-settings";
 import { Account } from "./account";
+import { Connections } from "./connections";
 import { Company } from "./company";
 import { Customers } from "./customers";
 import { InvoiceLook } from "./invoice-look";
@@ -24,6 +25,13 @@ export function SettingsScreen() {
           {/* Typed limits start over when somebody else changes them. */}
           <Limits key={[policy.autoLimit, policy.minConfidence, policy.dualApprovalAbove, policy.salesTaxBps, isOwner].join()} policy={policy} isOwner={isOwner} />
           <InvoiceLook key={[letterhead.color, letterhead.address, letterhead.instructions].join()} letterhead={letterhead} salesTaxBps={policy.salesTaxBps} isOwner={isOwner} />
+          {ON_SERVER && !sample ? (
+            <Connections isOwner={isOwner} />
+          ) : (
+            <Group title="Connections">
+              <p className="px-3 text-pretty text-muted">{ON_SERVER ? "A sample company has nothing to connect. A real one" : "Connections need the server. With it, a company"} connects Square or PayPal here, and its customers pay invoices online.</p>
+            </Group>
+          )}
           <Customers customers={customers} />
           {ON_SERVER && !sample ? (
             <>

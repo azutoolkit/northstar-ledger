@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NOW, TODAY } from "@/data/clock";
 import { sampleBooks } from "@/data/seed";
+import { serviceBooks } from "@/data/service-books";
 import { concernsOf } from "@/features/overview/attention";
 import { scaleFor } from "@/features/overview/scale";
 import { activityOf, resultOf, revenueOf, spendingOf } from "@/ledger/activity";
@@ -70,6 +71,17 @@ describe("what needs attention", () => {
     const broke: Books = { ...books, balances: { ...books.balances, "1010": cents(100), "2010": ZERO } };
     expect(concerns(broke).slice(0, 2).map(({ title }) => title)).toEqual(["The ledger and the documents disagree", expect.stringMatching(/^Cash could run out on /)]);
     expect(concerns(books)[0]?.title).toMatch(/stopped$/);
+  });
+
+  it("names what only a person can explain about money at a service", () => {
+    const found = concerns(serviceBooks()).filter(({ title }) => title.endsWith("an explanation"));
+    expect(found.map(({ title, href }) => [title, href])).toEqual([
+      ["1 disputed payment needs an explanation", "/bank?movement=mv-dispute"],
+      ["3 refunds need an explanation", "/bank"],
+      ["1 payment came without an open invoice and needs an explanation", "/bank?movement=mv-twice"],
+      ["2 other amounts at a payment service need an explanation", "/bank"],
+    ]);
+    expect(found.at(-1)?.names).toEqual(["Square"]);
   });
 
   it("is nothing when nothing waits", () => {

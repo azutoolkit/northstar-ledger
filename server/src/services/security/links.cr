@@ -20,6 +20,18 @@ module Northstar
       {kind, token}
     end
 
+    # A link handed over in person takes the place of the mails still waiting to bring one: a mail that is written later
+    # would end it. One that is being written right now is waited for, so the link made here is always the last.
+    def print(org_id : Int64, person_id : String) : String
+      DATABASE.transaction do
+        DATABASE.with_connection(&.exec(<<-SQL, org_id, person_id))
+          UPDATE job_outbox SET done_at = now()
+          WHERE org_id = $1 AND kind = 'mail' AND done_at IS NULL AND input @> jsonb_build_object('letter', 'link', 'personId', $2::text)
+          SQL
+        issue(org_id, person_id).last
+      end.as(String)
+    end
+
     def find(token : String) : LinkRow?
       row = DATABASE.query.from(:links).where(digest: digest(token)).first(as: LinkRow)
       row if row && row.expires_at > Azu::Clock.now

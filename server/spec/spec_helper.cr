@@ -24,7 +24,13 @@ module Northstar::Specs
     @client = Azu::Testing::Client.new(APP, Northstar.handlers(APP))
     @keys = 0
 
-    def initialize
+    # The company the interface shows, or one with other books.
+    def initialize(start : Snapshot? = nil)
+      if start
+        @org_id = Samples::CreateService.new.call(start)
+        @client.cookies["northstar"] = Access.issue(@org_id, start.people.find!(&.owner?).id)
+        return
+      end
       @client.post("/v1/sample", json: {} of String => String, headers: {"X-Requested-With" => "northstar"})
       @org_id = Access.member(token).as(Member).org_id
     end

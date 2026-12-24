@@ -293,6 +293,45 @@ module Northstar
       text :bank_line_id, null: true
       text :reversal_id, null: true
       bigint :position, null: true
+      text :service, null: true
+      text :outside_id, null: true
+      bigint :fee_cents, null: true
+      text :payout_id, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :payouts do
+      bigint :org_id
+      text :id
+      text :service
+      text :account_id
+      text :outside_id
+      date :on_date
+      bigint :amount_cents
+      bigint :left_cents
+      boolean :passed_on, null: true
+      text :previous_id, null: true
+      text :status
+      text :bank_line_id, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :movements do
+      bigint :org_id
+      text :id
+      text :service
+      text :outside_id
+      text :kind
+      date :on_date
+      bigint :amount_cents
+      bigint :fee_cents
+      text :invoice_id, null: true
+      text :payout_id, null: true
+      text :bank_line_id, null: true
+      json :posted, null: true
+      integer :revision
+      bigint :position, null: true
       primary_key [:org_id, :id]
     end
 
@@ -322,6 +361,49 @@ module Northstar
       text :proposal_id, null: true
       text :added_by
       timestamptz :added_at
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :connections do
+      bigint :org_id
+      text :service
+      text :account_id
+      text :account_name
+      text :place_id, null: true
+      json :places
+      text :sealed_keys, null: true
+      text :status
+      text :problem, null: true
+      text :connected_by
+      timestamptz :connected_at
+      timestamptz :began_at
+      timestamptz :renew_at, null: true
+      timestamptz :worked_at, null: true
+      timestamptz :synced_until, null: true
+      integer :revision
+      primary_key [:org_id, :service]
+    end
+
+    table :connection_attempts do
+      primary :digest, String, auto_increment: false
+      bigint :org_id
+      text :person_id
+      text :service
+      timestamptz :expires_at
+    end
+
+    table :checkouts do
+      bigint :org_id
+      text :id
+      text :invoice_id
+      text :service
+      bigint :amount_cents
+      text :status
+      text :outside_id, null: true
+      text :link_id, null: true
+      text :address, null: true
+      timestamptz :started_at
       bigint :position, null: true
       primary_key [:org_id, :id]
     end

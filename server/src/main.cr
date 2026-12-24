@@ -46,8 +46,7 @@ module Northstar::Main
     Safety.check_links
     person = Accounts.person_at(Accounts.plain(email))
     return 1.tap { STDERR.puts "Nobody has this address." } unless person
-    _, token = Links.issue(person.org_id, person.id)
-    puts "#{Letters.address}/choose-password##{token}"
+    puts "#{Letters.address}/choose-password##{Links.print(person.org_id, person.id)}"
     0
   end
 

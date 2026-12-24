@@ -1,3 +1,4 @@
+DELETE /v1/connections/:service owner forbidden 16384
 DELETE /v1/people/:id owner forbidden 65536
 DELETE /v1/session viewer  16384
 GET /v1/activity viewer forbidden
@@ -6,6 +7,7 @@ GET /v1/bank-lines/:id viewer forbidden
 GET /v1/bills viewer forbidden
 GET /v1/bills/:id viewer forbidden
 GET /v1/books viewer forbidden
+GET /v1/connections viewer forbidden
 GET /v1/documents/:id/file viewer forbidden
 GET /v1/door public
 GET /v1/entries viewer forbidden
@@ -25,6 +27,10 @@ POST /v1/bank-lines/:id/unmatch bookkeeper forbidden 65536
 POST /v1/bank-lines/import bookkeeper forbidden 4194304
 POST /v1/bills/:id/payments bookkeeper forbidden 65536
 POST /v1/bills/:id/payments/:payment_id/reverse bookkeeper forbidden 65536
+POST /v1/connections/:service/begin owner forbidden 16384
+POST /v1/connections/:service/place owner forbidden 16384
+POST /v1/connections/finish owner forbidden 16384
+POST /v1/connections/paypal owner forbidden 16384
 POST /v1/customers bookkeeper forbidden 65536
 POST /v1/documents bookkeeper forbidden 14680064
 POST /v1/documents/:id/dismiss bookkeeper forbidden 65536
@@ -40,6 +46,8 @@ POST /v1/invoices/:id/void bookkeeper forbidden 65536
 POST /v1/invoices/:id/write-off bookkeeper forbidden 65536
 POST /v1/links/look public  16384
 POST /v1/links/use public  16384
+POST /v1/movements/:id/post bookkeeper forbidden 65536
+POST /v1/movements/:id/reopen bookkeeper forbidden 65536
 POST /v1/opening owner forbidden 1048576
 POST /v1/opening/list owner forbidden 2097152
 POST /v1/opening/take-back owner forbidden 65536
@@ -54,7 +62,9 @@ POST /v1/proposals/:id/undo bookkeeper forbidden 65536
 POST /v1/sample public  16384
 POST /v1/search viewer forbidden
 POST /v1/session public  16384
+POST /v1/shared-invoices/confirm public  16384
 POST /v1/shared-invoices/look public  16384
+POST /v1/shared-invoices/pay public  16384
 POST /v1/shared-invoices/pdf public  16384
 POST /v1/two-step viewer forbidden 16384
 POST /v1/two-step/off viewer forbidden 16384

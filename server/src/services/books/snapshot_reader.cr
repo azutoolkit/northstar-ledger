@@ -90,6 +90,8 @@ module Northstar
         bank_lines: slice.bank_lines,
         card_batches: slice.card_batches,
         bill_payments: slice.bill_payments,
+        payouts: slice.payouts,
+        movements: slice.movements,
         documents: unfinished_documents(org_id),
         matching: matching?(org_id),
       )
@@ -115,6 +117,8 @@ module Northstar
         bank_lines: in_order(among(org_id, :bank_lines, ids[Selection::List::BankLines])).all(as: BankLine),
         card_batches: in_order(among(org_id, :card_batches, ids[Selection::List::CardBatches])).all(as: CardBatch),
         bill_payments: in_order(among(org_id, :bill_payments, ids[Selection::List::BillPayments])).where(reversal_id: nil).all(as: BillPayment),
+        payouts: in_order(among(org_id, :payouts, ids[Selection::List::Payouts])).all(as: Payout),
+        movements: in_order(among(org_id, :movements, ids[Selection::List::Movements])).all(as: Movement),
       )
     end
 
@@ -139,7 +143,10 @@ module Northstar
       in_order(among(org_id, :invoices, ids)).all(as: Invoice).map do |invoice|
         invoice.copy_with(
           payments: (payments[invoice.id]? || [] of PaymentRow).map do |row|
-            InvoicePayment.new(id: row.id, on: row.on, amount: row.amount, entry_id: row.entry_id, bank_line_id: row.bank_line_id)
+            InvoicePayment.new(
+              id: row.id, on: row.on, amount: row.amount, entry_id: row.entry_id, bank_line_id: row.bank_line_id,
+              service: row.service, fee: row.fee, payout_id: row.payout_id,
+            )
           end,
           credits: (credits[invoice.id]? || [] of CreditRow).map do |row|
             CreditNote.new(id: row.id, on: row.on, amount: row.amount, reason: row.reason, entry_id: row.entry_id)

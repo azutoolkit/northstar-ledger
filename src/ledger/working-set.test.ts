@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { NOW, TODAY } from "@/data/clock";
 import { sampleBooks } from "@/data/seed";
+import { serviceBooks } from "@/data/service-books";
+import { ServiceWalker } from "@/data/service-walker";
 import { Walker } from "@/data/walker";
 import { cashBalance, unmatchedLines, waitingItems } from "./bank";
 import { type Books, GROWING, findById } from "./books";
@@ -13,11 +15,14 @@ import { closureOf, withMore, workingSet } from "./working-set";
 
 const SEEDS = Array.from({ length: 12 }, (_, index) => index + 101);
 const STEPS = 80;
+/** From here on, the company is paid online. */
+const ONLINE = 200;
+const ALL_SEEDS = [...SEEDS, ...SEEDS.map((seed) => seed + ONLINE)];
 
 /** Books that commands were let loose on, with the command that came next. */
 function* walk(seed: number, steps = STEPS): Generator<{ readonly books: Books; readonly command: Command; readonly actorId: string }> {
-  const walker = new Walker(seed);
-  let books = sampleBooks();
+  const walker = seed > ONLINE ? new ServiceWalker(seed) : new Walker(seed);
+  let books = seed > ONLINE ? serviceBooks() : sampleBooks();
   for (let step = 0; step < steps; step += 1) {
     const actorId = walker.actor();
     const command = walker.next(books);
@@ -42,11 +47,11 @@ function answers(books: Books) {
 }
 
 describe("the part of the books that matters now", () => {
-  it.each(SEEDS)("answers everything as the whole does, walk %i", (seed) => {
+  it.each(ALL_SEEDS)("answers everything as the whole does, walk %i", (seed) => {
     for (const { books } of walk(seed)) expect(answers(workingSet(books, NOW))).toEqual(answers(books));
   });
 
-  it.each(SEEDS)("with one document opened, does what the whole does, walk %i", (seed) => {
+  it.each(ALL_SEEDS)("with one document opened, does what the whole does, walk %i", (seed) => {
     for (const { books, command, actorId } of walk(seed)) {
       const subject = subjectOf(command);
       const part = withMore(workingSet(books, NOW), subject ? [closureOf(books, { [subject.list]: [subject.id] })] : []);

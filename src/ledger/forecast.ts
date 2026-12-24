@@ -2,6 +2,7 @@ import { cashBalance, netOf, waitingItems } from "./bank";
 import { type Books, amountDue, vendorName, customerName } from "./books";
 import { type IsoDate, addDays, daysBetween } from "./calendar";
 import { invoiceDue } from "./invoices";
+import { comingFromServices } from "./payouts";
 import { type Cents, ZERO, add, subtract, sumBy } from "./money";
 
 /** Money that will come in, above zero, or go out, below it. */
@@ -50,7 +51,7 @@ export function cashAhead(books: Books, today: IsoDate): CashAhead {
     const moved = byDay.get(on) ?? [];
     return { on, balance: add(balance, sumBy(moved, ({ amount }) => amount)), movements: moved };
   };
-  let last = after(add(cashBalance(books), onTheWay), today);
+  let last = after(add(add(cashBalance(books), onTheWay), comingFromServices(books)), today);
   const days = [last];
   for (let index = 1; index <= DAYS; index++) {
     last = after(last.balance, addDays(today, index));

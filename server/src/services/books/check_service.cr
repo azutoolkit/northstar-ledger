@@ -3,6 +3,11 @@ module Northstar
   module Books::CheckService
     extend self
 
+    # Of a payout: what it left at the service has reached the bank with the one after it.
+    PASSED_ON = <<-SQL
+      EXISTS (SELECT 1 FROM payouts after WHERE after.org_id = payout.org_id AND after.previous_id = payout.id AND after.bank_line_id IS NOT NULL)
+      SQL
+
     # What an account's balance must equal: the documents still open.
     CONTROLS = {
       "1020" => "SELECT SUM(total_cents - paid_cents - credited_cents) FROM invoices WHERE org_id = $1 AND state = 'ISSUED'",
@@ -11,6 +16,8 @@ module Northstar
         SELECT SUM(amount) FROM (
           SELECT amount_cents AS amount FROM invoice_payments WHERE org_id = $1 AND bank_line_id IS NULL AND reversal_id IS NULL
           UNION ALL SELECT amount_cents FROM card_batches WHERE org_id = $1 AND bank_line_id IS NULL
+          UNION ALL SELECT amount_cents FROM movements WHERE org_id = $1 AND bank_line_id IS NULL AND posted IS NOT NULL
+          UNION ALL SELECT left_cents FROM payouts payout WHERE org_id = $1 AND bank_line_id IS NOT NULL AND NOT #{PASSED_ON}
         ) AS on_the_way
         SQL
       "2020" => "SELECT -SUM(amount_cents) FROM bill_payments WHERE org_id = $1 AND bank_line_id IS NULL AND reversal_id IS NULL",
@@ -38,6 +45,17 @@ module Northstar
       ) ORDER BY bill.id
       SQL
 
+    # What came in and was not kept must be what went out or stayed.
+    MISPAID_OUT = <<-SQL
+      SELECT payout.id FROM payouts payout WHERE payout.org_id = $1 AND payout.status = 'SENT' AND (
+        payout.amount_cents + payout.left_cents <> (
+          COALESCE((SELECT left_cents FROM payouts WHERE org_id = $1 AND id = payout.previous_id), 0) +
+          (SELECT COALESCE(SUM(amount_cents - fee_cents), 0) FROM invoice_payments WHERE org_id = $1 AND payout_id = payout.id) +
+          (SELECT COALESCE(SUM(amount_cents - fee_cents), 0) FROM movements WHERE org_id = $1 AND payout_id = payout.id)
+        ) OR COALESCE(payout.passed_on, FALSE) <> #{PASSED_ON}
+      ) ORDER BY payout.id
+      SQL
+
     MISKEPT = <<-SQL
       SELECT COALESCE(kept.account, line.account) FROM (SELECT * FROM account_balances WHERE org_id = $1) AS kept
       FULL JOIN (SELECT account, SUM(debit_cents - credit_cents) AS total FROM journal_lines WHERE org_id = $1 GROUP BY account) AS line
@@ -61,6 +79,7 @@ module Northstar
         found << "#{Chart.find(account).name} is #{Money.format(balance)}, and its documents come to #{Money.format(expected)}"
       end
       found.concat ids(MISPAID, org_id).map { |id| "Bill #{id} does not agree with its payments" }
+      found.concat ids(MISPAID_OUT, org_id).map { |id| "Payout #{id} does not agree with what is in it" }
       found.concat ids(MISKEPT, org_id).map { |code| "The kept balance of #{Chart.find(code).name} is not the sum of its lines" }
       kept = amount("SELECT bank_balance_cents - bank_opening_cents FROM organizations WHERE id = $1", org_id)
       found << "The kept bank balance is not the sum of the bank's lines" unless kept == amount("SELECT SUM(amount_cents) FROM bank_lines WHERE org_id = $1", org_id)

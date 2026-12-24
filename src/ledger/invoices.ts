@@ -1,6 +1,8 @@
+import type { AccountCode } from "./accounts";
 import { type IsoDate, daysBetween } from "./calendar";
 import { type JournalLine, credit, debit } from "./journal";
 import { type Cents, ZERO, add, cents, share, subtract, sumBy } from "./money";
+import type { Service } from "./payouts";
 
 export interface Customer {
   readonly id: string;
@@ -34,6 +36,11 @@ export interface InvoicePayment {
   readonly entryId: string;
   /** The bank line it arrived in. Until there is one, the money waits in AR Clearing. */
   readonly bankLineId?: string;
+  /** Who took it, when the customer paid online. It reaches the bank in a payout. */
+  readonly service?: Service;
+  /** What the service kept. Missing until the service has worked it out. */
+  readonly fee?: Cents;
+  readonly payoutId?: string;
 }
 
 export interface CreditNote {
@@ -92,13 +99,14 @@ export const issueLines = (invoice: Priced): readonly JournalLine[] =>
 /** The customer has paid, but the bank does not have it yet. */
 export const paymentLines = (amount: Cents): readonly JournalLine[] => [debit("1030", amount), credit("1020", amount)];
 
-/** Tax is worked out on everything credited so far, so several notes together return exactly the tax charged. */
-export function creditLines(invoice: Invoice, amount: Cents): readonly JournalLine[] {
-  const taxOn = (credited: Cents): Cents => share(credited, salesTax(invoice), invoiceTotal(invoice));
-  const before = amountCredited(invoice);
+/** Tax is worked out on everything returned so far, so several returns together give back exactly the tax charged. */
+export function returnLines(invoice: Priced, before: Cents, amount: Cents, from: AccountCode): readonly JournalLine[] {
+  const taxOn = (returned: Cents): Cents => share(returned, salesTax(invoice), invoiceTotal(invoice));
   const tax = subtract(taxOn(add(before, amount)), taxOn(before));
-  return withoutZeros([debit("4020", subtract(amount, tax)), debit("2100", tax), credit("1020", amount)]);
+  return withoutZeros([debit("4020", subtract(amount, tax)), debit("2100", tax), credit(from, amount)]);
 }
+
+export const creditLines = (invoice: Invoice, amount: Cents): readonly JournalLine[] => returnLines(invoice, amountCredited(invoice), amount, "1020");
 
 export const writeOffLines = (amount: Cents): readonly JournalLine[] => [debit("1025", amount), credit("1020", amount)];
 

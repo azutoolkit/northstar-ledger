@@ -9,11 +9,17 @@ module Northstar::Specs
 
   # How the program ends that is started with these settings, and what it says.
   private def self.ending(command : String, **settings) : String
+    given = {} of String => String
+    settings.each { |name, value| given[name.to_s.upcase] = value }
+    ending(command, given)
+  end
+
+  private def self.ending(command : String, settings : Hash(String, String)) : String
     environment = {
       "DATABASE_URL" => OWNER_URL, "REDIS_URL" => WorkerProcess::REDIS, "CRYSTAL_ENV" => "production", "MAIL_URL" => "smtp://user:pass@127.0.0.1:1",
       "NORTHSTAR_SAMPLE" => "false", "HOST" => "127.0.0.1", "PORT" => "0", "LOG_LEVEL" => "error", "NORTHSTAR_URL" => "https://books.example.com",
     }
-    settings.each { |name, value| environment[name.to_s.upcase] = value }
+    environment.merge!(settings)
     said = IO::Memory.new
     process = Process.new(WorkerProcess::BINARY, [command], env: environment, output: said, error: said)
     ended = Channel(Process::Status).new(1)
@@ -64,6 +70,13 @@ module Northstar::Specs
       ["", "http://books.example.com"].each do |address|
         ending("work", DATABASE_URL: SERVER_URL, REDIS_URL: safe, MAIL_FROM: "books@example.com", NORTHSTAR_URL: address).should match(/refused: .*Set NORTHSTAR_URL/)
       end
+    end
+
+    it "in production takes no play money, and sends nobody to a stand-in" do
+      {"PAYMENTS_SANDBOX" => "true", "SQUARE_APP_ID" => "sandbox-sq0idb-x"}.each do |name, value|
+        ending("serve", {name => value, "DATABASE_URL" => SERVER_URL}).should match(/refused: .*play money/)
+      end
+      ending("serve", {"PAYPAL_URL" => "http://127.0.0.1:1", "DATABASE_URL" => SERVER_URL}).should match(/refused: .*Remove PAYPAL_URL/)
     end
 
     it "in production needs a password for Redis, and no sample" do

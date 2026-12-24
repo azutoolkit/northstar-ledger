@@ -5,6 +5,7 @@ import { useLedger } from "@/data/use-ledger";
 import { accountOf } from "@/ledger/accounts";
 import { type BankLine, clearingItems, itemLabel } from "@/ledger/bank";
 import { type Books, personName } from "@/ledger/books";
+import { SERVICE_NAMES, payoutDetail } from "@/ledger/payouts";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { Facts } from "@/features/shared/facts";
 import { dateTime } from "@/features/shared/format";
@@ -13,6 +14,7 @@ import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
 import { DrawerLayout } from "@/ui/sheet";
 import { lineEntries, lineSubtitle } from "./describe";
+import { PayoutContents } from "./payout-details";
 import { useBankCommands } from "./use-bank-commands";
 
 interface MatchedLineProps {
@@ -25,6 +27,7 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
   const { mayChange } = useLedger();
   const { send } = useBankCommands();
   const settled = clearingItems(books).filter((item) => item.bankLineId === line.id);
+  const payout = books.payouts.find((candidate) => candidate.bankLineId === line.id);
   return (
     <DrawerLayout
       title={line.description}
@@ -42,8 +45,9 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
       </div>
       <Facts
         items={[
-          match.how.kind === "account"
-            ? ["Account", accountOf(match.how.account).name]
+          ...(payout ? [[`${SERVICE_NAMES[payout.service]} payout`, payoutDetail(books, payout)] as const] : []),
+          ...(payout ? [] : [match.how.kind === "account"
+            ? ["Account", accountOf(match.how.account).name] as const
             : [
                 "Explained by",
                 <ul key="items" className="space-y-1">
@@ -53,11 +57,12 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
                     </li>
                   ))}
                 </ul>,
-              ],
+              ] as const]),
           ["Matched by", personName(books, match.by)],
           ["Matched on", dateTime(match.at)],
         ]}
       />
+      {payout && <PayoutContents books={books} payout={payout} />}
       <EntryHistory books={books} entries={lineEntries(books, line)} />
     </DrawerLayout>
   );

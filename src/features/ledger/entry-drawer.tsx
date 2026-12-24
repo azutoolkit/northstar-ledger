@@ -7,6 +7,7 @@ import { type Books, findById, personName } from "@/ledger/books";
 import { reversibleBill } from "@/ledger/commands";
 import { invoiceNumber } from "@/ledger/invoices";
 import { type JournalEntry, type SourceType, findReversal, totalDebit } from "@/ledger/journal";
+import { movementLabel } from "@/ledger/payouts";
 import { Facts, Section } from "@/features/shared/facts";
 import { dateTime, longDate } from "@/features/shared/format";
 import { JournalPreview } from "@/features/shared/journal-preview";
@@ -27,6 +28,7 @@ export const SOURCE_LABELS: Readonly<Record<SourceType, string>> = {
   CARD_SALES: "Card sales",
   BANK: "Bank line",
   BILL: "Vendor bill",
+  MOVEMENT: "Payment service",
   BILL_PAYMENT: "Bill payment",
   REVERSAL: "Reversal",
 };
@@ -59,6 +61,7 @@ function Entry({ books, entry, onOpen }: { readonly books: Books; readonly entry
   const bill = findById(books.bills, entry.source.id);
   const invoice = findById(books.invoices, entry.source.id);
   const line = findById(books.bankLines, entry.source.id);
+  const movement = findById(books.movements, entry.source.id);
   const entryLink = (target: JournalEntry): ReactNode => (
     <button type="button" className={`figures ${linkStyle}`} onClick={() => onOpen(target.id)}>
       {target.number}
@@ -73,6 +76,7 @@ function Entry({ books, entry, onOpen }: { readonly books: Books; readonly entry
   if (bill) facts.push(["Bill", <Link key="bill" href={`/bills?bill=${bill.id}`} className={linkStyle}>{bill.number}</Link>]);
   if (invoice) facts.push(["Invoice", <Link key="invoice" href={`/invoices?invoice=${invoice.id}`} className={linkStyle}>{invoiceNumber(invoice)}</Link>]);
   if (line) facts.push(["Bank line", <Link key="line" href={`/bank?line=${line.id}`} className={linkStyle}>{line.description}</Link>]);
+  if (movement && !movement.bankLineId) facts.push(["About", <Link key="movement" href={`/bank?movement=${movement.id}`} className={linkStyle}>{movementLabel(books, movement)}</Link>]);
   if (original) facts.push(["Reverses", entryLink(original)]);
   if (reversal) facts.push(["Reversed by", entryLink(reversal)]);
 

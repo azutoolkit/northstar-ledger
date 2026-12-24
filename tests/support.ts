@@ -19,7 +19,7 @@ export const savedBooks = (page: Page): Promise<Books | null> =>
       const response = await fetch("/v1/books");
       return (await response.json()) as Books;
     }
-    const saved = localStorage.getItem("northstar:books:8");
+    const saved = localStorage.getItem("northstar:books:9");
     return saved ? (JSON.parse(saved) as { books: Books }).books : null;
   }, ON_SERVER);
 
@@ -65,4 +65,14 @@ export async function expectAccessible(page: Page): Promise<void> {
   await page.waitForTimeout(700);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+/** What the page copied last. All browsers on a machine share one clipboard, so a page gets its own. */
+export async function ownClipboard(page: Page): Promise<() => Promise<string>> {
+  await page.evaluate(() => {
+    let text = "";
+    const own = { writeText: async (next: string) => void (text = next), readText: async () => text };
+    Object.defineProperty(navigator, "clipboard", { value: own, configurable: true });
+  });
+  return () => page.evaluate(() => navigator.clipboard.readText());
 }

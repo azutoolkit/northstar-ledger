@@ -43,6 +43,7 @@ module Northstar
     def clean_up : Nil
       DATABASE.with_connection(&.exec("DELETE FROM access_tokens WHERE expires_at <= $1", Azu::Clock.now))
       DATABASE.with_connection(&.exec("DELETE FROM links WHERE expires_at <= $1", Azu::Clock.now))
+      DATABASE.with_connection(&.exec("DELETE FROM connection_attempts WHERE expires_at <= $1", Azu::Clock.now))
     end
 
     # Only sample companies stand still in time.

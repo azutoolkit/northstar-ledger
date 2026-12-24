@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
-import { linkFor, openOffice } from "./office";
-import { ON_SERVER, actAs, drawer, enterSample, expectAccessible, openRow, savedBooks } from "./support";
+import { enterOffice, finalizeInvoice } from "./office";
+import { ON_SERVER, actAs, drawer, enterSample, expectAccessible, ownClipboard, savedBooks } from "./support";
 
 const LATE = "/invoices?invoice=inv-bluebird-2026-11-20";
 
@@ -72,10 +72,9 @@ test("an invoice is shown as its customer would get it", async ({ page }) => {
 
 test("a private link opens the invoice for anybody, until it is replaced", async ({ page, browser }) => {
   test.skip(!ON_SERVER);
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await enterSample(page);
   await page.goto(LATE);
-  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  const copied = await ownClipboard(page);
   await drawer(page).getByRole("button", { name: "Copy link" }).click();
   await expect(drawer(page).getByRole("button", { name: "Replace link" })).toBeVisible();
   await expect.poll(copied).toContain("/i#");
@@ -106,21 +105,8 @@ test("a private link opens the invoice for anybody, until it is replaced", async
 
 test("an invoice goes out by mail, and the drawer says so", async ({ page }) => {
   test.skip(!ON_SERVER);
-  const office = openOffice();
-  await page.goto(linkFor(office.email));
-  await page.getByLabel(/^Password/).fill("a long enough password");
-  await page.getByRole("button", { name: "Join" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible({ timeout: 15_000 });
-  await page.goto("/invoices?invoice=new");
-  // Without any customer, the form for one is open already.
-  await drawer(page).getByLabel("Name").fill("Harbor Inn");
-  await drawer(page).getByLabel("Email, for invoices").fill("pay@harbor.example");
-  await drawer(page).getByRole("button", { name: "Add customer" }).click();
-  await drawer(page).getByLabel("Description").first().fill("Whole bean");
-  await drawer(page).getByLabel("Price each").first().fill("18.50");
-  await drawer(page).getByRole("button", { name: /^Finalize/ }).click();
-  await expect(drawer(page)).toHaveCount(0);
-  await openRow(page, "Harbor Inn", "Invoice 1001");
+  await enterOffice(page);
+  await finalizeInvoice(page);
   await drawer(page).getByRole("button", { name: /^Send/ }).click();
   await expect(drawer(page).getByLabel("To", { exact: true })).toHaveValue("pay@harbor.example");
   await drawer(page).getByLabel("To", { exact: true }).fill("nobody");

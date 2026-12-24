@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sampleBooks } from "@/data/seed";
+import { serviceBooks } from "@/data/service-books";
 import { TODAY } from "@/data/clock";
 import type { Books } from "./books";
 import { disagreements, monthToClose, openWork } from "./closing";
@@ -21,6 +22,11 @@ describe("closing a month", () => {
     expect(work.missingBills.map((vendor) => vendor.name)).toEqual(["Harbor Point Properties"]);
     expect(work.slowPayments.map((item) => item.detail)).toEqual(["Bill SB-212"]);
     expect([work.bills.length, work.drafts.length, work.bankLines.length]).toEqual([9, 2, 5]);
+  });
+
+  it("names money at a service that is in no account, up to the end of the month", () => {
+    const [november, all] = (["2026-11-30", "2026-12-31"] as const).map((end) => openWork(serviceBooks(), { start: "2026-11-01", end, status: "OPEN" }, TODAY).unexplained.length);
+    expect([november, all]).toEqual([1, 7]);
   });
 
   it("locks a month that is over, and nothing can be posted in it afterwards", () => {

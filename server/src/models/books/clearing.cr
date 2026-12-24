@@ -17,16 +17,16 @@ module Northstar
       clearing_items_where(bank_line_id: line.id)
     end
 
-    # Money on its way that no bank line has settled.
+    # What a bank line may settle by itself. What lies at a service is not in it: that comes with a payout.
     def waiting_items : Array(ClearingItem)
-      clearing_items_where(bank_line_id: nil)
+      clearing_items_where(bank_line_id: nil).reject(&.service)
     end
 
     private def clearing_items_where(**condition) : Array(ClearingItem)
       payments = rows(:invoice_payments).where(**condition).where(reversal_id: nil).all(as: InvoicePayment)
       batches = rows(:card_batches).where(**condition).all(as: CardBatch)
       bills = rows(:bill_payments).where(**condition).where(reversal_id: nil).all(as: BillPayment)
-      payments.map { |item| ClearingItem.new(item.id, true, item.amount, 0_i64, item.bank_line_id) } +
+      payments.map { |item| ClearingItem.new(item.id, true, item.amount, item.fee || 0_i64, item.bank_line_id, item.service) } +
         batches.map { |item| ClearingItem.new(item.id, true, item.amount, item.fee, item.bank_line_id) } +
         bills.map { |item| ClearingItem.new(item.id, false, item.amount, 0_i64, item.bank_line_id) }
     end
@@ -39,8 +39,11 @@ module Northstar
       {% for table in [:invoice_payments, :card_batches, :bill_payments] %}
         DATABASE.update.table({{ table }}).set(bank_line_id: line.try(&.id)).where(org_id: org_id, id: ids).commit
       {% end %}
-      invoices = rows(:invoice_payments).select(:invoice_id).where(id: ids).all(as: String).uniq!
-      invoices.each do |id|
+      touch_invoices rows(:invoice_payments).select(:invoice_id).where(id: ids).all(as: String)
+    end
+
+    private def touch_invoices(ids : Array(String)) : Nil
+      ids.uniq.each do |id|
         current = invoice(id) || raise "Invoice #{id} is missing"
         save_invoice(current.copy_with(revision: current.revision + 1))
       end

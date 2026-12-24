@@ -43,6 +43,21 @@ module Northstar
       end || false
     end
 
+    # For work that asks somebody outside. It gets no transaction, or whatever it writes would lock a company's books
+    # until the last answer came. So it may run twice at once, and has to bear that. The block answers how long to wait
+    # until it is done again, or nil when it is done for good.
+    def attend(id : Int64, & : WorkItem -> Time::Span?) : Bool
+      sql = "#{COLUMNS} WHERE id = $1 AND done_at IS NULL"
+      return false unless item = DATABASE.with_connection(&.query_one?(sql, id, as: WorkItem))
+      again = yield item
+      again ? put_off(item, again) : close(id)
+      true
+    end
+
+    def kind(id : Int64) : String?
+      DATABASE.with_connection(&.query_one?("SELECT kind FROM job_outbox WHERE id = $1", id, as: String))
+    end
+
     # Whether a row is what somebody claims. Runs carry its number through Redis, which is trusted with nothing else.
     def belongs?(id : Int64, org_id : Int64, kind : String, input : Hash(String, String)) : Bool
       sql = "SELECT EXISTS (SELECT 1 FROM job_outbox WHERE id = $1 AND org_id = $2 AND kind = $3 AND input @> $4::jsonb)"
@@ -68,6 +83,12 @@ module Northstar
     private def due_in(item : WorkItem, wait : Time::Span, attempt : Int32 = 0) : Nil
       sql = "UPDATE job_outbox SET attempts = attempts + $3, hand_over_at = now() + make_interval(secs => $2) WHERE id = $1"
       DATABASE.with_connection(&.exec(sql, item.id, wait.total_seconds, attempt))
+    end
+
+    # It went well, so what follows starts counting afresh.
+    private def put_off(item : WorkItem, wait : Time::Span) : Nil
+      sql = "UPDATE job_outbox SET attempts = 0, hand_over_at = now() + make_interval(secs => $2) WHERE id = $1"
+      DATABASE.with_connection(&.exec(sql, item.id, wait.total_seconds))
     end
 
     private def wait(item : WorkItem) : Time::Span

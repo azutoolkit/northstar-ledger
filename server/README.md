@@ -33,7 +33,7 @@ anything disagrees.
 | Nobody pays more than is owed, and a finalized invoice stays as it is | a check and a trigger |
 | One organization never reaches another's rows | every key and foreign key starts with `org_id` |
 | Who may decide what, and when | `src/services` and the rules in `src/ledger`, with contracts on posting and on what an invoice is owed |
-
+| A payment, refund or payout of a service counts once | unique indexes on its name there |
 | A locked month is never opened, changed or removed | a trigger |
 
 The owner of a table can switch its triggers off, so in production the server refuses to run as one.
@@ -130,6 +130,29 @@ after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new o
 `/v1/shared-invoices` answers whoever has a link, without a session, and nothing but that invoice.
 `src/pdfs/pdf.cr` writes the PDFs itself, with the fonts in `src/pdfs/fonts`. A sample company sends no mail.
 
+**Paying online.** A company connects its own accounts, and no money passes through Northstar.
+
+- *Square* is one click. Whoever runs this server registers one application at Square (`SQUARE_APP_ID`, `SQUARE_APP_SECRET`) with
+  `NORTHSTAR_URL/connect` as its redirect URL. *PayPal* takes the client ID and secret of an app the company makes itself. Keys
+  are sealed for one company and one service, never shown again, and deleted when the company disconnects.
+- `POST /v1/shared-invoices/pay` opens a page at the service for the whole amount due. An invoice that is changed, paid or
+  voided closes it. PayPal's pages cannot be closed, but there the money moves only when Northstar collects it, and it does not
+  collect what is no longer owed.
+- Neither service calls this server. The worker asks after 10 seconds, then less and less often until the page is paid or over,
+  and every hour for refunds, fees and payouts. So nothing has to be reachable, there is nothing to forge, and a missed answer
+  is asked for again. A payment may show some minutes later, and a refund an hour.
+- What a service tells is unique by its name there, so asking twice writes once. No lock is held while a service is asked.
+- *PayPal has no payouts*, only a balance. A withdrawal is taken to hold everything since the one before, and the rest goes
+  into the next. It is read four hours later, because PayPal may take three to list something, and once the ones before it are
+  certain. Withdrawals are matched to the bank in order.
+- *Disconnecting* closes the open pages. If one could not be closed, the owner is told, and what was paid there is found when the
+  same account is connected again. That is also how to change the location of a Square account. Square's access is given back
+  unless another company here uses the same account.
+- To try it with play money, set `PAYMENTS_SANDBOX=true` and use sandbox accounts. Production refuses to start with it on, or
+  with an application whose ID begins with `sandbox-`.
+- The server and the worker need the same `NORTHSTAR_SECRET`. Without one, each makes up its own while developing, and a
+  connection shows as broken.
+
 **Closing a month.** `POST /v1/periods/:start/lock` is for owners, one month after the other, once the month is over. It
 is refused while the ledger and its documents disagree, and it cannot be taken back: corrections go into a later month.
 
@@ -168,7 +191,7 @@ Three programs run behind one door: this server, the worker and the interface, w
    certificate by itself.
 
 Production refuses to start as the owner of the tables or a superuser, with sample companies on, without
-`NORTHSTAR_SECRET`, and for the worker without a mail server, a sender (`MAIL_FROM`), an `https://` address for links
+`NORTHSTAR_SECRET`, with payments set to a sandbox, and for the worker without a mail server, a sender (`MAIL_FROM`), an `https://` address for links
 (`NORTHSTAR_URL`) or a password for Redis. If `CRYSTAL_ENV` is missing, the server answers only this machine, and refuses to
 start when `NORTHSTAR_URL` is a real address.
 

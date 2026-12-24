@@ -20,6 +20,8 @@ export type SourceType =
   | "BANK"
   | "BILL"
   | "BILL_PAYMENT"
+  /** Money that moved at a service, once somebody has said what it was. */
+  | "MOVEMENT"
   | "REVERSAL";
 
 export interface EntryDraft {

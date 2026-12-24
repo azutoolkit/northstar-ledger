@@ -2,10 +2,10 @@
 
 import { type ReactNode, useMemo } from "react";
 import { useLedger } from "@/data/use-ledger";
-import { type BankLine, netOf, sideOf } from "@/ledger/bank";
+import { type BankLine, DIRECT_ACCOUNTS, netOf, sideOf } from "@/ledger/bank";
 import type { Books } from "@/ledger/books";
 import { type Cents, formatMoney } from "@/ledger/money";
-import { DIRECT_ACCOUNTS } from "@/ledger/reconciling";
+import { SERVICE_NAMES, payoutDetail } from "@/ledger/payouts";
 import { type Action, useActions } from "@/features/command/actions";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { dueLabel, shortDate } from "@/features/shared/format";
@@ -40,6 +40,7 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
   const isIn = sideOf(line) === "in";
   const kinds: readonly { readonly value: Kind; readonly label: string }[] = [
     { value: "clearing", label: isIn ? "Expected" : "On its way" },
+    ...(draft.payouts.length > 0 ? [{ value: "payout", label: "Payouts" } as const] : []),
     { value: "documents", label: isIn ? "Invoices" : "Bills" },
     { value: "account", label: "Other" },
   ];
@@ -75,6 +76,21 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
                 amount={netOf(item)}
                 checked={draft.itemIds.includes(item.id)}
                 onToggle={() => draft.toggleItem(item.id)}
+              />
+            ))}
+          </Choices>
+        )}
+        {draft.kind === "payout" && (
+          <Choices label="Payouts" empty="No payout is on its way.">
+            {draft.payouts.map((payout) => (
+              <Choice
+                key={payout.id}
+                only="payout"
+                title={`${SERVICE_NAMES[payout.service]} payout`}
+                detail={`${payoutDetail(books, payout)}, ${shortDate(payout.on)}`}
+                amount={payout.amount}
+                checked={draft.payoutId === payout.id}
+                onToggle={() => draft.setPayoutId(payout.id)}
               />
             ))}
           </Choices>
@@ -149,12 +165,14 @@ interface ChoiceProps {
   readonly amount: Cents;
   readonly checked: boolean;
   readonly onToggle: () => void;
+  /** The name of the group, when only one of it can be chosen. */
+  readonly only?: string;
 }
 
-function Choice({ title, detail, amount, checked, onToggle }: ChoiceProps) {
+function Choice({ title, detail, amount, checked, onToggle, only }: ChoiceProps) {
   return (
     <label className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition hover:bg-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent">
-      <input type="checkbox" checked={checked} onChange={onToggle} className="size-4 shrink-0 accent-accent outline-none" />
+      <input type={only ? "radio" : "checkbox"} name={only} checked={checked} onChange={onToggle} className="size-4 shrink-0 accent-accent outline-none" />
       <span className="min-w-0 flex-1">
         <span className="block truncate">{title}</span>
         <span className="block text-muted">{detail}</span>

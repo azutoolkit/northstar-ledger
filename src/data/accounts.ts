@@ -1,5 +1,6 @@
 import type { Person } from "@/ledger/books";
 import type { Paper } from "@/ledger/paper";
+import type { Service } from "@/ledger/payouts";
 import { type Method, ask } from "./server";
 
 /** Who is signed in, and what time it is in their books. */
@@ -24,10 +25,13 @@ export interface TeamMember {
   readonly joined: boolean;
 }
 
-/** What a private link shows. The picture comes along as a data address. */
+/** What a private link shows. The picture comes along as a data address. `services` are those it can be paid with. */
 export interface SharedInvoice {
   readonly paper: Paper;
   readonly logo?: string;
+  readonly services: readonly Service[];
+  /** Somebody paid, and the money is not certain yet. */
+  readonly confirming: boolean;
 }
 
 export type Access = NonNullable<Person["access"]>;
@@ -92,5 +96,10 @@ export const accounts = {
 /** For whoever holds an invoice's link, and has no account. */
 export const sharedInvoices = {
   look: async (token: string): Promise<SharedInvoice> => (await (await ask("POST", "/v1/shared-invoices/look", { token })).json()) as SharedInvoice,
+  /** The page at the service where the whole amount due is paid. */
+  pay: async (token: string, service: Service): Promise<string> =>
+    ((await (await ask("POST", "/v1/shared-invoices/pay", { token, service })).json()) as { address: string }).address,
+  /** Has the server ask the services now, and answers the invoice as it is then. */
+  confirm: async (token: string): Promise<SharedInvoice> => (await (await ask("POST", "/v1/shared-invoices/confirm", { token })).json()) as SharedInvoice,
   pdf: async (token: string): Promise<Blob> => (await ask("POST", "/v1/shared-invoices/pdf", { token })).blob(),
 };

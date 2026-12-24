@@ -1,4 +1,5 @@
 import { waitingItems } from "./bank";
+import { payoutsWithRest, waitingPayouts } from "./payouts";
 import { type Bill, type Books, GROWING, type Proposal, type Slice, amountDue } from "./books";
 import { type IsoDate, addDays } from "./calendar";
 import { monthToClose } from "./closing";
@@ -24,7 +25,7 @@ export interface Ref {
   readonly id: string;
 }
 
-export const EMPTY: Slice = { journal: [], bills: [], proposals: [], invoices: [], bankLines: [], cardBatches: [], billPayments: [] };
+export const EMPTY: Slice = { journal: [], bills: [], proposals: [], invoices: [], bankLines: [], cardBatches: [], billPayments: [], payouts: [], movements: [] };
 
 class Selection {
   private readonly chosen = new Map<keyof Slice, Set<string>>(GROWING.map((list) => [list, new Set()]));
@@ -55,6 +56,7 @@ class Selection {
     this.addPosted(new Set([...bills, ...invoices]));
     this.addOrigins(this.books.bills.filter((bill) => bills.includes(bill.id)));
     this.addOrigins(this.books.invoices.filter((invoice) => invoices.includes(invoice.id)));
+    this.addOnline(new Set(invoices));
     this.addBankLines(new Set(bankLines));
     this.addProposals(this.books.proposals.filter((proposal) => proposals.includes(proposal.id)));
   }
@@ -71,6 +73,32 @@ class Selection {
     this.add("proposals", this.books.proposals.filter((proposal) => decided.has(proposal.id)));
     this.add("invoices", this.books.invoices.filter((invoice) => sources.has(invoice.id)));
     this.add("bankLines", this.books.bankLines.filter((line) => sources.has(line.id)));
+    this.addMovements(this.books.movements.filter((movement) => sources.has(movement.id)));
+  }
+
+  /** The payouts that payments of these invoices are in, and what else moved because of them. */
+  private addOnline(invoiceIds: ReadonlySet<string>): void {
+    const paidOut = new Set(this.books.invoices.filter(({ id }) => invoiceIds.has(id)).flatMap(({ payments }) => payments.map(({ payoutId }) => payoutId)));
+    this.add("payouts", this.books.payouts.filter(({ id }) => paidOut.has(id)));
+    this.add("movements", this.books.movements.filter(({ invoiceId }) => invoiceIds.has(invoiceId ?? "")));
+  }
+
+  /** With what they posted, their invoices, and what was given back on those before. */
+  addMovements(movements: Books["movements"]): void {
+    const about = new Set(movements.map(({ invoiceId }) => invoiceId));
+    this.add("movements", movements);
+    this.addPosted(new Set(movements.map(({ id }) => id)));
+    this.add("invoices", this.books.invoices.filter(({ id }) => about.has(id)));
+    this.add("movements", this.books.movements.filter(({ invoiceId }) => invoiceId !== undefined && about.has(invoiceId)));
+  }
+
+  /** With all they contain, and the payout before each. */
+  addPayouts(payouts: Books["payouts"]): void {
+    const ids = new Set(payouts.map(({ id }) => id));
+    const before = new Set(payouts.map(({ previousId }) => previousId));
+    this.add("payouts", this.books.payouts.filter(({ id }) => ids.has(id) || before.has(id)));
+    this.add("invoices", this.books.invoices.filter(({ payments }) => payments.some(({ payoutId }) => ids.has(payoutId ?? ""))));
+    this.addMovements(this.books.movements.filter(({ payoutId }) => ids.has(payoutId ?? "")));
   }
 
   /** With what they settled. */
@@ -84,6 +112,7 @@ class Selection {
     this.add("invoices", this.books.invoices.filter((invoice) => invoice.payments.some(isSettled)));
     this.add("cardBatches", this.books.cardBatches.filter(isSettled));
     this.addPaidBills(this.books.billPayments.filter(isSettled));
+    this.addPayouts(this.books.payouts.filter(isSettled));
   }
 
   addPaidBills(payments: Books["billPayments"]): void {
@@ -113,7 +142,7 @@ class Selection {
       const ids = this.chosen.get(list);
       return items.filter((item) => ids?.has(item.id));
     };
-    const { journal, bills, proposals, invoices, bankLines, cardBatches, billPayments } = this.books;
+    const { journal, bills, proposals, invoices, bankLines, cardBatches, billPayments, payouts, movements } = this.books;
     return {
       journal: pick("journal", journal),
       bills: pick("bills", bills),
@@ -122,6 +151,8 @@ class Selection {
       bankLines: pick("bankLines", bankLines),
       cardBatches: pick("cardBatches", cardBatches),
       billPayments: pick("billPayments", billPayments),
+      payouts: pick("payouts", payouts),
+      movements: pick("movements", movements),
     };
   }
 }
@@ -163,11 +194,13 @@ export function workingSet(books: Books, now: string): Books {
   selection.addInFull({
     proposals: ids(books.proposals.filter(({ status, decidedAt }) => status === "PENDING" || (status === "AUTO_APPLIED" && Date.parse(decidedAt ?? "") >= Date.parse(since)))),
     bills: ids(books.bills.filter((bill) => amountDue(bill) > 0)),
-    invoices: ids(books.invoices.filter((invoice) => invoice.state === "DRAFT" || invoiceDue(invoice) > 0 || invoice.payments.some(isWaiting))),
+    invoices: ids(books.invoices.filter((invoice) => invoice.state === "DRAFT" || invoiceDue(invoice) > 0 || invoice.payments.some(({ bankLineId }) => bankLineId === undefined))),
     bankLines: ids(unmatched),
   });
   selection.add("cardBatches", books.cardBatches.filter(isWaiting));
   selection.addPaidBills(books.billPayments.filter(isWaiting));
+  selection.addPayouts([...waitingPayouts(books), ...payoutsWithRest(books)]);
+  selection.addMovements(books.movements.filter(({ bankLineId }) => bankLineId === undefined));
   selection.add("bills", billsAroundClosing(books));
   selection.add("bankLines", unmatched.flatMap((line) => lastLike(books, line) ?? []));
   return { ...books, ...selection.slice };
@@ -190,5 +223,7 @@ export function withMore(books: Books, more: readonly Slice[]): Books {
     bankLines: joined(books.bankLines, more.map((slice) => slice.bankLines)),
     cardBatches: joined(books.cardBatches, more.map((slice) => slice.cardBatches)),
     billPayments: joined(books.billPayments, more.map((slice) => slice.billPayments)),
+    payouts: joined(books.payouts, more.map((slice) => slice.payouts)),
+    movements: joined(books.movements, more.map((slice) => slice.movements)),
   };
 }

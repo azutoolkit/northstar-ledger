@@ -4,6 +4,7 @@ import type { BankLine, BillPayment, CardBatch } from "./bank";
 import type { Customer, Invoice } from "./invoices";
 import type { Ledger } from "./journal";
 import type { Letterhead } from "./letterhead";
+import type { Movement, Payout } from "./payouts";
 import { type Cents, ZERO, subtract } from "./money";
 
 export interface Person {
@@ -141,13 +142,15 @@ export interface Books extends Ledger {
   readonly bankLines: readonly BankLine[];
   readonly cardBatches: readonly CardBatch[];
   readonly billPayments: readonly BillPayment[];
+  readonly payouts: readonly Payout[];
+  readonly movements: readonly Movement[];
   readonly documents: readonly IncomingDocument[];
   /** New bank lines are being compared with the books. */
   readonly matching?: boolean;
 }
 
 /** The lists that grow with every day of business. */
-export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments"] as const;
+export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "payouts", "movements"] as const;
 export type Slice = Pick<Books, (typeof GROWING)[number]>;
 
 export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";
@@ -168,5 +171,5 @@ export const findById = <T extends { readonly id: string }>(items: readonly T[],
 export const mayApprove = ({ access, leftAt }: Person): boolean => !leftAt && (access === "OWNER" || access === "BOOKKEEPER");
 
 export const vendorName = (books: Books, id: string): string => findById(books.vendors, id)?.name ?? "Unknown vendor";
-export const customerName = (books: Books, id: string): string => findById(books.customers, id)?.name ?? "Unknown customer";
+export const customerName = (books: Pick<Books, "customers">, id: string): string => findById(books.customers, id)?.name ?? "Unknown customer";
 export const personName = (books: Books, id: string): string => findById(books.people, id)?.name ?? "Unknown";

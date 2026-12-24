@@ -5,6 +5,7 @@ import { type CloseCommand, type CloseOutcome, lockMonth } from "./closing";
 import { type CompanyCommand, type CompanyOutcome, applyCompanyCommand } from "./company";
 import { type InvoiceCommand, type InvoiceOutcome, applyInvoiceCommand } from "./invoicing";
 import { type JournalEntry, type SourceType, findReversal, post, reversedLines } from "./journal";
+import { type MovementCommand, type MovementOutcome, applyMovementCommand } from "./deciding";
 import { MOST, ZERO } from "./money";
 import { type BillCommand, type BillOutcome, applyBillCommand } from "./paying";
 import { bankChangeOf, billLines, findStops, whySecondPerson } from "./policy";
@@ -26,6 +27,7 @@ export type Command =
   | InvoiceCommand
   | BillCommand
   | BankCommand
+  | MovementCommand
   | CloseCommand
   | CompanyCommand;
 
@@ -38,6 +40,7 @@ export type Outcome =
   | InvoiceOutcome
   | BillOutcome
   | BankOutcome
+  | MovementOutcome
   | CloseOutcome
   | CompanyOutcome;
 
@@ -210,6 +213,7 @@ export function reversibleBill(books: Books, entry: JournalEntry): Result<Bill> 
   if (entry.source.type === "SETTLEMENT" || entry.source.type === "BANK") return fail("not_reversible", "Undo this match under Bank.");
   if (entry.source.type === "OPENING") return fail("not_reversible", "Opening balances are taken back as a whole, under Settings.");
   if (entry.source.type === "BILL_PAYMENT") return fail("not_reversible", "Take this payment back from its bill.");
+  if (entry.source.type === "MOVEMENT") return fail("not_reversible", "Take this back under Bank.");
   if (entry.source.type !== "BILL") return fail("not_reversible", "Only vendor bills are reversed here.");
   if (findReversal(books.journal, entry.id)) return fail("not_reversible", "This entry was already reversed.");
   const bill = findById(books.bills, entry.source.id);
@@ -315,6 +319,9 @@ export function applyCommand(books: Books, command: Command, context: Context): 
     case "match_bank_line":
     case "unmatch_bank_line":
       return applyBankCommand(books, command, context);
+    case "post_movement":
+    case "reopen_movement":
+      return applyMovementCommand(books, command, context);
     case "record_bill_payment":
     case "reverse_bill_payment":
       return applyBillCommand(books, command, context);

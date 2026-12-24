@@ -63,11 +63,14 @@ module Northstar
       snapshot.proposals.each { |proposal| books.add_proposal(proposal) }
       snapshot.card_batches.each { |batch| books.add_card_batch(batch) }
       snapshot.bill_payments.each { |payment| books.add_bill_payment(payment) }
+      # A made-up one is known outside by the id it has here.
+      snapshot.payouts.each { |payout| books.add_payout(payout, outside_id: payout.id, account_id: "sample") }
       snapshot.invoices.each do |invoice|
         books.add_invoice(invoice)
-        invoice.payments.each { |payment| books.add_payment(invoice.id, payment) }
+        invoice.payments.each { |payment| books.add_payment(invoice.id, payment, outside_id: payment.service && payment.id) }
         invoice.credits.each { |note| books.add_credit_note(invoice.id, note) }
       end
+      snapshot.movements.each { |movement| books.add_movement(movement, outside_id: movement.id) }
     end
   end
 end

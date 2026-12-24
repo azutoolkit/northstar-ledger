@@ -13,6 +13,10 @@ module Northstar
     end
 
     def perform
+      case Outbox.kind(work_id)
+      when CheckoutWatching::KIND then return Outbox.attend(work_id) { |item| CheckoutWatching.perform(item) }
+      when ProviderSync::KIND     then return Outbox.attend(work_id) { |item| ProviderSync.perform(item) }
+      end
       Outbox.perform(work_id) { |item| OutboxJob.carry_out(item) }
     end
 

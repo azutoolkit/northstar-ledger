@@ -13,7 +13,8 @@ import {
 import { voidable } from "@/ledger/invoicing";
 import { type JournalLine, entriesOf, reversedLines } from "@/ledger/journal";
 import { checkOwnersLimit } from "@/ledger/limits";
-import { type Cents, ZERO, add, formatMoney } from "@/ledger/money";
+import { type Cents, ZERO, add, formatMoney, sumBy } from "@/ledger/money";
+import { SERVICE_NAMES } from "@/ledger/payouts";
 import { type Action, useActions } from "@/features/command/actions";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { Facts, Section } from "@/features/shared/facts";
@@ -112,6 +113,7 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
           ["Due date", longDate(invoice.dueDate)],
           ["Prepared by", personName(books, invoice.preparedBy)],
           ...(amountPaid(invoice) > 0 ? ([["Paid", <Money key="paid" amount={amountPaid(invoice)} />]] as const) : []),
+          ...onlinePayments(invoice),
           ...(amountCredited(invoice) > 0 ? ([["Credited", <Money key="credited" amount={amountCredited(invoice)} />]] as const) : []),
           ...(invoice.credits.length > 0 ? ([["Credited for", invoice.credits.map((note) => note.reason).join("; ")]] as const) : []),
         ]}
@@ -133,6 +135,16 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
       />
     </DrawerLayout>
   );
+}
+
+/** Which services took money for it, and what they kept. */
+function onlinePayments(invoice: Invoice): readonly (readonly [string, string])[] {
+  const services = new Set(invoice.payments.flatMap(({ service }) => service ?? []));
+  return [...services].map((service) => {
+    const fees = invoice.payments.filter((payment) => payment.service === service).map(({ fee }) => fee);
+    const known = fees.filter((fee) => fee !== undefined);
+    return [`Through ${SERVICE_NAMES[service]}`, known.length < fees.length ? "Fee not known yet" : `${formatMoney(sumBy(known, (fee) => fee))} in fees`];
+  });
 }
 
 function previewLines(books: Books, invoice: Invoice, mode: Mode, amount: Cents | null): readonly JournalLine[] | null {

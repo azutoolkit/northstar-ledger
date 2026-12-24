@@ -1,5 +1,5 @@
-import { ACCOUNTS, type Account, type AccountCode, accountOf } from "./accounts";
-import { type BankLine, type BankMatch, type ClearingItem, type CreatedPayment, clearingItems, directLines, settlementLines, shortfallOf, sideOf, sizeOf } from "./bank";
+import { type AccountCode, accountOf } from "./accounts";
+import { type BankLine, type BankMatch, type ClearingItem, type CreatedPayment, DIRECT_ACCOUNTS, clearingItems, directLines, settlementLines, shortfallOf, sideOf, sizeOf } from "./bank";
 import { type Books, findById } from "./books";
 import { type IsoDate, dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
@@ -9,6 +9,7 @@ import { checkOwnersLimit } from "./limits";
 import { MAX_FEE_PERCENT, isPlausibleFee } from "./matching";
 import { type Cents, ZERO, cents, formatMoney, subtract, sumBy } from "./money";
 import { applyBillCommand } from "./paying";
+import { type Payout, SERVICE_NAMES, contentsOf, feesIn, isUndecided, payoutLines } from "./payouts";
 import { type Result, fail, ok } from "./result";
 
 interface OnLine {
@@ -26,14 +27,6 @@ export interface BankOutcome {
   readonly line: BankLine;
   readonly entries: readonly JournalEntry[];
 }
-
-/**
- * Where a bank line without a document may go: what is owed besides bills is paid straight from the bank. Control accounts are
- * left out, because they must agree with their documents.
- */
-export const DIRECT_ACCOUNTS: readonly Account[] = ACCOUNTS.filter(
-  ({ code, category }) => category === "Expense" || ["4010", "3010", "2030", "2100", "2200", "2500"].includes(code),
-);
 
 interface Settled {
   readonly books: Books;
@@ -62,6 +55,8 @@ function mark(books: Books, itemIds: readonly string[], lineId: string | undefin
   };
   return {
     ...books,
+    payouts: books.payouts.map(marked),
+    movements: books.movements.map(marked),
     cardBatches: books.cardBatches.map(marked),
     billPayments: books.billPayments.map(marked),
     invoices: books.invoices.map((invoice) =>
@@ -95,6 +90,7 @@ function checkItems(line: BankLine, items: readonly ClearingItem[], acceptFee: b
   const size = formatMoney(sizeOf(line));
   if (items.some((item) => item.bankLineId !== undefined)) return fail("already_decided", "One of these is already matched.");
   if (items.some((item) => item.side !== sideOf(line))) return fail("invalid_input", "Money in cannot explain money out.");
+  if (items.some((item) => item.service)) return fail("invalid_input", "One of these lies at a service. Match its payout instead.");
   const gross = sumBy(items, (item) => item.amount);
   const missing = shortfallOf(items, line);
   if (missing === 0) return ok(items);
@@ -121,6 +117,32 @@ function settle(books: Books, line: BankLine, itemIds: readonly string[], accept
   if (!posted.ok) return posted;
   return ok({ ...posted.value, books: mark(posted.value.books, itemIds, line.id) });
 }
+
+/** One line of the bank for everything in a payout. The fees are known, so nobody has to accept them. */
+function settlePayout(books: Books, line: BankLine, payoutId: string, context: Context): Result<Settled> {
+  const payout = findById(books.payouts, payoutId);
+  if (!payout) return fail("not_found", "This payout does not exist.");
+  if (payout.bankLineId !== undefined) return fail("already_decided", "This payout is already matched.");
+  if (payout.status === "FAILED") return fail("wrong_state", `${SERVICE_NAMES[payout.service]} could not send this payout.`);
+  const contents = contentsOf(books, payout);
+  if (contents.previous && contents.previous.bankLineId === undefined) return fail("wrong_state", "Match the payout before this one first.");
+  if (contents.movements.some(isUndecided)) return fail("wrong_state", "Say first what the unexplained money in this payout is.");
+  if (payout.amount !== line.amount) return fail("unbalanced", `This payout is ${formatMoney(payout.amount)}, and the bank shows ${formatMoney(line.amount)}.`);
+  const posted = postLine(books, line, "SETTLEMENT", payoutLines(payout.amount, feesIn(contents)), context);
+  if (!posted.ok) return posted;
+  const ids = [payout.id, ...contents.payments.map(({ payment }) => payment.id), ...contents.movements.map(({ id }) => id)];
+  return ok({ ...posted.value, books: passOn(mark(posted.value.books, ids, line.id), payout, true) });
+}
+
+/** Whether the rest of the payout before has gone with this one. */
+const passOn = (books: Books, { previousId }: Payout, isGone: boolean): Books => ({
+  ...books,
+  payouts: books.payouts.map((candidate) => {
+    if (candidate.id !== previousId) return candidate;
+    const { passedOn: _before, ...rest } = candidate;
+    return isGone ? { ...rest, passedOn: true } : rest;
+  }),
+});
 
 interface Allocation {
   readonly id: string;
@@ -211,6 +233,8 @@ function explain(books: Books, line: BankLine, how: BankMatch, context: Context)
       return payDocuments(books, line, "invoice", how.allocations.map(({ invoiceId, amount }) => ({ id: invoiceId, amount })), context);
     case "bills":
       return payDocuments(books, line, "bill", how.allocations.map(({ billId, amount }) => ({ id: billId, amount })), context);
+    case "payout":
+      return settlePayout(books, line, how.payoutId, context);
     case "account":
       return postDirect(books, line, how.account, context);
   }
@@ -237,6 +261,8 @@ function unmatch(books: Books, command: Extract<BankCommand, { type: "unmatch_ba
   if (!found.ok) return found;
   const { match: made, ...rest } = found.value;
   if (!made) return fail("wrong_state", "This bank line is not matched.");
+  const settledPayout = books.payouts.find((payout) => payout.bankLineId === rest.id);
+  if (settledPayout?.passedOn) return fail("wrong_state", "Undo the match of the payout after this one first.");
   const entry = findById(books.journal, made.entryIds.at(-1) ?? "");
   if (!entry) return fail("not_found", "The entry behind this match is missing.");
   const posted = post(
@@ -249,8 +275,9 @@ function unmatch(books: Books, command: Extract<BankCommand, { type: "unmatch_ba
   );
   if (!posted.ok) return posted;
 
-  const settledIds = clearingItems(books).filter((item) => item.bankLineId === rest.id).map((item) => item.id);
+  const settledIds = [...clearingItems(books), ...books.payouts, ...books.movements].filter((item) => item.bankLineId === rest.id).map((item) => item.id);
   let current = mark({ ...books, ...posted.value.ledger }, settledIds, undefined);
+  if (settledPayout) current = passOn(current, settledPayout, false);
   const entries = [posted.value.entry];
   for (const created of made.createdPayments) {
     const undone = takeBack(current, created, context);

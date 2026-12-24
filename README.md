@@ -42,6 +42,12 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - A finalized invoice can be sent: by mail with a PDF, or as a private link that opens without an account and can be
   replaced. **Settings** has the logo, address, color and payment instructions on it, for owners only, because they say
   where money goes. Sending, links and PDFs need the server.
+- Under **Settings**, an owner connects the company's own Square or PayPal account. The page of an invoice then has a button to
+  pay what is due at that service, and the payment comes into the books by itself. Its fee and the payout to the bank follow.
+  Nothing is given back from here: a refund is made at the service, and appears here. This needs the server.
+- A payout is matched to one bank line with everything in it: payments, refunds and fees. Refunds, disputes, payments no invoice
+  was waiting for and sales from the company's own shop are in no account until a person says what they were. The overview,
+  **Close** and **Bank** list them.
 - After signing in, owners start on the overview and everybody else on the queue, unless a link led somewhere.
 - Whoever adds bills of one vendor cannot approve them alone once they pass that limit together within 30 days.
 - Without a bill behind it, only an owner may go above the limit: a credit note, a write-off, voiding an invoice, a bank fee
@@ -112,5 +118,6 @@ npm run build && npm run e2e
 
 The browser tests run against whichever client was built. For the server, build with
 `NEXT_PUBLIC_BOOKS=server`, set `NORTHSTAR_API_URL` for the tests, where `tests/front-door.mjs` stands in for Caddy, and leave the server and its worker running with `TRIES_PER_ADDRESS=2000`, `MAIL_FROM=books@northstar.example`, `ANTHROPIC_API_KEY=any` and
-`ANTHROPIC_BASE_URL=http://127.0.0.1:4180`, where `node tests/stand-in-reader.mjs` answers instead of Claude. The server's
+`ANTHROPIC_BASE_URL=http://127.0.0.1:4180`, where `node tests/stand-in-reader.mjs` answers instead of Claude. `node tests/stand-in-payments.mjs` stands in for Square and
+PayPal, and says at its top which variables it needs. Give the server and the worker the same `NORTHSTAR_SECRET`. The server's
 own checks are in its README.

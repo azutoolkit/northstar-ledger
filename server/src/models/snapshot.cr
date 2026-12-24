@@ -3,6 +3,7 @@ module Northstar
   value Snapshot, company : String, people : Array(Person), vendors : Array(Vendor), periods : Array(Period),
     policy : Policy, letterhead : Letterhead, journal : Array(JournalEntry), balances : Hash(String, Cents), last_entry : Int64,
     bills : Array(Bill), proposals : Array(Proposal), customers : Array(Customer), invoices : Array(Invoice), last_invoice : Int32, bank_balance : Cents, bank_lines : Array(BankLine),
-    card_batches : Array(CardBatch), bill_payments : Array(BillPayment), documents : Array(IncomingDocument),
+    card_batches : Array(CardBatch), bill_payments : Array(BillPayment),
+    payouts : Array(Payout), movements : Array(Movement), documents : Array(IncomingDocument),
     matching : Bool? = nil
 end

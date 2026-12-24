@@ -10,10 +10,12 @@ module Northstar
     def call(id : String, revision : Int32) : BankLines::ChangeResponse
       line = line(id, revision)
       made = line.match || Northstar.refuse("wrong_state", "This bank line is not matched.")
+      payout = @books.payout_at(line)
+      Northstar.refuse("wrong_state", "Undo the match of the payout after this one first.") if payout.try(&.passed_on)
       entry = made.entry_ids.last?.try { |entry_id| @books.entry(entry_id) }
       Northstar.refuse("not_found", "The entry behind this match is missing.") unless entry
       entries = [journal.reverse(entry, line.id)]
-      @books.settle(@books.settled_by(line), nil)
+      payout ? @books.settle(payout, nil) : @books.settle(@books.settled_by(line), nil)
       made.created_payments.each do |created|
         take_back(created).try { |reversal| entries << reversal }
       end
