@@ -61,8 +61,10 @@ module Northstar::Http
       raise Azu::Response::RateLimitError.new(retry_after: ex.wait, message: ex.message, code: "too_many_attempts")
     end
 
+    # One subscriber holds a whole IPv6 network, so that counts as one address.
     private def address : String
-      Azu::Handler::ClientAddress.of(context.request) || "unknown"
+      address = Azu::Handler::ClientAddress.of(context.request) || return "unknown"
+      Azu::Handler::ClientAddress.parse(address).try { |parsed| Azu::Handler::ClientAddress.key(parsed) } || address
     end
 
     private def nothing : Azu::Response::Empty

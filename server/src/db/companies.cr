@@ -11,6 +11,7 @@ module Northstar
       {id: "agent-payables", name: "Payables agent", role: "Reads bills"},
       {id: "agent-bank", name: "Bank agent", role: "Matches the bank"},
     ]
+    LONGEST_NAME = 80
     # Automatic work is off until an owner turns it on, and the limits are careful until then.
     AUTO_LIMIT          =    100_00_i64
     MIN_CONFIDENCE      =            90
@@ -43,12 +44,14 @@ module Northstar
     def add_person(org_id : Int64, name : String, email : String, access : AccessLevel) : String
       email = email.strip.downcase
       Northstar.refuse("invalid_input", "This is not an email address.") unless CompanyDesk.email?(email)
-      Northstar.refuse("invalid_input", "Give their name.") if name.strip.empty? || name.size > 200
+      # It is printed in a mail to an address somebody typed, so it is one short line.
+      name = name.scrub.gsub(/[\p{C}\p{Z}]+/, " ").strip
+      Northstar.refuse("invalid_input", "Give their name, up to #{LONGEST_NAME} characters and without a link.") if name.empty? || name.size > LONGEST_NAME || name.includes?("/")
       taken = DATABASE.query.from(:people).select(:id).where(email: email, kind: "human", left_at: nil).first(as: String)
       Northstar.refuse("email_taken", "This address cannot be invited. It may belong to another company already.") if taken
       id = "person-#{Random::Secure.hex(6)}"
       DATABASE.insert.into(:people)
-        .values(org_id: org_id, id: id, name: name.strip, role: access.to_s.capitalize, kind: "human", access: access.to_s, email: email).commit
+        .values(org_id: org_id, id: id, name: name, role: access.to_s.capitalize, kind: "human", access: access.to_s, email: email).commit
       id
     end
   end

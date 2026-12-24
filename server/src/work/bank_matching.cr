@@ -32,7 +32,7 @@ module Northstar::Work
       DATABASE.transaction do
         made = Reconciling.new(books, agent, books.now).match(line.id, line.revision, suggestion.match)
         command = {do: "match automatically", with: {lineId: line.id, revision: line.revision, how: suggestion.match}}
-        books.add_receipt("auto-#{line.id}-r#{line.revision}", Receipt.new(actor_id: agent, command: JSON.parse(command.to_json), outcome: JSON.parse(made.to_json)))
+        books.add_receipt("#{Commands::AUTOMATIC}#{line.id}-r#{line.revision}", Receipt.new(actor_id: agent, command: JSON.parse(command.to_json), outcome: JSON.parse(made.to_json)))
       end
     rescue ex : Refusal
       Outbox::Log.info { "Bank line #{line.id} was left for a person: #{ex.message}" }

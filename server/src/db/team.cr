@@ -9,6 +9,8 @@ module Northstar
 
   # The people of a company, for its owners.
   class Team
+    INVITATIONS = 20
+
     def initialize(@books : Books, @actor_id : String)
     end
 
@@ -20,6 +22,7 @@ module Northstar
 
     def invite(name : String, email : String, access : AccessLevel) : TeamMember
       check_owner
+      count_invitation
       id = Companies.add_person(@books.org_id, name, email, access)
       Accounts.send_link(@books.org_id, id)
       TeamMember.new(person: person(id), joined: false)
@@ -29,6 +32,7 @@ module Northstar
       check_owner
       person = person(id)
       Northstar.refuse("wrong_state", "#{person.name} has joined already.") if login(person)
+      count_invitation
       Accounts.send_link(@books.org_id, id)
       TeamMember.new(person: person, joined: false)
     end
@@ -38,6 +42,7 @@ module Northstar
       person = person(id)
       check_somebody_stays(person) unless access.owner?
       DATABASE.update.table(:people).set(access: access.to_s, role: access.to_s.capitalize).where(org_id: @books.org_id, id: id).commit
+      take_back_approvals(id) if access.viewer?
       TeamMember.new(person: person(id), joined: !login(person).nil?)
     end
 
@@ -48,7 +53,25 @@ module Northstar
       check_somebody_stays(person)
       DATABASE.update.table(:people).set(left_at: @books.now).where(org_id: @books.org_id, id: id).commit
       DATABASE.delete.from(:links).where(org_id: @books.org_id, person_id: id).commit
+      take_back_approvals(id)
       Access.end_all(@books.org_id, id)
+    end
+
+    # An approval still waiting for a second one counts only while its giver may approve. So does their word on new bank details.
+    private def take_back_approvals(id : String) : Nil
+      @books.pending_proposals.each do |proposal|
+        approvals = proposal.approvals.reject { |approval| approval.by == id }
+        next if approvals.size == proposal.approvals.size && proposal.bank_verified_by != id
+        verified_by = proposal.bank_verified_by unless proposal.bank_verified_by == id
+        @books.save_proposal(proposal.copy_with(approvals: approvals, bank_verified_by: verified_by, revision: proposal.revision + 1))
+      end
+    end
+
+    # Each one sends mail to an address the owner types.
+    private def count_invitation : Nil
+      Attempts.count("invite", @books.org_id.to_s, INVITATIONS)
+    rescue ex : Attempts::TooMany
+      Northstar.refuse("too_many_attempts", ex.message.to_s)
     end
 
     # Asked again here, under the lock: an owner may have been made a viewer a moment ago. Invitations send mail, so a

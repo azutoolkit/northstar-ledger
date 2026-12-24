@@ -8,6 +8,9 @@ module Northstar
   module Commands
     extend self
 
+    # How the keys of automatic work start. People cannot use them, or they could take one and stop that work.
+    AUTOMATIC = "auto-"
+
     # A repeat of the same request gets the answer the first one got. The same key on a different request is refused,
     # because one of the two would be lost without a word.
     def once(org_id : Int64, actor_id : String, key : String, command : JSON::Any, as type : T.class, & : Books -> T) : T forall T

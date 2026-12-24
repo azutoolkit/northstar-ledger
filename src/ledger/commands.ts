@@ -219,7 +219,7 @@ function reverseBill(books: Books, entry: JournalEntry, context: Context): Resul
 
 /** Back to the queue as it arrived, minus who decided what. The journal keeps the full story. */
 function reopen(proposal: Proposal): Proposal {
-  const { rejection: _rejection, decidedAt: _decidedAt, billId: _billId, ...rest } = proposal;
+  const { bankVerifiedBy: _bankVerifiedBy, rejection: _rejection, decidedAt: _decidedAt, billId: _billId, ...rest } = proposal;
   return { ...rest, status: "PENDING", approvals: [], revision: proposal.revision + 1 };
 }
 
@@ -233,7 +233,10 @@ function undo(books: Books, command: Extract<Command, { type: "undo" }>, context
       return fail("already_decided", "There is nothing of yours to undo here.");
     }
     const approvals = proposal.approvals.filter((approval) => approval.by !== context.actorId);
-    const next: Proposal = { ...proposal, approvals, revision: proposal.revision + 1 };
+    const { bankVerifiedBy, ...rest } = proposal;
+    // What they said about the bank details goes with it.
+    const verified = bankVerifiedBy && bankVerifiedBy !== context.actorId ? { bankVerifiedBy } : {};
+    const next: Proposal = { ...rest, ...verified, approvals, revision: proposal.revision + 1 };
     return ok({ books: withProposal(books, next), outcome: { kind: "reopened", proposal: next } });
   }
 

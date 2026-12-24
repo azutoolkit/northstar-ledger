@@ -18,8 +18,11 @@ module Northstar
 
     TRIES_PER_EMAIL = 10
     MAILS_PER_EMAIL =  3
-    RECOVERY_CODES  = 10
-    NOT_RIGHT       = "The email or the password is not right."
+    # What all addresses together may try for one email. Few would let a stranger keep its owner out.
+    TRIES_FROM_ANYWHERE = 100
+    MAILS_FROM_ANYWHERE =  10
+    RECOVERY_CODES      =  10
+    NOT_RIGHT           = "The email or the password is not right."
 
     # An office shares one address, so a large one needs more.
     class_getter tries_per_address : Int32 { Azu::Env.int("TRIES_PER_ADDRESS", 60) }
@@ -29,20 +32,23 @@ module Northstar
     def sign_in(email : String, password : String, code : String?, address : String) : String
       email = plain(email)
       Attempts.count("address", address, tries_per_address)
-      Attempts.count("sign-in", email, TRIES_PER_EMAIL)
+      Attempts.count("sign-in", "#{email} #{address}", TRIES_PER_EMAIL)
+      Attempts.count("sign-in", email, TRIES_FROM_ANYWHERE)
       login = login_of(email)
       right = Passwords.right?(password, login.try(&.password_digest))
       Northstar.refuse("not_right", NOT_RIGHT) unless login && right
       check_code(login, code)
+      Attempts.forget("sign-in", "#{email} #{address}")
       Attempts.forget("sign-in", email)
-      Access.issue(login.org_id, login.person_id)
+      while_unchanged(login) { Access.issue(login.org_id, login.person_id) }
     end
 
     # Sends a link if there is somebody to send it to.
     def forgot(email : String, address : String) : Nil
       email = plain(email)
       Attempts.count("address", address, tries_per_address)
-      Attempts.count("forgot", email, MAILS_PER_EMAIL)
+      Attempts.count("forgot", "#{email} #{address}", MAILS_PER_EMAIL)
+      Attempts.count("forgot", email, MAILS_FROM_ANYWHERE)
       person = DATABASE.query.from(:people).where(email: email, kind: "human", left_at: nil).first(as: PersonRow)
       send_link(person.org_id, person.id) if person
     end
@@ -65,9 +71,11 @@ module Northstar
     # link proves who reads the mail, and not who holds the phone.
     def use_link(token : String, password : String, address : String) : String?
       Attempts.count("address", address, tries_per_address)
+      # Hashing is slow, so nobody gets it done without a link.
+      Northstar.refuse("link_gone", LINK_GONE) unless Links.find(token)
       # Before the link is spent, so a weak password can be corrected.
       digest = Passwords.digest(password)
-      login = DATABASE.transaction do
+      DATABASE.transaction do
         link = Links.take(token)
         Northstar.refuse("link_gone", LINK_GONE) unless link && Access.person(link.org_id, link.person_id)
         DATABASE.with_connection(&.exec(<<-SQL, link.org_id, link.person_id, digest))
@@ -75,9 +83,8 @@ module Northstar
           ON CONFLICT (org_id, person_id) DO UPDATE SET password_digest = $3
           SQL
         Access.end_all(link.org_id, link.person_id)
-        login(link.org_id, link.person_id)
-      end || raise "The password was not saved"
-      Access.issue(login.org_id, login.person_id) unless login.totp_secret
+        Access.issue(link.org_id, link.person_id) unless login(link.org_id, link.person_id).try(&.totp_secret)
+      end
     end
 
     def login(org_id : Int64, person_id : String) : LoginRow?
@@ -94,7 +101,7 @@ module Northstar
         Northstar.refuse("wrong_code", "This code is not right. Check the clock of your phone.")
       end
       codes = Array.new(RECOVERY_CODES) { OneTimeCodes.new_secret[0, 16].downcase }
-      DATABASE.transaction do
+      while_unchanged(login) do
         DATABASE.update.table(:logins).set(totp_secret: Sealed.seal(secret, purpose(login)), totp_step: step)
           .where(org_id: login.org_id, person_id: login.person_id).commit
         codes.each do |recovery|
@@ -107,7 +114,7 @@ module Northstar
 
     def turn_off(member : Member, password : String) : Nil
       login = confirmed(member, password)
-      DATABASE.transaction do
+      while_unchanged(login) do
         DATABASE.update.table(:logins).set(totp_secret: nil).where(org_id: login.org_id, person_id: login.person_id).commit
         DATABASE.delete.from(:recovery_codes).where(org_id: login.org_id, person_id: login.person_id).commit
       end
@@ -116,7 +123,7 @@ module Northstar
     def change_password(member : Member, password : String, new_password : String) : Nil
       login = confirmed(member, password)
       digest = Passwords.digest(new_password)
-      DATABASE.transaction do
+      while_unchanged(login) do
         DATABASE.update.table(:logins).set(password_digest: digest).where(org_id: login.org_id, person_id: login.person_id).commit
         # A link that was asked for before would still open the door.
         DATABASE.delete.from(:links).where(org_id: login.org_id, person_id: login.person_id).commit
@@ -135,12 +142,29 @@ module Northstar
       login
     end
 
+    # Checking a password takes long enough for it to be replaced meanwhile. Whoever knew only the old one gets nothing.
+    private def while_unchanged(login : LoginRow, & : -> T) : T forall T
+      DATABASE.transaction do
+        same = DATABASE.with_connection(&.query_one?(<<-SQL, login.org_id, login.person_id, login.password_digest, login.totp_secret, as: String))
+          SELECT person_id FROM logins
+          WHERE org_id = $1 AND person_id = $2 AND password_digest = $3 AND totp_secret IS NOT DISTINCT FROM $4
+          FOR UPDATE
+          SQL
+        Northstar.refuse("not_right", "Your password or your codes changed a moment ago. Try again.") unless same
+        yield
+      end.as(T)
+    end
+
     private def check_code(login : LoginRow, code : String?) : Nil
       return unless sealed = login.totp_secret
       code = code.try(&.downcase.gsub(/[^a-z0-9]/, "")).presence
       Northstar.refuse("code_required", "Enter the code from your authenticator app.") unless code
+      # Only somebody with the password gets here, so this locks out nobody else's guesses.
+      who = "#{login.org_id}/#{login.person_id}"
+      Attempts.count("code", who, TRIES_PER_EMAIL)
       secret = Sealed.open(sealed, purpose(login))
       Northstar.refuse("wrong_code", "This code is not right, or it was used already.") unless spend(login, secret, code)
+      Attempts.forget("code", who)
     end
 
     # The condition on the row lets one of two win who send the same code at once.

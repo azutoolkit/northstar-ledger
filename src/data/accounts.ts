@@ -25,29 +25,39 @@ export interface TeamMember {
 
 export type Access = NonNullable<Person["access"]>;
 
-/** Changes to a company are remembered under a key, like every command. */
-const command = (method: Method, path: string, body: object = {}): Promise<Response> => ask(method, path, body, { "Idempotency-Key": crypto.randomUUID() });
+/** Whose page this is. The server refuses when somebody else has signed in since, in another tab. */
+const pageOf = (personId: string) => ({ "X-Northstar-Person": personId });
 const at = (person: Person): string => `/v1/people/${encodeURIComponent(person.id)}`;
 
 /** Who may get into the company's books. Only an owner may change it. */
-export const team = {
-  members: async (): Promise<readonly TeamMember[]> => (await (await ask("GET", "/v1/people")).json()) as readonly TeamMember[],
-  invite: async (name: string, email: string, access: Access): Promise<void> => void (await command("POST", "/v1/people", { name, email, access })),
-  inviteAgain: async (person: Person): Promise<void> => void (await command("POST", `${at(person)}/invitation`)),
-  change: async (person: Person, access: Access): Promise<void> => void (await command("PUT", at(person), { access })),
-  remove: async (person: Person): Promise<void> => void (await command("DELETE", at(person))),
+export const teamOf = (personId: string) => {
+  /** Changes to a company are remembered under a key, like every command. */
+  const command = (method: Method, path: string, body: object = {}): Promise<Response> =>
+    ask(method, path, body, { ...pageOf(personId), "Idempotency-Key": crypto.randomUUID() });
+  return {
+    members: async (): Promise<readonly TeamMember[]> => (await (await ask("GET", "/v1/people", undefined, pageOf(personId))).json()) as readonly TeamMember[],
+    invite: async (name: string, email: string, access: Access): Promise<void> => void (await command("POST", "/v1/people", { name, email, access })),
+    inviteAgain: async (person: Person): Promise<void> => void (await command("POST", `${at(person)}/invitation`)),
+    change: async (person: Person, access: Access): Promise<void> => void (await command("PUT", at(person), { access })),
+    remove: async (person: Person): Promise<void> => void (await command("DELETE", at(person))),
+  };
 };
 
+export type Team = ReturnType<typeof teamOf>;
+
 /** One's own account. Each change asks for the password again. */
-export const security = {
-  changePassword: async (password: string, newPassword: string): Promise<void> => void (await ask("POST", "/v1/password", { password, newPassword })),
-  /** `address` is what an authenticator app reads from a QR code. */
-  newSecret: async (): Promise<{ readonly secret: string; readonly address: string }> =>
-    (await (await ask("POST", "/v1/two-step/secret", {})).json()) as { secret: string; address: string },
-  /** Answers recovery codes, which are never shown again. */
-  turnOnCodes: async (password: string, secret: string, code: string): Promise<readonly string[]> =>
-    ((await (await ask("POST", "/v1/two-step", { password, secret, code })).json()) as { codes: string[] }).codes,
-  turnOffCodes: async (password: string): Promise<void> => void (await ask("POST", "/v1/two-step/off", { password })),
+export const securityOf = (personId: string) => {
+  const change = (path: string, body: object): Promise<Response> => ask("POST", path, body, pageOf(personId));
+  return {
+    changePassword: async (password: string, newPassword: string): Promise<void> => void (await change("/v1/password", { password, newPassword })),
+    /** `address` is what an authenticator app reads from a QR code. */
+    newSecret: async (): Promise<{ readonly secret: string; readonly address: string }> =>
+      (await (await change("/v1/two-step/secret", {})).json()) as { secret: string; address: string },
+    /** Answers recovery codes, which are never shown again. */
+    turnOnCodes: async (password: string, secret: string, code: string): Promise<readonly string[]> =>
+      ((await (await change("/v1/two-step", { password, secret, code })).json()) as { codes: string[] }).codes,
+    turnOffCodes: async (password: string): Promise<void> => void (await change("/v1/two-step/off", { password })),
+  };
 };
 
 export { AccountRefused, SignedOut } from "./server";

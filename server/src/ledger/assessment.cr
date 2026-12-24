@@ -57,7 +57,7 @@ module Northstar
       passed = evidence(proposal)
       Assessment.new(
         stops: stops(proposal), passed: passed, approvals_required: proposal.amount > policy.dual_approval_above ? 2 : 1,
-        within_limits: Assessment.confidence(passed) >= policy.min_confidence && proposal.amount <= policy.auto_limit,
+        within_limits: Assessment.confidence(passed) >= policy.min_confidence && proposal.amount <= {policy.auto_limit, policy.dual_approval_above}.min,
       )
     end
 

@@ -66,13 +66,17 @@ arrive.
 - Passwords have at least 12 characters and at most 72 bytes, and are kept as bcrypt digests.
 - A session is a random token in an `HttpOnly` cookie. The database holds its digest, so a session ends at once.
 - Invitations work for 7 days and reset links for an hour, each once. A new password ends every session.
-- Answers never say whether an email address is known. Attempts are limited per address and per email.
+- Signing in and asking for a link never say whether an email address is known. Inviting does: an address belongs to one
+  company, so an owner learns that one is taken. Attempts are limited per address, per email, and for codes per person.
 - Codes from an authenticator app work once. Their secret is sealed with `NORTHSTAR_SECRET`.
 - A change needs the header `X-Requested-With: northstar` and comes from the page's own origin. The interface forwards
   `/v1`, so its address has to be in `TRUSTED_PROXIES`.
+- **Put a proxy in front of the interface** that adds the visitor's address to `X-Forwarded-For`. Next.js passes that
+  header on as it came: without such a proxy, visitors can claim any address or all count as one, and the limits per
+  address mean nothing.
 - Passwords are hashed on threads of their own, so checking one holds up nobody else's request.
-- Owners invite and remove people in **Settings**. Whoever is removed is out at once, and their name stays on what they
-  did. Somebody who can get in always remains an owner. The people of a sample company cannot be changed.
+- Owners invite and remove people in **Settings**. Whoever is removed is out at once. Their name stays on what they
+  did, and their approvals that still wait for a second one are taken back. Somebody who can get in always remains an owner. The people of a sample company cannot be changed.
 - Every route names the least role it takes: owner, bookkeeper or viewer. Agents are refused on all of them.
 
 ## Work

@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { type Access, type TeamMember, team } from "@/data/accounts";
+import type { Access, Team, TeamMember } from "@/data/accounts";
 import { useSession } from "@/data/session";
 import { useTeam } from "@/data/use-team";
 import { Trouble } from "@/features/account/parts";
@@ -25,15 +25,15 @@ const options = ROLES.map(({ value, label }) => (
 ));
 
 export function People({ isOwner }: { readonly isOwner: boolean }) {
-  const { members, unreachable, reload } = useTeam();
+  const { team, members, unreachable, reload } = useTeam();
   const [isInviting, setIsInviting] = useState(false);
   return (
     <Group title="People" aside={isOwner && !isInviting && <Button onClick={() => setIsInviting(true)}>Invite somebody</Button>}>
-      {isInviting && <Invite reload={reload} onDone={() => setIsInviting(false)} />}
+      {isInviting && <Invite team={team} reload={reload} onDone={() => setIsInviting(false)} />}
       {members ? (
         <ul>
           {members.map((member) => (
-            <Member key={member.person.id} member={member} isOwner={isOwner} reload={reload} />
+            <Member key={member.person.id} team={team} member={member} isOwner={isOwner} reload={reload} />
           ))}
         </ul>
       ) : unreachable ? (
@@ -49,11 +49,12 @@ export function People({ isOwner }: { readonly isOwner: boolean }) {
 }
 
 interface InviteProps {
+  readonly team: Team;
   readonly reload: () => Promise<void>;
   readonly onDone: () => void;
 }
 
-function Invite({ reload, onDone }: InviteProps) {
+function Invite({ team, reload, onDone }: InviteProps) {
   const { busy, problem, ask } = useAsking();
   const { show } = useToasts();
   const [access, setAccess] = useState<Access>("BOOKKEEPER");
@@ -72,7 +73,7 @@ function Invite({ reload, onDone }: InviteProps) {
   return (
     <form onSubmit={submit} className="mx-3 mb-6 rounded-xl border p-4">
       <div className="grid gap-x-3 gap-y-4 sm:grid-cols-2">
-        <Field label="Name">{(control) => <input {...control} name="name" autoComplete="off" maxLength={200} required autoFocus />}</Field>
+        <Field label="Name">{(control) => <input {...control} name="name" autoComplete="off" maxLength={80} required autoFocus />}</Field>
         <Field label="Email">{(control) => <input {...control} name="email" type="email" autoComplete="off" maxLength={254} required />}</Field>
         <Field label="Role">
           {(control) => (
@@ -93,12 +94,13 @@ function Invite({ reload, onDone }: InviteProps) {
 }
 
 interface MemberProps {
+  readonly team: Team;
   readonly member: TeamMember;
   readonly isOwner: boolean;
   readonly reload: () => Promise<void>;
 }
 
-function Member({ member: { person, joined }, isOwner, reload }: MemberProps) {
+function Member({ team, member: { person, joined }, isOwner, reload }: MemberProps) {
   const { actor, refresh } = useSession();
   const { busy, problem, ask } = useAsking();
   const { show } = useToasts();

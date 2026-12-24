@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { drawer, enterSample, expectAccessible, openRow, row, visit } from "./support";
+import { billFor, drawer, enterSample, expectAccessible, openRow, row, visit } from "./support";
 
 const rows = (page: Page) => page.getByRole("main").getByRole("button").filter({ hasText: /\d\.\d\d/ });
 const toTheEnd = (page: Page) => page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -68,6 +68,8 @@ test("an approved bill shows at once in the history, once", async ({ page }) => 
   await page.getByRole("navigation").getByRole("link", { name: "Ledger" }).click();
   await expect(row(page, "Meridian Machine Works").first()).toBeVisible();
   const count = await row(page, "Meridian Machine Works").count();
+  // The screen is ahead of what is saved.
+  await expect.poll(() => billFor(page, "p-meridian")).toBe(true);
   await page.reload();
   await expect(row(page, "Meridian Machine Works")).toHaveCount(count);
 });

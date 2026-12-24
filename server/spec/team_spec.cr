@@ -10,6 +10,18 @@ module Northstar::Specs
     DATABASE.with_connection(&.query_one("SELECT COUNT(*) FROM job_outbox WHERE kind = 'mail' AND org_id = $1", office.org_id, as: Int64))
   end
 
+  # A bill that needs two approvals.
+  private def self.propose(books : Books) : Proposal
+    vendor = Vendor.new(id: "vendor-mill", name: "Mill", bank_last4: "1111")
+    books.add_vendor(vendor)
+    today = books.now.at_beginning_of_day
+    Proposal.new(
+      id: "bill-mill", vendor_id: vendor.id, bill_number: "M-1", bill_date: today, amount: 20_000_00_i64, account: "5050", posting_date: today,
+      due_date: today, summary: "A mill", rationale: "", received_at: books.now, document: Document.new(name: "mill.pdf", lines: [] of DocumentLine, file_id: nil),
+      bank_last4: "2222", purchase_order: nil, status: ProposalStatus::PENDING, bank_verified_by: nil, rejection: nil, decided_at: nil, bill_id: nil, revision: 1,
+    ).tap { |proposal| books.add_proposal(proposal) }
+  end
+
   describe Team do
     it "lets an owner invite somebody, who then shows as joined" do
       office = Office.new
@@ -80,6 +92,31 @@ module Northstar::Specs
       owner.get("/v1/people")[1].as_a.size.should eq(1)
       owner.command("/v1/people/#{id}", {access: "OWNER"}, method: "PUT").first.should eq(404)
       owner.command("/v1/people", {name: "Tom", email: email, access: "VIEWER"}).first.should eq(200)
+    end
+
+    it "takes back the waiting approvals of whoever may no longer approve" do
+      office = Office.new
+      owner = owner_of(office)
+      ["DELETE", "PUT"].each do |method|
+        id, _ = office.add("Tom", AccessLevel::BOOKKEEPER)
+        proposal = Books.change(office.org_id) { |books| books.pending_proposals.first? || propose(books) }
+        Books.change(office.org_id) { |books| Approvals.new(books, id, books.now).approve(proposal.id, proposal.revision, nil, true) }.kind.should eq("awaiting_second")
+        owner.command("/v1/people/#{id}", {access: "VIEWER"}, method: method).first.should eq(200)
+        waiting = Books.view(office.org_id, &.proposal(proposal.id)) || raise "It is gone"
+        {waiting.approvals.size, waiting.bank_verified_by, waiting.revision}.should eq({0, nil, proposal.revision + 2})
+      end
+    end
+
+    it "sends only so many invitations, to a name that is one short line" do
+      office = Office.new
+      owner = owner_of(office)
+      invite = ->(name : String, n : Int32) { owner.command("/v1/people", {name: name, email: "i#{n}-#{office.email}", access: "VIEWER"}) }
+      invite.call("Win at https://evil.example", 0).first.should eq(422)
+      invite.call("x" * 81, 0).first.should eq(422)
+      invite.call("Tom\n\nLind", 0)[1]["person"]["name"].should eq("Tom Lind")
+      (1...Team::INVITATIONS).each { |number| invite.call("Tom", number).first.should eq(200) }
+      status, body = invite.call("Tom", 99)
+      {status, body["error"]["code"]}.should eq({422, "too_many_attempts"})
     end
 
     it "always leaves an owner who can get in" do

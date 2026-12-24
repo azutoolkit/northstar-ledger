@@ -2,7 +2,7 @@
 
 import { type FormEvent, type ReactNode, useMemo, useState } from "react";
 import { encode } from "uqr";
-import { security } from "@/data/accounts";
+import { securityOf } from "@/data/accounts";
 import { useSession } from "@/data/session";
 import { SHORTEST_PASSWORD, Trouble } from "@/features/account/parts";
 import { useAsking } from "@/features/account/use-asking";
@@ -77,6 +77,7 @@ function Asking({ label, onSubmit, onCancel, asking, children }: AskPasswordProp
 
 function Password() {
   const { actor } = useSession();
+  const security = securityOf(actor.id);
   const { show } = useToasts();
   const asking = useAsking();
   const [isOpen, setIsOpen] = useState(false);
@@ -106,7 +107,8 @@ function Password() {
 }
 
 function TwoStep() {
-  const { twoStep, refresh } = useSession();
+  const { actor, twoStep, refresh } = useSession();
+  const security = securityOf(actor.id);
   const { show } = useToasts();
   const asking = useAsking();
   const [setup, setSetup] = useState<{ readonly secret: string; readonly address: string } | null>(null);

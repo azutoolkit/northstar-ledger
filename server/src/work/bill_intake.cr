@@ -87,7 +87,7 @@ module Northstar::Work
         agent = books.agent(Intake::AGENT).id
         return false unless approved = Approvals.new(books, agent, books.now).post_automatically(proposal.id)
         command = JSON.parse({do: "post automatically", with: {proposalId: proposal.id, revision: proposal.revision}}.to_json)
-        books.add_receipt("auto-#{proposal.id}-r#{proposal.revision}", Receipt.new(actor_id: agent, command: command, outcome: JSON.parse(approved.to_json)))
+        books.add_receipt("#{Commands::AUTOMATIC}#{proposal.id}-r#{proposal.revision}", Receipt.new(actor_id: agent, command: command, outcome: JSON.parse(approved.to_json)))
         true
       end
     end

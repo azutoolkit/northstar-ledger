@@ -40,8 +40,8 @@ module Northstar::Http
 
     private def idempotency_key : String
       key = context.request.headers["Idempotency-Key"]?
-      return key if key && KEY.matches?(key)
-      raise Http.error(HTTP::Status::BAD_REQUEST, "idempotency_key_required", "Send an Idempotency-Key header of 8 to 128 letters, digits, _ or -.")
+      return key if key && KEY.matches?(key) && !key.starts_with?(Commands::AUTOMATIC)
+      raise Http.error(HTTP::Status::BAD_REQUEST, "idempotency_key_required", "Send an Idempotency-Key header of 8 to 128 letters, digits, _ or -, not starting with auto-.")
     end
 
     private def description_of(request) : JSON::Any

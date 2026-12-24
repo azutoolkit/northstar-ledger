@@ -137,7 +137,7 @@ export function assess(books: Books, proposal: Proposal): Assessment {
   const stops = findStops(books, proposal);
   const signals = weighEvidence(books, proposal);
   const confidence = signals.reduce((total, signal) => total + (signal.passed ? signal.weight : 0), 0);
-  const automatic = confidence >= minConfidence && proposal.amount <= autoLimit;
+  const automatic = confidence >= minConfidence && proposal.amount <= Math.min(autoLimit, dualApprovalAbove);
   return {
     tier: stops.length > 0 ? 3 : automatic ? 1 : 2,
     stops,

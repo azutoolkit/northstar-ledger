@@ -128,7 +128,9 @@ module Northstar
       if approvals.size == proposal.approvals.size
         Northstar.refuse("already_decided", "There is nothing of yours to undo here.")
       end
-      withdrawn = proposal.copy_with(approvals: approvals, revision: proposal.revision + 1)
+      # What they said about the bank details goes with it.
+      verified_by = proposal.bank_verified_by unless proposal.bank_verified_by == @actor_id
+      withdrawn = proposal.copy_with(approvals: approvals, bank_verified_by: verified_by, revision: proposal.revision + 1)
       @books.save_proposal(withdrawn)
       Reopened.new(proposal: withdrawn, reversal: nil)
     end
@@ -136,7 +138,8 @@ module Northstar
     # Back to the queue as it arrived, minus who decided what. The journal and the commands keep the full story.
     private def reopen(proposal : Proposal) : Proposal
       reopened = proposal.copy_with(
-        status: ProposalStatus::PENDING, approvals: [] of Decision, rejection: nil, decided_at: nil, bill_id: nil,
+        status: ProposalStatus::PENDING, approvals: [] of Decision, bank_verified_by: nil, rejection: nil, decided_at: nil,
+        bill_id: nil,
         revision: proposal.revision + 1,
       )
       @books.save_proposal(reopened)

@@ -70,6 +70,8 @@ module Northstar::Specs
       company = Company.new
       response = company.send("/v1/entries/je-1/reverse", {} of String => String, key: "short")
       {response.status_code, JSON.parse(response.body)["error"]["code"]}.should eq({400, "idempotency_key_required"})
+      # Those of automatic work: whoever took one would stop it.
+      company.send("/v1/customers", {id: "c-1", name: "Inn", termsDays: 14}, key: "auto-line-1-r1").status_code.should eq(400)
     end
 
     it "is kept with who sent it" do

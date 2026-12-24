@@ -51,6 +51,70 @@ module Northstar::Specs
       Visitor.new.sign_in(office.email).first.should eq(204)
     end
 
+    it "lets nobody keep somebody else out by guessing" do
+      office = Office.new
+      Accounts::TRIES_PER_EMAIL.times { expect_raises(Refusal) { Accounts.sign_in(office.email, "not the password", nil, "stranger") } }
+      expect_raises(Attempts::TooMany) { Accounts.sign_in(office.email, PASSWORD, nil, "stranger") }
+      Accounts.sign_in(office.email, PASSWORD, nil, "home").should_not be_empty
+    end
+
+    it "limits guessing from everywhere together" do
+      office = Office.new
+      Accounts::TRIES_FROM_ANYWHERE.times { |i| expect_raises(Refusal) { Accounts.sign_in(office.email, "not the password", nil, "stranger-#{i}") } }
+      expect_raises(Attempts::TooMany) { Accounts.sign_in(office.email, PASSWORD, nil, "home") }
+    end
+
+    it "limits guesses of a code, wherever they come from" do
+      office = Office.new
+      member = office.member(Accounts.sign_in(office.email, PASSWORD, nil, "home"))
+      secret = OneTimeCodes.new_secret
+      code = OneTimeCodes.code_for(OneTimeCodes.decode(secret), OneTimeCodes.step_at(Time.utc))
+      Accounts.turn_on(member, PASSWORD, secret, code)
+      Accounts::TRIES_PER_EMAIL.times { |i| expect_raises(Refusal) { Accounts.sign_in(office.email, PASSWORD, "wrong", "stranger-#{i}") } }
+      expect_raises(Attempts::TooMany) { Accounts.sign_in(office.email, PASSWORD, "wrong", "stranger") }
+    end
+
+    it "gives nothing for a password that is replaced while it is checked" do
+      office = Office.new
+      member = office.member(Accounts.sign_in(office.email, PASSWORD, nil, "home"))
+      tries = [
+        -> { Accounts.sign_in(office.email, PASSWORD, nil, "thief"); nil },
+        -> { Accounts.change_password(member, PASSWORD, "what the thief wants") },
+        -> { Accounts.turn_off(member, PASSWORD) },
+      ]
+      tries.each do |try|
+        held, done = Channel(Nil).new, Channel(String).new
+        old = Accounts.login(office.org_id, office.person_id).try(&.password_digest)
+        spawn do
+          DATABASE.transaction do
+            DATABASE.with_connection(&.exec("UPDATE logins SET password_digest = $1 WHERE org_id = $2", Passwords.digest("a new long password"), office.org_id))
+            held.send(nil)
+            sleep 300.milliseconds
+          end
+        end
+        held.receive
+        spawn do
+          try.call
+          done.send("went through")
+        rescue ex : Refusal
+          done.send(ex.code)
+        end
+        done.receive.should eq("not_right")
+        Specs.sql("UPDATE logins SET password_digest = $1 WHERE org_id = $2", old, office.org_id)
+      end
+    end
+
+    it "counts an IPv6 network as one address" do
+      Specs.sql("DELETE FROM attempts WHERE key LIKE 'address/%'")
+      ["2001:db8:1:2::1", "2001:db8:1:2::ffff", "2001:db8:1:3::1"].each do |from|
+        request = HTTP::Request.new("POST", "/v1/links/look", HTTP::Headers{"X-Requested-With" => "northstar", "Content-Type" => "application/json"}, {token: "x"}.to_json)
+        request.remote_address = Socket::IPAddress.new(from, 1)
+        context = HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new))
+        APP.router.process(context)
+      end
+      DATABASE.with_connection(&.query_all("SELECT count FROM attempts WHERE key LIKE 'address/%' ORDER BY count", as: Int32)).should eq([1, 2])
+    end
+
     it "refuses changes another site causes" do
       office, visitor = Office.new, Visitor.new
       body = {email: office.email, password: PASSWORD}
