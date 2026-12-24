@@ -11,7 +11,9 @@ export type LedgerErrorCode =
   | "same_approver"
   | "not_reversible"
   | "overpaid"
-  | "wrong_state";
+  | "wrong_state"
+  | "not_allowed"
+  | "books_disagree";
 
 export interface LedgerError {
   readonly code: LedgerErrorCode;

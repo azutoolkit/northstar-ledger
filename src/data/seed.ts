@@ -50,7 +50,9 @@ type VendorId = (typeof VENDORS)[number]["id"];
 
 const OPEN_WHILE_SEEDING = [{ start: "2026-09-01", end: "2026-12-31", status: "OPEN" }] as const;
 const PERIODS = [
-  { start: "2026-09-01", end: "2026-11-30", status: "LOCKED" },
+  { start: "2026-09-01", end: "2026-09-30", status: "LOCKED" },
+  { start: "2026-10-01", end: "2026-10-31", status: "LOCKED" },
+  { start: "2026-11-01", end: "2026-11-30", status: "LOCKED" },
   { start: "2026-12-01", end: "2026-12-31", status: "OPEN" },
 ] as const;
 

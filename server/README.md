@@ -68,6 +68,9 @@ with a row that cannot be read changes nothing. Lines the books already have are
 safe. With `organizations.auto_match` on, the worker then matches new lines that have exactly one exact answer. It never
 matches a line again that a person has undone.
 
+**Closing a month.** `POST /v1/periods/:start/lock` is for owners, one month after the other, once the month is over. It
+is refused while the ledger and its documents disagree, and it cannot be taken back: corrections go into a later month.
+
 **Every day** after 13:00 UTC, each company gets one round. It opens the months of the coming year and compares the
 ledger with its documents. With `organizations.send_reminders` on, it also emails customers 3, 14 and 30 days after an
 invoice was due, approvers about bills that have waited more than two days, and owners if the ledger and the documents

@@ -28,6 +28,8 @@ export function callFor(command: Command): Call {
       return { method: "POST", path: `/v1/bank-lines/${segment(command.lineId)}/match`, body: { revision: command.revision, how: command.match } };
     case "unmatch_bank_line":
       return { method: "POST", path: `/v1/bank-lines/${segment(command.lineId)}/unmatch`, body: { revision: command.revision } };
+    case "lock_month":
+      return { method: "POST", path: `/v1/periods/${segment(command.start)}/lock`, body: {} };
     default:
       return invoiceCall(command);
   }
@@ -78,6 +80,8 @@ const CODES = {
   not_reversible: true,
   overpaid: true,
   wrong_state: true,
+  not_allowed: true,
+  books_disagree: true,
 } as const satisfies Record<LedgerErrorCode, true>;
 
 /** What only the server can refuse, in words meant for people. */

@@ -82,6 +82,10 @@ module Northstar
       end
     end
 
+    def lock_period(period : Period) : Nil
+      DATABASE.update.table(:accounting_periods).set(status: PeriodStatus::LOCKED.to_s).where(org_id: org_id, start_date: period.start).commit
+    end
+
     def period_open?(day : Day) : Bool
       periods.any?(&.takes?(day))
     end

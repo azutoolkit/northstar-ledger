@@ -35,12 +35,13 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - A deposit that falls short is a fee only when a person accepts it, and never above 10%.
 - What separates the bank balance from Cash is always exactly the lines not matched yet. Undoing a match posts the
   opposite entries.
+- Months are locked for good, in order, by an owner, once they are over and while the ledger agrees with its documents.
 - The score comes from the evidence in the books, never from the agent's own claim.
 
 ## Keys
 
 `J` `K` move, `Enter` opens, `A` approves, `E` edits, `R` rejects, `Z` undoes. On an invoice, `P` records a payment and `C`
-credits it; `N` starts a new one. `M` matches a bank line. `1` to `5` change screen, `Cmd` or `Ctrl` + `K` searches, `?` lists them all.
+credits it; `N` starts a new one. `M` matches a bank line. `1` to `6` change screen, `Cmd` or `Ctrl` + `K` searches, `?` lists them all.
 
 ## Structure
 
@@ -49,7 +50,7 @@ credits it; `N` starts a new one. `M` matches a bank line. `1` to `5` change scr
 | `src/ledger` | The rules, as pure functions | nothing |
 | `src/ui` | Buttons, sheets, toasts and theme | nothing |
 | `src/data` | The client, sample books and hooks | `ledger` |
-| `src/features` | Queue, ledger, bills, invoices, bank, command palette, shell | all of the above |
+| `src/features` | Queue, ledger, bills, invoices, bank, close, command palette, shell | all of the above |
 | `src/app` | Routes | features |
 
 ESLint enforces the table and refuses `any`.
@@ -61,7 +62,7 @@ fails it leaves the pile, so there is nothing to roll back, and trying again reu
 
 `src/data/client.ts` is all the interface asks of whoever keeps the books. `mock-client.ts` answers from the browser,
 `http-client.ts` from the server. The rules in `src/ledger` make an answer instant; the server applies its own copy and
-decides. `src/data/server-fixtures.test.ts` writes 720 commands with the answers this side gives, and the server's specs
+decides. `src/data/server-fixtures.test.ts` writes 1,080 commands with the answers this side gives, and the server's specs
 fail unless it gives the same ones. After changing a rule, run `npx vitest run -u` and then change the server.
 
 Still standing in for the real thing: `src/data/sample-tokens.ts` for signing in, `src/data/clock.ts` for the time, and

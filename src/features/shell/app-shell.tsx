@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ChevronsUpDown, FileText, Inbox, Landmark, Receipt, Search, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, ChevronsUpDown, FileText, Inbox, Landmark, Receipt, Search, type LucideIcon } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -27,6 +27,7 @@ const PLACES: readonly { readonly href: string; readonly label: string; readonly
   { href: "/bills", label: "Bills", icon: Receipt },
   { href: "/invoices", label: "Invoices", icon: FileText },
   { href: "/bank", label: "Bank", icon: Landmark },
+  { href: "/close", label: "Close", icon: CalendarCheck },
 ];
 
 export function AppShell({ children }: { readonly children: ReactNode }) {

@@ -40,6 +40,8 @@ module Northstar::Http
     "stale"           => HTTP::Status::CONFLICT,
     "already_decided" => HTTP::Status::CONFLICT,
     "key_reused"      => HTTP::Status::CONFLICT,
+    "books_disagree"  => HTTP::Status::CONFLICT,
+    "not_allowed"     => HTTP::Status::FORBIDDEN,
   }
 
   def self.error(refusal : Refusal) : Azu::Response::Error

@@ -11,7 +11,7 @@ export const savedBooks = (page: Page): Promise<Books | null> =>
       const response = await fetch("/v1/books", { headers: { Authorization: `Bearer ${elena}` } });
       return (await response.json()) as Books;
     }
-    const saved = localStorage.getItem("northstar:books:3");
+    const saved = localStorage.getItem("northstar:books:4");
     return saved ? (JSON.parse(saved) as { books: Books }).books : null;
   });
 

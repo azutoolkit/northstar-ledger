@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { type BankLine, bankBalance, cashBalance, netOf, unmatchedLines, waitingItems } from "@/ledger/bank";
 import { type Books, findById } from "@/ledger/books";
@@ -56,7 +56,9 @@ function rowsFor(books: Books, filter: Filter): readonly Row[] {
 }
 
 export function BankScreen() {
-  const [filter, setFilter] = useState<Filter>("open");
+  // A link can ask for one of the lists.
+  const asked = useSearchParams().get("show");
+  const [filter, setFilter] = useState<Filter>(FILTERS.find(({ value }) => value === asked)?.value ?? "open");
   return (
     <Page
       title="Bank"

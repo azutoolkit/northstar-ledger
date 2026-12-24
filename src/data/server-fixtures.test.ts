@@ -19,7 +19,7 @@ import { sampleBooks } from "./seed";
 const SAMPLE = "../../server/src/db/sample_books.json";
 const WALKS = "../../server/spec/fixtures/walks.json";
 
-const WALK_COUNT = 12;
+const WALK_COUNT = 18;
 const STEPS = 60;
 const JUDGE_EVERY = 10;
 
@@ -110,8 +110,12 @@ class Walker {
         return { type: "credit_invoice", ...on, amount: cents(this.amountUpTo(due)), reason: this.pick(["Damaged in transit", " "]) };
       case "void":
         return { type: "void_invoice", ...on };
-      case "write_off":
-        return { type: "write_off_invoice", ...on };
+      case "write_off": {
+        // Few invoices are late, so chance alone would hardly ever find one.
+        const late = books.invoices.find((candidate) => candidate.dueDate < TODAY && invoiceDue(candidate) > 0);
+        const target = late && this.chance(0.5) ? late : invoice;
+        return { type: "write_off_invoice", invoiceId: target.id, revision: this.revision(target) };
+      }
     }
   }
 
@@ -144,6 +148,7 @@ class Walker {
   next(books: Books): Command {
     const roll = this.random();
     if (roll < 0.3) return this.onProposal(books);
+    if (roll < 0.32) return { type: "lock_month", start: this.pick(["2026-12-01", "2026-11-01", "2026-01-01"] as const) };
     if (roll < 0.36) return { type: "reverse", entryId: this.chance(0.05) ? "je-0" : this.pick(books.journal).id };
     if (roll < 0.7) return this.onInvoice(books);
     return this.onBank(books);
@@ -206,7 +211,7 @@ describe("what the server is held to", () => {
     ]);
     const codes = new Set(steps.flatMap((step) => ("error" in step ? [step.error.code] : [])));
     expect([...codes].sort()).toEqual([
-      "already_decided", "bank_unverified", "duplicate_bill", "invalid_input", "not_found", "not_reversible", "overpaid", "period_closed",
+      "already_decided", "bank_unverified", "duplicate_bill", "invalid_input", "not_allowed", "not_found", "not_reversible", "overpaid", "period_closed",
       "same_approver", "stale", "unbalanced", "wrong_state",
     ]);
     const judged = steps.flatMap((step) => ("judged" in step && step.judged ? [step.judged] : []));

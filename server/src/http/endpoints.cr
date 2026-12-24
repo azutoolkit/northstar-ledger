@@ -183,4 +183,17 @@ module Northstar::Http
       perform(input, BankChanged) { |books, actor, now| Reconciling.new(books, actor, now).unmatch(params["id"], input.revision) }
     end
   end
+
+  # --- Months
+
+  struct LockMonthEndpoint
+    include Azu::Endpoint(NoInput, Azu::Response::Json(Locked))
+    include CommandEndpoint
+    summary "Close a month for good, by the date of its first day"
+    post "/v1/periods/:start/lock"
+
+    def call : Azu::Response::Json(Locked)
+      perform(no_input, Locked) { |books, actor, now| Closing.new(books, actor, now).lock(params["start"]) }
+    end
+  end
 end

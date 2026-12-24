@@ -21,6 +21,11 @@ export const addDays = (date: IsoDate, days: number): IsoDate => dateOf(toTime(d
 
 export const daysBetween = (from: IsoDate, to: IsoDate): number => Math.round((toTime(to) - toTime(from)) / DAY_MS);
 
+const MONTH = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** "December 2026" */
+export const monthName = (date: IsoDate): string => MONTH.format(toTime(date));
+
 export interface Period {
   readonly start: IsoDate;
   readonly end: IsoDate;
