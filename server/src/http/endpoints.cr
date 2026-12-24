@@ -67,55 +67,6 @@ module Northstar::Http
 
   # --- Bills
 
-  struct ApproveProposalEndpoint
-    include Azu::Endpoint(ApproveRequest, Azu::Response::Json(Approved))
-    include CommandEndpoint
-    summary "Approve a proposed bill, as it is or with corrected terms"
-    post "/v1/proposals/:id/approve"
-
-    def call : Azu::Response::Json(Approved)
-      input = approve_request
-      perform(input, Approved) do |books, actor, now|
-        Approvals.new(books, actor, now).approve(params["id"], input.revision, input.terms, input.bank_verified?)
-      end
-    end
-  end
-
-  struct RejectProposalEndpoint
-    include Azu::Endpoint(RejectRequest, Azu::Response::Json(Rejected))
-    include CommandEndpoint
-    summary "Reject a proposed bill"
-    post "/v1/proposals/:id/reject"
-
-    def call : Azu::Response::Json(Rejected)
-      input = reject_request
-      perform(input, Rejected) { |books, actor, now| Approvals.new(books, actor, now).reject(params["id"], input.revision, input.reason) }
-    end
-  end
-
-  struct UndoProposalEndpoint
-    include Azu::Endpoint(RevisionRequest, Azu::Response::Json(Reopened))
-    include CommandEndpoint
-    summary "Take a decision back, with a reversing entry if one was posted"
-    post "/v1/proposals/:id/undo"
-
-    def call : Azu::Response::Json(Reopened)
-      input = revision_request
-      perform(input, Reopened) { |books, actor, now| Approvals.new(books, actor, now).undo(params["id"], input.revision) }
-    end
-  end
-
-  struct ReverseEntryEndpoint
-    include Azu::Endpoint(NoInput, Azu::Response::Json(Reversed))
-    include CommandEndpoint
-    summary "Reverse the entry of a vendor bill"
-    post "/v1/entries/:id/reverse"
-
-    def call : Azu::Response::Json(Reversed)
-      perform(no_input, Reversed) { |books, actor, now| Approvals.new(books, actor, now).reverse(params["id"]) }
-    end
-  end
-
   struct RecordBillPaymentEndpoint
     include Azu::Endpoint(PaymentRequest, Azu::Response::Json(BillChanged))
     include CommandEndpoint

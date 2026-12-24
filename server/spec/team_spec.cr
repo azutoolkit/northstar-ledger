@@ -163,7 +163,7 @@ module Northstar::Specs
       ["DELETE", "PUT"].each do |method|
         id, _ = office.add("Tom", AccessLevel::BOOKKEEPER)
         proposal = Books.change(office.org_id) { |books| books.pending_proposals.first? || propose(books) }
-        Books.change(office.org_id) { |books| Approvals.new(books, id, books.now).approve(proposal.id, proposal.revision, nil, true) }.kind.should eq("awaiting_second")
+        Books.change(office.org_id) { |books| Proposals::ApproveService.new(books, id, books.now).call(proposal.id, proposal.revision, nil, true) }.kind.should eq("awaiting_second")
         owner.command("/v1/people/#{id}", {access: "VIEWER"}, method: method).first.should eq(200)
         waiting = Books.view(office.org_id, &.proposal(proposal.id)) || raise "It is gone"
         {waiting.approvals.size, waiting.bank_verified_by, waiting.revision}.should eq({0, nil, proposal.revision + 2})

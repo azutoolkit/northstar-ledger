@@ -16,7 +16,7 @@ module Northstar::Specs
       file = IncomingDocuments::Content.of("%PDF-#{Random::Secure.hex}".to_slice).as(IncomingDocuments::Content)
       document = IncomingDocuments.new(books).add("bill.pdf", file, bill, added_by)
       proposal = Intake.new(books, books.now).propose(document, bill)
-      Approvals.new(books, books.agent(Intake::AGENT).id, books.now).post_automatically(proposal.id)
+      Proposals::PostAutomaticallyService.new(books, books.agent(Intake::AGENT).id, books.now).call(proposal.id)
       books.proposal(proposal.id).as(Proposal)
     end
   end

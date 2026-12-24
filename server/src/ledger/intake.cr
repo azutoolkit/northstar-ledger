@@ -1,4 +1,3 @@
-require "./approvals"
 require "./names"
 
 module Northstar

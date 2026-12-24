@@ -119,7 +119,7 @@ module Northstar::Work
     # The posting and its record commit together. A repeat finds the proposal decided and does nothing.
     private def self.post(books : Books, proposal : Proposal) : Bool
       agent = books.agent(Intake::AGENT).id
-      return false unless approved = Approvals.new(books, agent, books.now).post_automatically(proposal.id)
+      return false unless approved = Proposals::PostAutomaticallyService.new(books, agent, books.now).call(proposal.id)
       command = JSON.parse({do: "post automatically", with: {proposalId: proposal.id, revision: proposal.revision}}.to_json)
       books.add_receipt("#{Commands::AUTOMATIC}#{proposal.id}-r#{proposal.revision}", Receipt.new(actor_id: agent, command: command, outcome: JSON.parse(approved.to_json)))
       true
