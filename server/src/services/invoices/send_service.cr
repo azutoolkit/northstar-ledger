@@ -23,7 +23,7 @@ module Northstar
       Northstar.refuse("wrong_state", "This invoice is void, so it cannot be sent.") if invoice.state.void?
       Northstar.refuse("wrong_state", "A sample company sends no mail.") unless can_mail?
       email = email.strip.downcase
-      Northstar.refuse("invalid_input", "This is not an email address.") unless CompanyDesk.email?(email)
+      Northstar.refuse("invalid_input", "This is not an email address.") unless Contact.email?(email)
       text = Names.lines(message, *MESSAGE) || Northstar.refuse("invalid_input", "A message has up to #{MESSAGE[0]} lines and #{MESSAGE[1]} characters.")
       links.issue(invoice.id) unless links.link(invoice.id)
       id = "mail-#{Random::Secure.hex(8)}"

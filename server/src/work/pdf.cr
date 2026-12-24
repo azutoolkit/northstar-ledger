@@ -1,5 +1,4 @@
 require "compress/zlib"
-require "../ledger/letterhead"
 require "./font"
 
 module Northstar::Work

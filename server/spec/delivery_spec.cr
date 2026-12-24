@@ -105,7 +105,7 @@ module Northstar::Specs
     end
   end
 
-  describe LetterheadDesk do
+  describe Letterheads::UpdateService do
     # The start of a picture, two by one.
     picture = Bytes[0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xC0, 0, 11, 8, 0, 1, 0, 2, 3, 0, 0, 0, 0]
 
@@ -127,7 +127,7 @@ module Northstar::Specs
       office, visitor = Office.new, Visitor.new
       visitor.sign_in(office.email)
       svg = "<svg xmlns='http://www.w3.org/2000/svg'/>".to_slice
-      huge = Bytes.new(LetterheadDesk::LARGEST_LOGO + 1).tap { |bytes| picture.copy_to(bytes) }
+      huge = Bytes.new(Logos::UpdateService::LARGEST_LOGO + 1).tap { |bytes| picture.copy_to(bytes) }
       wide = picture.dup.tap { |bytes| bytes[15] = 0xFF }
       {svg, huge, wide, picture[0, 10], Bytes[0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}.each do |bytes|
         visitor.command("/v1/logo", {logo: Base64.strict_encode(bytes)}, "PUT")[0].should eq 422

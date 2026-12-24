@@ -1,5 +1,3 @@
-require "./closing"
-
 module Northstar
   # Runs one command: once, whole, and remembered under its key.
   module Commands

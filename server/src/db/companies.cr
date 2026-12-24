@@ -1,5 +1,3 @@
-require "../ledger/company"
-require "../ledger/letterhead"
 require "../ledger/names"
 require "./schema"
 
@@ -22,7 +20,7 @@ module Northstar
       DATABASE.transaction do
         org_id = DATABASE.insert.into(:organizations).values(
           name: name, auto_limit_cents: AUTO_LIMIT, min_confidence: MIN_CONFIDENCE, dual_approval_above_cents: DUAL_APPROVAL_ABOVE,
-          sales_tax_bps: 0, bank_opening_cents: 0_i64, bank_balance_cents: 0_i64, invoices_before: 0, auto_post: false, auto_match: false, send_reminders: false, color: LetterheadDesk::COLORS.first,
+          sales_tax_bps: 0, bank_opening_cents: 0_i64, bank_balance_cents: 0_i64, invoices_before: 0, auto_post: false, auto_match: false, send_reminders: false, color: Letterheads::UpdateService::COLORS.first,
         ).last_insert_id
         add_chart(org_id)
         AGENTS.each do |agent|
@@ -44,7 +42,7 @@ module Northstar
     # Whether the address signs in somewhere else is not said here: whoever invites could ask about anybody.
     def add_person(org_id : Int64, name : String, email : String, access : AccessLevel) : String
       email = email.strip.downcase
-      Northstar.refuse("invalid_input", "This is not an email address.") unless CompanyDesk.email?(email)
+      Northstar.refuse("invalid_input", "This is not an email address.") unless Contact.email?(email)
       # It is printed in a mail to an address somebody typed.
       name = Names.clean(name, LONGEST_NAME) || Northstar.refuse("invalid_input", "Give their name, up to #{LONGEST_NAME} characters and without a link.")
       here = DATABASE.query.from(:people).select(:id).where(org_id: org_id, email: email, kind: "human", left_at: nil).first(as: String)

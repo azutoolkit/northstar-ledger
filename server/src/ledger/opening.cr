@@ -1,4 +1,3 @@
-require "./company"
 require "./journal_poster"
 require "./names"
 
@@ -89,7 +88,7 @@ module Northstar
       given.invoices.each do |invoice|
         check_document("Invoice", invoice.number, invoice.customer, invoice.issue_date, invoice.due_date, invoice.due, given.start)
         email = invoice.email
-        refuse("Invoice #{shown(invoice.number)}: this is not an email address.") if email && !CompanyDesk.email?(email.strip)
+        refuse("Invoice #{shown(invoice.number)}: this is not an email address.") if email && !Contact.email?(email.strip)
       end
       given.bills.each { |bill| check_document("Bill", bill.number, bill.vendor, bill.bill_date, bill.due_date, bill.due, given.start) }
       check_twice("Invoice", given.invoices.map { |invoice| {invoice.customer, invoice.number} })

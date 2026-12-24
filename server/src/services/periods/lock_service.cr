@@ -1,13 +1,9 @@
-require "./outcomes"
-require "./refusal"
-
 module Northstar
   # Closes a month for good. Corrections go into a month that is still open.
-  class Closing
-    def initialize(@books : Books, @actor_id : String, @now : Time)
-    end
+  class Periods::LockService
+    include CommandService
 
-    def lock(start : String) : Locked
+    def call(start : String) : Periods::LockResponse
       periods = @books.periods
       period = periods.find { |candidate| Dates::WIRE.format(candidate.start) == start }
       Northstar.refuse("not_found", "This month does not exist.") unless period
@@ -20,7 +16,7 @@ module Northstar
         Northstar.refuse("books_disagree", "The ledger and the documents disagree, so nothing can be locked.")
       end
       @books.lock_period(period)
-      Locked.new(period: Period.new(start: period.start, end: period.end, status: PeriodStatus::LOCKED))
+      Periods::LockResponse.new(period: Period.new(start: period.start, end: period.end, status: PeriodStatus::LOCKED))
     end
   end
 end

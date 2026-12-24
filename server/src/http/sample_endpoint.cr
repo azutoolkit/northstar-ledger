@@ -1,5 +1,4 @@
 require "../db/sample_company"
-require "./requests"
 require "./session_endpoints"
 
 module Northstar::Http
