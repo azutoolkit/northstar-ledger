@@ -1,3 +1,4 @@
+import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
@@ -62,6 +63,8 @@ export interface LedgerClient {
   page(readerId: string, history: History, after?: string): Promise<HistoryPage>;
   /** One document with all its drawer shows. Empty when there is none. */
   open(readerId: string, ref: Ref): Promise<Slice>;
+  /** What went through the revenue and expense accounts, month by month. */
+  activity(readerId: string): Promise<readonly MonthActivity[]>;
   /** The newest few of everything that mentions a text. */
   search(readerId: string, text: string): Promise<Slice>;
   execute(request: Request): Promise<Outcome>;

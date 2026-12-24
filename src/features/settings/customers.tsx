@@ -6,7 +6,7 @@ import type { Customer } from "@/ledger/invoices";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { useToasts } from "@/ui/toast";
-import { Group } from "./group";
+import { Group } from "@/features/shared/group";
 
 const PAGE = 20;
 

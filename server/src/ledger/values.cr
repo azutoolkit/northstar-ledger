@@ -355,6 +355,9 @@ module Northstar
   # `next` is the place of the last row, when there are more.
   value HistoryPage, rows : Slice, next : String?
 
+  # What went through each revenue and expense account in one month: debits less credits.
+  value MonthActivity, start : Day, net : Hash(String, Cents)
+
   # The totals are of everything. The lists that never stop growing hold only what matters now.
   value Snapshot, company : String, people : Array(Person), vendors : Array(Vendor), periods : Array(Period),
     policy : Policy, journal : Array(JournalEntry), balances : Hash(String, Cents), last_entry : Int64,

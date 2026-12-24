@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowRight, Check, Circle, OctagonAlert } from "lucide-react";
-import Link from "next/link";
+import { Check, OctagonAlert } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { today } from "@/data/clock";
 import { useLedger } from "@/data/use-ledger";
 import { Money } from "@/features/shared/money";
 import { Page } from "@/features/shared/page";
+import { plural } from "@/features/shared/format";
+import { WorkRow } from "@/features/shared/work-row";
 import { type Books, vendorName } from "@/ledger/books";
 import { type Period, daysBetween, monthName } from "@/ledger/calendar";
 import { type OpenWork, disagreements, monthToClose, openWork } from "@/ledger/closing";
@@ -74,8 +75,6 @@ interface Check {
   readonly href: string;
 }
 
-const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
-
 function checksFor(books: Books, { bills, drafts, bankLines, slowPayments, missingBills }: OpenWork): readonly Check[] {
   return [
     { count: bills.length, done: "Every bill is decided", open: `${plural(bills.length, "bill waits", "bills wait")} for a decision`, names: [...new Set(bills.map((bill) => vendorName(books, bill.vendorId)))], href: "/" },
@@ -95,19 +94,7 @@ function CheckRow({ count, done, open, names, href }: Check) {
       </li>
     );
   }
-  const named = names.slice(0, 2).join(", ");
-  return (
-    <li className="border-b last:border-b-0">
-      <Link href={href} className="flex items-start gap-3 rounded-lg px-3 py-3 -outline-offset-2 transition hover:bg-hover active:bg-selected">
-        <Circle aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium">{open}</span>
-          {named && <span className="mt-0.5 block truncate text-muted">{names.length > 2 ? `${named} and ${names.length - 2} more` : named}</span>}
-        </span>
-        <ArrowRight aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" />
-      </Link>
-    </li>
-  );
+  return <WorkRow title={open} names={names} href={href} />;
 }
 
 /** The one finding that stops a lock, so it is said in full. */

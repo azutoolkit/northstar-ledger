@@ -25,6 +25,40 @@ test("approving from the list moves on to the next bill", async ({ page }) => {
   await expect(row(page, "Meridian")).toBeFocused();
 });
 
+test("a rejected bill does not come back while the next one is still being read", async ({ page }) => {
+  test.skip(!ON_SERVER, "Holds answers of the server back.");
+  await visit(page);
+  const reject = async (vendor: string) => {
+    await row(page, vendor).focus();
+    await page.keyboard.press("r");
+    await drawer(page).getByLabel("Why reject it?").fill("Not ours");
+    await page.keyboard.press("Enter");
+    await expect(drawer(page)).toHaveCount(0);
+  };
+  const { promise: nextIsRejected, resolve: letBooksArrive } = Promise.withResolvers<undefined>();
+  const { promise: hasBeenSeen, resolve: letBillArrive } = Promise.withResolvers<undefined>();
+  await page.route("**/v1/books", async (route) => {
+    await nextIsRejected;
+    await route.continue();
+  });
+  await page.route("**/v1/proposals/p-meridian", async (route) => {
+    await hasBeenSeen;
+    await route.continue().catch(() => undefined);
+  });
+  const booksAskedAgain = page.waitForRequest("**/v1/books");
+  await reject("Northline");
+  await booksAskedAgain;
+  const secondIsSaved = page.waitForResponse("**/v1/proposals/p-meridian/reject");
+  await reject("Meridian");
+  letBooksArrive(undefined);
+  await secondIsSaved;
+  // Long enough for the first bill to be shown again, if it were.
+  await page.waitForTimeout(700);
+  await expect(row(page, "Northline")).toHaveCount(0);
+  await expect(row(page, "Meridian")).toHaveCount(0);
+  letBillArrive(undefined);
+});
+
 test("a bill read before it was approved does not bring it back", async ({ page }) => {
   test.skip(!ON_SERVER, "The browser answers in order.");
   await visit(page);

@@ -1,9 +1,10 @@
 "use client";
 
 import { ChevronDown, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { useHistory } from "@/data/use-ledger";
-import { ACCOUNTS, type AccountCode, accountOf } from "@/ledger/accounts";
+import { ACCOUNTS, type AccountCode, accountOf, isAccountCode } from "@/ledger/accounts";
 import type { Books } from "@/ledger/books";
 import { rowsOf } from "@/ledger/history";
 import { type JournalEntry, balanceOf, effectOn } from "@/ledger/journal";
@@ -26,7 +27,9 @@ function byMonth(entries: readonly JournalEntry[]): readonly (readonly [string, 
 }
 
 export function LedgerScreen() {
-  const [account, setAccount] = useState<AccountCode | null>(null);
+  // A link can ask for one account.
+  const asked = useSearchParams().get("account") ?? "";
+  const [account, setAccount] = useState<AccountCode | null>(isAccountCode(asked) ? asked : null);
   return (
     <Page title="Ledger" aside={<AccountFilter account={account} onChange={setAccount} />}>
       {(books) => <Journal books={books} account={account} />}

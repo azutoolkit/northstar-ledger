@@ -10,7 +10,7 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { SkeletonRows } from "@/ui/states";
 import { useToasts } from "@/ui/toast";
-import { Group } from "./group";
+import { Group } from "@/features/shared/group";
 
 const ROLES: readonly { readonly value: Access; readonly label: string; readonly can: string }[] = [
   { value: "OWNER", label: "Owner", can: "do everything, including people, limits and closing months" },

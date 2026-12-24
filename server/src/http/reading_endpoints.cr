@@ -29,6 +29,17 @@ module Northstar::Http
     end
   end
 
+  struct ShowActivityEndpoint
+    include Azu::Endpoint(NoInput, Azu::Response::Json(Array(MonthActivity)))
+    include ReadingEndpoint
+    summary "What went through each revenue and expense account in this month and the five before, debits less credits"
+    get "/v1/activity"
+
+    def call : Azu::Response::Json(Array(MonthActivity))
+      read { |org_id| SnapshotReader.activity(org_id) }
+    end
+  end
+
   # A page of a list. `after` is the `next` of the page before.
   struct ListRequest
     include Azu::Request

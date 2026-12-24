@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { activityOf } from "@/ledger/activity";
 import { type Books, GROWING, type Slice } from "@/ledger/books";
 import { applyCommand } from "@/ledger/commands";
 import { type History, pageOf } from "@/ledger/history";
@@ -6,7 +7,7 @@ import { suggestMatch } from "@/ledger/matching";
 import { assess } from "@/ledger/policy";
 import { searchBooks } from "@/ledger/search";
 import { closureOf, workingSet } from "@/ledger/working-set";
-import { NOW } from "./clock";
+import { NOW, TODAY } from "./clock";
 import { callFor, pathOf, pathTo } from "./http-client";
 import { sampleBooks } from "./seed";
 import { Walker } from "./walker";
@@ -76,6 +77,7 @@ function reading(books: Books) {
     opened: lists.flatMap((list) =>
       books[list].filter((_, index) => index % 9 === 4).map(({ id }) => ({ path: pathTo({ list, id }), rows: idsIn(closureOf(books, { [list]: [id] })) })),
     ),
+    activity: activityOf(books.journal, TODAY),
     searches: SEARCHES.map((text) => ({ text, rows: idsIn(searchBooks(books, text)) })),
   };
 }

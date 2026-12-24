@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { NOW, TODAY } from "@/data/clock";
+import { sampleBooks } from "@/data/seed";
+import { concernsOf } from "@/features/overview/attention";
+import { scaleFor } from "@/features/overview/scale";
+import { activityOf, resultOf, revenueOf, spendingOf } from "@/ledger/activity";
+import { cashBalance, netOf, waitingItems } from "@/ledger/bank";
+import { type Books, amountDue } from "@/ledger/books";
+import { monthStart } from "@/ledger/calendar";
+import { cashAhead } from "@/ledger/forecast";
+import { invoiceDue } from "@/ledger/invoices";
+import { balanceOf, credit, debit } from "@/ledger/journal";
+import { ZERO, cents, sumBy } from "@/ledger/money";
+import { workingSet } from "@/ledger/working-set";
+
+const books = sampleBooks();
+
+describe("the months", () => {
+  it("cross the turn of a year", () => {
+    expect(monthStart("2026-02-28", 2)).toBe("2025-12-01");
+    expect(monthStart("2026-12-24")).toBe("2026-12-01");
+  });
+
+  it("come to the balances of the accounts, since the company is younger than six months", () => {
+    const months = activityOf(books.journal, TODAY);
+    expect(months).toHaveLength(6);
+    expect(sumBy(months, revenueOf)).toBe(balanceOf(books, "4010") - balanceOf(books, "4020"));
+    expect(months.every((month) => resultOf(month) === revenueOf(month) - spendingOf(month))).toBe(true);
+  });
+
+  it("leave out what is no revenue or expense, and what is older or later", () => {
+    const [template] = books.journal;
+    if (!template) throw new Error("The sample has no entries");
+    const lines = [debit("5020", cents(500)), credit("1010", cents(500))];
+    const months = activityOf([{ ...template, lines, postingDate: "2026-06-30" }, { ...template, lines, postingDate: "2027-01-01" }, { ...template, lines, postingDate: "2026-12-31" }], TODAY);
+    expect(months.map(({ net }) => net)).toEqual([{}, {}, {}, {}, {}, { "5020": 500 }]);
+  });
+});
+
+describe("cash ahead", () => {
+  const ahead = cashAhead(books, TODAY);
+
+  it("ends with everything due by then, and leaves out late invoices", () => {
+    const { on } = ahead.last;
+    const way = sumBy(waitingItems(books), (item) => cents(item.side === "in" ? netOf(item) : -netOf(item)));
+    const coming = sumBy(books.invoices.filter(({ dueDate }) => dueDate >= TODAY && dueDate <= on), invoiceDue);
+    const going = sumBy(books.bills.filter(({ dueDate }) => dueDate <= on), amountDue);
+    expect(on).toBe("2027-01-23");
+    expect(ahead.last.balance).toBe(cashBalance(books) + way + coming - going);
+    expect(ahead.late).toBe(sumBy(books.invoices.filter(({ dueDate }) => dueDate < TODAY), invoiceDue));
+    expect(ahead.late).toBeGreaterThan(0);
+  });
+
+  it("takes a late bill as paid today", () => {
+    const [bill] = books.bills.filter((one) => amountDue(one) > 0);
+    if (!bill) throw new Error("The sample has no open bill");
+    const late: Books = { ...books, bills: [{ ...bill, dueDate: "2026-11-01" }] };
+    expect(cashAhead(late, TODAY).days[0]?.movements).toContainEqual(expect.objectContaining({ id: bill.id, amount: -amountDue(bill) }));
+  });
+
+  it("is the same from the part of the books that is loaded", () => {
+    expect(cashAhead(workingSet(books, NOW), TODAY)).toEqual(ahead);
+  });
+});
+
+describe("what needs attention", () => {
+  const concerns = (of: Books) => concernsOf(of, cashAhead(of, TODAY), "elena", TODAY);
+
+  it("begins with what is wrong", () => {
+    const broke: Books = { ...books, balances: { ...books.balances, "1010": cents(100), "2010": ZERO } };
+    expect(concerns(broke).slice(0, 2).map(({ title }) => title)).toEqual(["The ledger and the documents disagree", expect.stringMatching(/^Cash could run out on /)]);
+    expect(concerns(books)[0]?.title).toMatch(/stopped$/);
+  });
+
+  it("is nothing when nothing waits", () => {
+    expect(concerns({ ...books, proposals: [], invoices: [], bills: [], bankLines: [], cardBatches: [], billPayments: [], balances: {} })).toEqual([]);
+  });
+});
+
+describe("a scale", () => {
+  it("holds zero and every amount, on round steps", () => {
+    for (const amounts of [[0], [1], [4_825_000, 2_000_000], [-31_050, 900_000], [-5, -900], [9_999_999_999]]) {
+      const { ticks, heightOf } = scaleFor(amounts.map(cents));
+      expect(ticks).toContain(0);
+      expect(ticks.length).toBeLessThanOrEqual(6);
+      for (const amount of amounts) {
+        expect(heightOf(cents(amount))).toBeGreaterThanOrEqual(0);
+        expect(heightOf(cents(amount))).toBeLessThanOrEqual(100);
+      }
+    }
+  });
+});

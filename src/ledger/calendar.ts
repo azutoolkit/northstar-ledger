@@ -26,6 +26,12 @@ const MONTH = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric",
 /** "December 2026" */
 export const monthName = (date: IsoDate): string => MONTH.format(toTime(date));
 
+/** The first day of the month `back` months before the one `date` is in. */
+export function monthStart(date: IsoDate, back = 0): IsoDate {
+  const month = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 - back;
+  return dateOf(Date.UTC(Math.floor(month / 12), month % 12));
+}
+
 export interface Period {
   readonly start: IsoDate;
   readonly end: IsoDate;

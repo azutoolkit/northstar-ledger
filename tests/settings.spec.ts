@@ -7,17 +7,17 @@ const PASSWORD = "a long enough password";
 /** Checking a password is slow on purpose, and takes seconds on a server that was not built for release. */
 const HASHING = { timeout: 15_000 };
 
-async function join(page: Page, email: string): Promise<void> {
+async function join(page: Page, email: string, startsOn = "Overview"): Promise<void> {
   await page.goto(linkFor(email));
   await page.getByLabel(/^Password/).fill(PASSWORD);
   await page.getByRole("button", { name: "Join" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Queue" })).toBeVisible(HASHING);
+  await expect(page.getByRole("heading", { level: 1, name: startsOn })).toBeVisible(HASHING);
 }
 
-/** Somebody else, in a browser of their own. */
+/** Somebody else, who is no owner, in a browser of their own. */
 async function other(browser: Browser, email: string): Promise<Page> {
   const page = await browser.newPage();
-  await join(page, email);
+  await join(page, email, "Queue");
   return page;
 }
 
@@ -182,7 +182,7 @@ test.describe("with accounts", () => {
       await elsewhere.getByRole("button", { name: "Sign in" }).click();
     };
     await signIn(recovery);
-    await expect(elsewhere.getByRole("heading", { level: 1, name: "Queue" })).toBeVisible(HASHING);
+    await expect(elsewhere.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible(HASHING);
     await signIn(recovery);
     await expect(elsewhere.getByText(/it was used already/)).toBeVisible(HASHING);
   });
@@ -195,7 +195,7 @@ test.describe("with accounts", () => {
     await elsewhere.getByLabel("Email").fill(office.email);
     await elsewhere.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await elsewhere.getByRole("button", { name: "Sign in" }).click();
-    await expect(elsewhere.getByRole("heading", { level: 1, name: "Queue" })).toBeVisible(HASHING);
+    await expect(elsewhere.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible(HASHING);
 
     await page.goto("/settings");
     await page.getByRole("button", { name: "Change password" }).click();

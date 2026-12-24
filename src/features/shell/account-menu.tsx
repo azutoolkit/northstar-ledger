@@ -15,6 +15,8 @@ const THEMES = [
   { value: "dark", label: "Dark" },
 ] as const satisfies readonly { value: Theme; label: string }[];
 
+const placeStyle = "flex h-9 flex-1 items-center justify-center rounded-lg border border-line-strong bg-surface font-medium transition hover:bg-selected";
+
 const firstName = (name: string): string => name.split(" ")[0] ?? name;
 
 export function AccountMenu({ onDone }: { readonly onDone: () => void }) {
@@ -38,9 +40,14 @@ export function AccountMenu({ onDone }: { readonly onDone: () => void }) {
         <p className="mb-1.5 px-1 text-muted">Theme</p>
         <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
       </div>
-      <Link href="/settings" onClick={onDone} className="flex h-9 items-center justify-center rounded-lg border border-line-strong bg-surface font-medium transition hover:bg-selected">
-        Settings
-      </Link>
+      <div className="flex gap-2">
+        <Link href="/close" onClick={onDone} className={`md:hidden ${placeStyle}`}>
+          Close a month
+        </Link>
+        <Link href="/settings" onClick={onDone} className={placeStyle}>
+          Settings
+        </Link>
+      </div>
       {ON_SERVER && (
         <Button onClick={signOut} className="w-full">
           {sample ? "Leave the sample" : "Sign out"}

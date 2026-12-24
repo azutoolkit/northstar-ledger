@@ -9,7 +9,7 @@ import { Account } from "./account";
 import { Company } from "./company";
 import { Customers } from "./customers";
 import { People } from "./people";
-import { Group } from "./group";
+import { Group } from "@/features/shared/group";
 
 export function SettingsScreen() {
   const { actor, company, sample } = useSession();

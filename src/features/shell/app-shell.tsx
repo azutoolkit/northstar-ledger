@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CalendarCheck, ChevronsUpDown, FileText, Inbox, Landmark, Receipt, Search, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, ChevronsUpDown, FileText, Gauge, Inbox, Landmark, Receipt, Search, Settings, type LucideIcon } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -13,7 +13,7 @@ import { ShortcutSheet } from "@/features/command/shortcut-sheet";
 import { NEW_INVOICE } from "@/features/invoices/use-invoice-draft";
 import { unmatchedLines } from "@/ledger/bank";
 import { decisionsWaiting } from "@/features/queue/groups";
-import { Button } from "@/ui/button";
+import { Button, IconButton } from "@/ui/button";
 import { cx } from "@/ui/cx";
 import { Mark } from "@/ui/mark";
 import { SPRING } from "@/ui/motion";
@@ -28,21 +28,28 @@ interface Place {
   readonly href: string;
   readonly label: string;
   readonly icon: LucideIcon;
+  /** On a phone the bar has no room for it, so it is in the account menu. */
+  readonly isInMenu?: true;
 }
 
+/** Their keys are 0 to 7, in this order. */
 const PLACES: readonly Place[] = [
+  { href: "/overview", label: "Overview", icon: Gauge },
   { href: "/", label: "Queue", icon: Inbox },
   { href: "/ledger", label: "Ledger", icon: BookOpen },
   { href: "/bills", label: "Bills", icon: Receipt },
   { href: "/invoices", label: "Invoices", icon: FileText },
   { href: "/bank", label: "Bank", icon: Landmark },
-  { href: "/close", label: "Close", icon: CalendarCheck },
+  { href: "/close", label: "Close", icon: CalendarCheck, isInMenu: true },
+  { href: "/settings", label: "Settings", icon: Settings, isInMenu: true },
 ];
-/** On a phone the bar has no room for the last one. It is in the account menu there. */
-const ALL_PLACES: readonly Place[] = [...PLACES, { href: "/settings", label: "Settings", icon: Settings }];
 
 /** A new page, so nothing of these books stays in memory. */
-const toSignIn = () => location.replace(`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
+const toSignIn = () => {
+  const page = location.pathname + location.search;
+  // Nobody asks for "/" itself: it is what the bare address of the site opens.
+  location.replace(page === "/" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(page)}`);
+};
 
 const waiting = (
   <div className="mx-auto max-w-3xl px-7 pt-24">
@@ -118,7 +125,7 @@ function Frame({ children }: { readonly children: ReactNode }) {
 
   const actions = useMemo<readonly Action[]>(
     () => [
-      ...ALL_PLACES.map(({ href, label }, index): Action => ({ id: `go-${label}`, label, shortcut: String(index + 1), group: "Go to", run: () => router.push(href) })),
+      ...PLACES.map(({ href, label }, index): Action => ({ id: `go-${label}`, label, shortcut: String(index), group: "Go to", run: () => router.push(href) })),
       ...(mayChange ? [{ id: "new-invoice", label: "New invoice", shortcut: "N", group: "Go to", run: () => router.push(`/invoices?invoice=${NEW_INVOICE}`) } satisfies Action] : []),
       { id: "theme", label: "Switch theme", group: "Settings", run: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
       { id: "shortcuts", label: "Keyboard shortcuts", shortcut: "?", group: "Settings", run: () => show("shortcuts") },
@@ -144,11 +151,11 @@ function Frame({ children }: { readonly children: ReactNode }) {
         Skip to content
       </a>
       <Sidebar onSearch={() => show("palette")} />
-      <TopBar />
+      <TopBar onSearch={() => show("palette")} />
       <main id="main" tabIndex={-1} className="outline-none">
         {children}
       </main>
-      <TabBar onSearch={() => show("palette")} />
+      <TabBar />
       <CommandPalette open={overlay === "palette"} onClose={close} returnFocus={returnFocus} />
       <ShortcutSheet open={overlay === "shortcuts"} onClose={close} returnFocus={returnFocus} />
     </div>
@@ -179,7 +186,7 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
         <span aria-hidden className="ml-auto text-xs">{commandKey}K</span>
       </button>
       <nav aria-label="Main" className="mt-1 space-y-0.5">
-        {ALL_PLACES.map(({ href, label, icon: Icon }) => {
+        {PLACES.map(({ href, label, icon: Icon }) => {
           const isHere = pathname === href;
           const waiting = counts[href] ?? 0;
           return (
@@ -225,14 +232,14 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
 
 const tabStyle = "flex flex-1 flex-col items-center gap-1 rounded-lg py-2 text-xs transition active:bg-selected";
 
-function TabBar({ onSearch }: { readonly onSearch: () => void }) {
+function TabBar() {
   const pathname = usePathname();
   const counts = useWaitingCounts();
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-surface px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
-      {PLACES.map(({ href, label, icon: Icon }) => {
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-surface px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
+      {PLACES.filter((place) => !place.isInMenu).map(({ href, label, icon: Icon }) => {
         const isHere = pathname === href;
-          const waiting = counts[href] ?? 0;
+        const waiting = counts[href] ?? 0;
         return (
           <Link key={href} href={href} aria-current={isHere ? "page" : undefined} className={cx(tabStyle, isHere ? "font-medium text-ink" : "text-muted")}>
             <Icon aria-hidden className="size-5" />
@@ -243,16 +250,12 @@ function TabBar({ onSearch }: { readonly onSearch: () => void }) {
           </Link>
         );
       })}
-      <button type="button" onClick={onSearch} className={cx(tabStyle, "text-muted")}>
-        <Search aria-hidden className="size-5" />
-        Search
-      </button>
     </nav>
   );
 }
 
 /** On a phone the bar below belongs to the screens, so the account sits on top. */
-function TopBar() {
+function TopBar({ onSearch }: { readonly onSearch: () => void }) {
   const { actor, sample } = useSession();
   return (
     <div className="flex items-center justify-between px-7 pt-4 md:hidden sm:px-11">
@@ -260,19 +263,24 @@ function TopBar() {
         <Mark />
         Northstar
       </p>
-      <Popover
-        label={sample ? "Sample data settings" : "Your account"}
-        side="bottom"
-        align="end"
-        trigger={
-          <button type="button" className="-mr-2.5 flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-muted transition active:bg-selected">
-            {sample ? "Sample data" : actor.name}
-            <ChevronsUpDown aria-hidden className="size-4" />
-          </button>
-        }
-      >
-        {(close) => <AccountMenu onDone={close} />}
-      </Popover>
+      <span className="flex items-center gap-1">
+        <IconButton label="Search" onClick={onSearch}>
+          <Search className="size-4" />
+        </IconButton>
+        <Popover
+          label={sample ? "Sample data settings" : "Your account"}
+          side="bottom"
+          align="end"
+          trigger={
+            <button type="button" className="-mr-2.5 flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-muted transition active:bg-selected">
+              {sample ? "Sample data" : actor.name}
+              <ChevronsUpDown aria-hidden className="size-4" />
+            </button>
+          }
+        >
+          {(close) => <AccountMenu onDone={close} />}
+        </Popover>
+      </span>
     </div>
   );
 }

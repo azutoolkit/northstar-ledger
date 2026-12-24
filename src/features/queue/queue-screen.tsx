@@ -9,6 +9,8 @@ import { useLedger } from "@/data/use-ledger";
 import { type Books, vendorName } from "@/ledger/books";
 import { type Action, useActions } from "@/features/command/actions";
 import { CollapsingRow } from "@/features/shared/collapsing-row";
+import { EmptyBooks, useMayBeginBooks } from "@/features/shared/empty-books";
+import { BUTTON_LINK } from "@/features/shared/link-style";
 import { Page } from "@/features/shared/page";
 import { useOpenItem } from "@/features/shared/use-open-item";
 import { useRowFocus } from "@/features/shared/use-row-focus";
@@ -21,8 +23,6 @@ import { type DrawerIntent, ProposalDrawer } from "./proposal-drawer";
 import { QueueRow } from "./queue-row";
 import { useDecisions } from "./use-decisions";
 import { useIncomingBills } from "./use-incoming-bills";
-
-const BUTTON_LINK = "inline-flex h-9 items-center rounded-lg border border-line-strong bg-surface px-3 font-medium transition hover:bg-selected";
 
 export function QueueScreen() {
   const incoming = useIncomingBills();
@@ -39,8 +39,8 @@ export function QueueScreen() {
 }
 
 function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpecting: boolean }) {
-  const { actor, client } = useSession();
-  const mayBringBalances = actor.access === "OWNER" && client.work !== undefined;
+  const { actor } = useSession();
+  const mayBegin = useMayBeginBooks(books);
   const { mayChange } = useLedger();
   const { approve, refuse } = useDecisions();
   const { id: openId, open, close } = useOpenItem("proposal");
@@ -116,10 +116,8 @@ function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpec
 
   return (
     <>
-      {stopped.length + yours.length === 0 && !isExpecting && (books.lastEntry === 0 && mayBringBalances ? (
-        <EmptyState title="Your books are empty" action={<Link href="/opening" className={BUTTON_LINK}>Bring opening balances</Link>}>
-          Start with what the company has and owes. Or add a bill, and it appears here.
-        </EmptyState>
+      {stopped.length + yours.length === 0 && !isExpecting && (mayBegin ? (
+        <EmptyBooks />
       ) : (
         <EmptyState
           title="All caught up"

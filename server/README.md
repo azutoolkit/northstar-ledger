@@ -58,6 +58,7 @@ and so on. `GET /v1/openapi.json` describes them all.
   a time. `next` is the place of the last row: send it as `after`. What is posted meanwhile neither hides a row nor shows
   one twice.
 - Each row comes with what belongs to it, and so does one document: `GET /v1/entries/:id` and the like.
+- `GET /v1/activity` adds up what went through each revenue and expense account in this month and the five before.
 - `POST /v1/search` with `{"q": "..."}` finds the newest few of everything that mentions a text. It changes nothing: the text is in
   the body because addresses end up in logs.
 
