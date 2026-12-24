@@ -1,0 +1,106 @@
+import type { AccountCode } from "./accounts";
+import { type IsoDate, type Period, daysBetween } from "./calendar";
+import type { JournalEntry } from "./journal";
+import { type Cents, ZERO, subtract } from "./money";
+
+export interface Person {
+  readonly id: string;
+  readonly name: string;
+  readonly role: string;
+  readonly kind: "human" | "agent";
+}
+
+export interface Vendor {
+  readonly id: string;
+  readonly name: string;
+  /** Last digits of the bank account payments go to. */
+  readonly bankLast4: string;
+}
+
+export interface Bill {
+  readonly id: string;
+  readonly vendorId: string;
+  readonly number: string;
+  readonly billDate: IsoDate;
+  readonly dueDate: IsoDate;
+  readonly amount: Cents;
+  readonly paid: Cents;
+  readonly account: AccountCode;
+  readonly voided: boolean;
+  readonly entryId: string;
+  readonly proposalId?: string;
+}
+
+/** The parts of a proposal a reviewer may correct. */
+export interface ProposalTerms {
+  readonly amount: Cents;
+  readonly account: AccountCode;
+  readonly postingDate: IsoDate;
+  readonly dueDate: IsoDate;
+}
+
+export interface Decision {
+  readonly by: string;
+  readonly at: string;
+}
+
+export type ProposalStatus = "PENDING" | "APPROVED" | "REJECTED" | "AUTO_APPLIED";
+
+export interface Proposal extends ProposalTerms {
+  readonly id: string;
+  readonly vendorId: string;
+  readonly billNumber: string;
+  readonly billDate: IsoDate;
+  readonly summary: string;
+  readonly rationale: string;
+  readonly receivedAt: string;
+  readonly document: {
+    readonly name: string;
+    readonly lines: readonly { readonly description: string; readonly amount: Cents }[];
+  };
+  readonly bankLast4: string;
+  readonly purchaseOrder?: { readonly number: string; readonly amount: Cents };
+  readonly status: ProposalStatus;
+  readonly approvals: readonly Decision[];
+  readonly bankVerifiedBy?: string;
+  readonly rejection?: Decision & { readonly reason: string };
+  readonly decidedAt?: string;
+  readonly billId?: string;
+  /** Goes up with every change. A decision names the one it was made on, so nobody approves what they did not see. */
+  readonly revision: number;
+}
+
+export interface PolicySettings {
+  readonly autoLimit: Cents;
+  readonly minConfidence: number;
+  readonly dualApprovalAbove: Cents;
+}
+
+/** Everything the ledger knows. Commands take one and answer with the next. */
+export interface Books {
+  readonly company: string;
+  readonly people: readonly Person[];
+  readonly vendors: readonly Vendor[];
+  readonly periods: readonly Period[];
+  readonly policy: PolicySettings;
+  readonly journal: readonly JournalEntry[];
+  readonly bills: readonly Bill[];
+  readonly proposals: readonly Proposal[];
+}
+
+export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";
+
+export const amountDue = (bill: Bill): Cents => (bill.voided ? ZERO : subtract(bill.amount, bill.paid));
+
+export function billStatus(bill: Bill, today: IsoDate): BillStatus {
+  if (bill.voided) return "Void";
+  if (amountDue(bill) === 0) return "Paid";
+  if (daysBetween(bill.dueDate, today) > 0) return "Overdue";
+  return bill.paid > 0 ? "Partly paid" : "Open";
+}
+
+export const findById = <T extends { readonly id: string }>(items: readonly T[], id: string): T | undefined =>
+  items.find((item) => item.id === id);
+
+export const vendorName = (books: Books, id: string): string => findById(books.vendors, id)?.name ?? "Unknown vendor";
+export const personName = (books: Books, id: string): string => findById(books.people, id)?.name ?? "Unknown";

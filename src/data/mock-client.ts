@@ -1,0 +1,79 @@
+import type { Books } from "@/ledger/books";
+import { type Outcome, applyCommand } from "@/ledger/commands";
+import { type LedgerClient, Refused, type Request, Unreachable } from "./client";
+import { NOW, sampleBooks } from "./seed";
+
+export const STORAGE_KEY = "northstar:books:1";
+
+interface Saved {
+  readonly books: Books;
+  readonly receipts: Readonly<Record<string, Outcome>>;
+}
+
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+const LISTS = ["people", "vendors", "periods", "journal", "bills", "proposals"] as const;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/** Only this module writes the key, so its shape is checked far enough to tell a whole save from a broken one. */
+function isSaved(value: unknown): value is Saved {
+  if (!isRecord(value) || !isRecord(value.receipts) || !isRecord(value.books)) return false;
+  const { books } = value;
+  return isRecord(books.policy) && LISTS.every((list) => Array.isArray(books[list]));
+}
+
+export interface MockOptions {
+  readonly store: Store;
+  readonly latency: () => number;
+}
+
+/** Keeps the sample books in the browser, with the delays and failures of a real service. */
+export class MockLedgerClient implements LedgerClient {
+  /** Makes every write fail, to see how the interface recovers. */
+  failing = false;
+
+  constructor(private readonly options: MockOptions) {}
+
+  async load(): Promise<Books> {
+    await this.wait();
+    return this.read().books;
+  }
+
+  async execute({ key, actorId, command }: Request): Promise<Outcome> {
+    await this.wait();
+    if (this.failing) throw new Unreachable();
+    const { books, receipts } = this.read();
+    const earlier = receipts[key];
+    if (earlier) return earlier;
+    const applied = applyCommand(books, command, { actorId, now: NOW });
+    if (!applied.ok) throw new Refused(applied.error);
+    this.write({ books: applied.value.books, receipts: { ...receipts, [key]: applied.value.outcome } });
+    return applied.value.outcome;
+  }
+
+  reset(): void {
+    this.options.store.removeItem(STORAGE_KEY);
+  }
+
+  private read(): Saved {
+    const text = this.options.store.getItem(STORAGE_KEY);
+    if (text) {
+      try {
+        const saved: unknown = JSON.parse(text);
+        if (isSaved(saved)) return saved;
+      } catch {
+        // A save that cannot be read is replaced by the sample below.
+      }
+    }
+    return { books: sampleBooks(), receipts: {} };
+  }
+
+  private write(saved: Saved): void {
+    this.options.store.setItem(STORAGE_KEY, JSON.stringify(saved));
+  }
+
+  private wait(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, this.options.latency()));
+  }
+}
