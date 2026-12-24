@@ -51,6 +51,14 @@ module Northstar
       update(:invoice_payments, id).set(reversal_id: reversal.id).commit
     end
 
+    def invoice_mail(id : String) : InvoiceMail?
+      rows(:invoice_mails).where(id: id).first(as: InvoiceMail)
+    end
+
+    def invoice_mails(invoice_id : String) : Array(InvoiceMail)
+      rows(:invoice_mails).where(invoice_id: invoice_id).order(position: :desc).all(as: InvoiceMail)
+    end
+
     def add_credit_note(invoice_id : String, note : CreditNote) : Nil
       DATABASE.insert.into(:credit_notes).values(
         org_id: org_id, id: note.id, invoice_id: invoice_id, on_date: note.on, amount_cents: note.amount,

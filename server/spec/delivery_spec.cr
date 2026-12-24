@@ -35,7 +35,7 @@ module Northstar::Specs
     end
   end
 
-  describe Deliveries do
+  describe Invoices::SendService do
     it "mails an invoice with its link and the PDF, and says what became of it" do
       billing = Billing.new
       status, delivery = billing.send(message: "Thank you <3\n\n see you")

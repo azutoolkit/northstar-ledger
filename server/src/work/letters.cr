@@ -1,6 +1,5 @@
 require "azu/mail"
 require "../db/accounts"
-require "../db/deliveries"
 require "./invoice_letter"
 require "./reminders"
 
@@ -39,7 +38,7 @@ module Northstar::Work
       return unless customer && (email = customer.email)
       late = (Dates.of(@books.now) - invoice.due_date).days
       reply_to = answers_for(invoice).try(&.email)
-      link = Deliveries.new(@books).link(invoice.id)
+      link = Invoices::PrivateLinks.new(@books).link(invoice.id)
       message email, "Invoice #{invoice.called} from #{company} is #{late} days late", <<-TEXT, reply_to
         Hello #{customer.name},
 
@@ -54,12 +53,11 @@ module Northstar::Work
 
     # Somebody chose to send it, so it goes out also when it was paid meanwhile. A void one asks for nothing any more.
     private def invoice(mail_id : String) : Azu::Mail::Message?
-      desk = Deliveries.new(@books)
-      mail = desk.mail(mail_id) || return
+      mail = @books.invoice_mail(mail_id) || return
       invoice = @books.invoice(mail.invoice_id)
       return if invoice.nil? || invoice.state.void?
       sender = person(mail.sent_by)
-      InvoiceLetter.new(Paper.of(@books, invoice), desk.link(invoice.id), mail, @books.logo).message(reply_to: sender.try(&.email))
+      InvoiceLetter.new(Paper.of(@books, invoice), Invoices::PrivateLinks.new(@books).link(invoice.id), mail, @books.logo).message(reply_to: sender.try(&.email))
     end
 
     # Whoever prepared the invoice, or an owner once they have left.
