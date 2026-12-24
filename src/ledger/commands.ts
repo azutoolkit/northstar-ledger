@@ -4,6 +4,7 @@ import { type InvoiceCommand, type InvoiceOutcome, applyInvoiceCommand } from ".
 import { type JournalEntry, type SourceType, findReversal, post, reversedLines } from "./journal";
 import { ZERO } from "./money";
 import { assess, billLines } from "./policy";
+import { type BankCommand, type BankOutcome, applyBankCommand } from "./reconciling";
 import { type Result, fail, ok } from "./result";
 
 export type Command =
@@ -17,7 +18,8 @@ export type Command =
   | { readonly type: "reject"; readonly proposalId: string; readonly revision: number; readonly reason: string }
   | { readonly type: "undo"; readonly proposalId: string; readonly revision: number }
   | { readonly type: "reverse"; readonly entryId: string }
-  | InvoiceCommand;
+  | InvoiceCommand
+  | BankCommand;
 
 export type Outcome =
   | { readonly kind: "posted"; readonly proposal: Proposal; readonly entry: JournalEntry }
@@ -25,7 +27,8 @@ export type Outcome =
   | { readonly kind: "rejected"; readonly proposal: Proposal }
   | { readonly kind: "reopened"; readonly proposal: Proposal; readonly reversal?: JournalEntry }
   | { readonly kind: "reversed"; readonly reversal: JournalEntry }
-  | InvoiceOutcome;
+  | InvoiceOutcome
+  | BankOutcome;
 
 export interface Applied {
   readonly books: Books;
@@ -163,6 +166,7 @@ const FROM_INVOICES: ReadonlySet<SourceType> = new Set(["INVOICE", "CUSTOMER_PAY
 /** Whether an entry can be reversed here, and if not, why. */
 export function reversibleBill(books: Books, entry: JournalEntry): Result<Bill> {
   if (FROM_INVOICES.has(entry.source.type)) return fail("not_reversible", "Correct this from its invoice.");
+  if (entry.source.type === "SETTLEMENT" || entry.source.type === "BANK") return fail("not_reversible", "Undo this match under Bank.");
   if (entry.source.type !== "BILL") return fail("not_reversible", "Only vendor bills are reversed here.");
   if (findReversal(books.journal, entry.id)) return fail("not_reversible", "This entry was already reversed.");
   const bill = findById(books.bills, entry.source.id);
@@ -253,6 +257,9 @@ export function applyCommand(books: Books, command: Command, context: Context): 
       return undo(books, command, context);
     case "reverse":
       return reverse(books, command, context);
+    case "match_bank_line":
+    case "unmatch_bank_line":
+      return applyBankCommand(books, command, context);
     default:
       return applyInvoiceCommand(books, command, context);
   }

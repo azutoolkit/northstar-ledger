@@ -16,7 +16,8 @@ export type SourceType =
   | "SETTLEMENT"
   | "CREDIT_NOTE"
   | "WRITE_OFF"
-  | "PAYOUT"
+  | "CARD_SALES"
+  | "BANK"
   | "BILL"
   | "BILL_PAYMENT"
   | "REVERSAL";
@@ -85,6 +86,21 @@ export const reversedLines = (lines: readonly JournalLine[]): readonly JournalLi
 
 export const findReversal = (journal: readonly JournalEntry[], entryId: string): JournalEntry | undefined =>
   journal.find((entry) => entry.reversesId === entryId);
+
+/** Every entry a document has posted, oldest first. */
+export const entriesOf = (journal: readonly JournalEntry[], sourceId: string): readonly JournalEntry[] =>
+  journal.filter((entry) => entry.source.id === sourceId);
+
+/** What several entries come to together. An account that ends where it began is left out. */
+export function combinedLines(entries: readonly Pick<JournalEntry, "lines">[]): readonly JournalLine[] {
+  const lines = entries.flatMap((entry) => entry.lines);
+  return [...new Set(lines.map((line) => line.account))].flatMap((account) => {
+    const own = lines.filter((line) => line.account === account);
+    const net = subtract(totalDebit(own), totalCredit(own));
+    if (net === 0) return [];
+    return [net > 0 ? debit(account, net) : credit(account, subtract(ZERO, net))];
+  }).sort((a, b) => Number(b.debit > 0) - Number(a.debit > 0));
+}
 
 /** The balance of an account on its normal side: what an accountant expects to be positive. */
 export function balanceOf(journal: readonly JournalEntry[], account: AccountCode): Cents {

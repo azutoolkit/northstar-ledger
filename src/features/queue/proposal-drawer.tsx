@@ -142,7 +142,7 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
             : `Over ${formatMoney(books.policy.dualApprovalAbove)}, so two people must approve.`}
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {!duplicate && (
           <>
             <Button variant="primary" shortcut="A" disabled={isBlocked} onClick={onApprove} className="flex-1">

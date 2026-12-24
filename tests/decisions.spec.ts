@@ -24,7 +24,7 @@ test("a decision survives a reload and shows in the ledger and the bills", async
   await openRow(page, "Meridian");
   await page.keyboard.press("a");
   await expect(row(page, "Meridian")).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("northstar:books:2")?.includes("p-meridian"))).toBe(true);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("northstar:books:3")?.includes("p-meridian"))).toBe(true);
   await visit(page);
   await expect(row(page, "Meridian")).toHaveCount(0);
   await page.getByRole("link", { name: "Bills" }).click();
@@ -131,7 +131,7 @@ test("a bill decided in another tab is not decided twice", async ({ page, contex
   await visit(other);
   await openRow(other, "Meridian");
   await other.keyboard.press("a");
-  await expect.poll(() => other.evaluate(() => localStorage.getItem("northstar:books:2")?.includes("p-meridian"))).toBe(true);
+  await expect.poll(() => other.evaluate(() => localStorage.getItem("northstar:books:3")?.includes("p-meridian"))).toBe(true);
   await page.bringToFront();
   await page.keyboard.press("a");
   await page.goto("/ledger");

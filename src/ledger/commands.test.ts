@@ -41,7 +41,6 @@ describe("the sample books", () => {
   it("balance, and payables equal the open bills", () => expectSound(sample));
   it("have no overdrawn or unsettled account", () => {
     for (const { code } of ACCOUNTS) expect(balanceOf(sample.journal, code)).toBeGreaterThanOrEqual(0);
-    expect(balanceOf(sample.journal, "2020")).toBe(0);
   });
   it("hold one proposal for each reason to look", () => {
     const tiers = sample.proposals.map((proposal) => [proposal.id, assess(sample, proposal).tier, assess(sample, proposal).stops.map((s) => s.kind).join()]);

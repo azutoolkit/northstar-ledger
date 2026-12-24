@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ChevronsUpDown, FileText, Inbox, Receipt, Search, type LucideIcon } from "lucide-react";
+import { BookOpen, ChevronsUpDown, FileText, Inbox, Landmark, Receipt, Search, type LucideIcon } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import { type Action, ActionProvider, useActions } from "@/features/command/acti
 import { CommandPalette } from "@/features/command/command-palette";
 import { ShortcutSheet } from "@/features/command/shortcut-sheet";
 import { NEW_INVOICE } from "@/features/invoices/use-invoice-draft";
+import { unmatchedLines } from "@/ledger/bank";
 import { decisionsWaiting } from "@/features/queue/groups";
 import { cx } from "@/ui/cx";
 import { SPRING } from "@/ui/motion";
@@ -25,6 +26,7 @@ const PLACES: readonly { readonly href: string; readonly label: string; readonly
   { href: "/ledger", label: "Ledger", icon: BookOpen },
   { href: "/bills", label: "Bills", icon: Receipt },
   { href: "/invoices", label: "Invoices", icon: FileText },
+  { href: "/bank", label: "Bank", icon: Landmark },
 ];
 
 export function AppShell({ children }: { readonly children: ReactNode }) {
@@ -112,6 +114,7 @@ function Frame({ children }: { readonly children: ReactNode }) {
         Skip to content
       </a>
       <Sidebar onSearch={() => show("palette")} />
+      <TopBar />
       <main id="main" tabIndex={-1} className="outline-none">
         {children}
       </main>
@@ -122,15 +125,16 @@ function Frame({ children }: { readonly children: ReactNode }) {
   );
 }
 
-function useWaitingCount(): number {
+/** How much waits for a person, by screen. */
+function useWaitingCounts(): Readonly<Record<string, number>> {
   const { books } = useLedger();
   const { actor } = useSampleSession();
-  return useMemo(() => (books ? decisionsWaiting(books, actor.id) : 0), [books, actor.id]);
+  return useMemo(() => (books ? { "/": decisionsWaiting(books, actor.id), "/bank": unmatchedLines(books).length } : {}), [books, actor.id]);
 }
 
 function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
   const pathname = usePathname();
-  const waiting = useWaitingCount();
+  const counts = useWaitingCounts();
   const { actor } = useSampleSession();
   const commandKey = useCommandKey();
   return (
@@ -147,6 +151,7 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
       <nav aria-label="Main" className="mt-1 space-y-0.5">
         {PLACES.map(({ href, label, icon: Icon }) => {
           const isHere = pathname === href;
+          const waiting = counts[href] ?? 0;
           return (
             <Link
               key={href}
@@ -157,7 +162,7 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
               {isHere && <motion.span layoutId="here" aria-hidden className="absolute inset-0 rounded-lg bg-selected" transition={SPRING} />}
               <Icon aria-hidden className="relative size-4" />
               <span className="relative">{label}</span>
-              {href === "/" && waiting > 0 && (
+              {waiting > 0 && (
                 <span className="figures relative ml-auto text-muted">
                   {waiting}
                   <span className="sr-only"> waiting</span>
@@ -200,17 +205,18 @@ const tabStyle = "flex flex-1 flex-col items-center gap-1 rounded-lg py-2 text-x
 
 function TabBar({ onSearch }: { readonly onSearch: () => void }) {
   const pathname = usePathname();
-  const waiting = useWaitingCount();
+  const counts = useWaitingCounts();
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-surface px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
       {PLACES.map(({ href, label, icon: Icon }) => {
         const isHere = pathname === href;
+          const waiting = counts[href] ?? 0;
         return (
           <Link key={href} href={href} aria-current={isHere ? "page" : undefined} className={cx(tabStyle, isHere ? "font-medium text-ink" : "text-muted")}>
             <Icon aria-hidden className="size-5" />
             <span>
               {label}
-              {href === "/" && waiting > 0 && <span className="figures ml-1">{waiting}</span>}
+              {waiting > 0 && <span className="figures ml-1">{waiting}</span>}
             </span>
           </Link>
         );
@@ -219,19 +225,31 @@ function TabBar({ onSearch }: { readonly onSearch: () => void }) {
         <Search aria-hidden className="size-5" />
         Search
       </button>
+    </nav>
+  );
+}
+
+/** On a phone the bar below belongs to the screens, so the sample settings sit on top. */
+function TopBar() {
+  return (
+    <div className="flex items-center justify-between px-7 pt-4 md:hidden sm:px-11">
+      <p className="flex items-center gap-2 font-semibold tracking-tight">
+        <Mark />
+        Northstar
+      </p>
       <Popover
         label="Sample data settings"
-        side="top"
+        side="bottom"
         align="end"
         trigger={
-          <button type="button" className={cx(tabStyle, "text-muted")}>
-            <ChevronsUpDown aria-hidden className="size-5" />
-            Sample
+          <button type="button" className="-mr-2.5 flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-muted transition active:bg-selected">
+            Sample data
+            <ChevronsUpDown aria-hidden className="size-4" />
           </button>
         }
       >
         {(close) => <SampleMenu onDone={close} />}
       </Popover>
-    </nav>
+    </div>
   );
 }

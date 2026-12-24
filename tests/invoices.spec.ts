@@ -20,10 +20,10 @@ test("a new invoice is written, finalized and found in the ledger", async ({ pag
   await expect(sheet.getByRole("table")).toContainText("107.99");
   await expect(sheet.getByText("Balanced")).toBeVisible();
   await sheet.getByRole("button", { name: "Finalize" }).click();
-  await expect(page.getByText("Invoice 1009 finalized. Juniper Hotels owes 107.99.")).toBeVisible();
-  await expect(row(page, "Juniper Hotels", "Invoice 1009")).toHaveCount(1);
+  await expect(page.getByText("Invoice 1011 finalized. Juniper Hotels owes 107.99.")).toBeVisible();
+  await expect(row(page, "Juniper Hotels", "Invoice 1011")).toHaveCount(1);
   await page.getByRole("link", { name: "Ledger" }).click();
-  await expect(row(page, "Juniper Hotels, invoice 1009")).toHaveCount(1);
+  await expect(row(page, "Juniper Hotels, invoice 1011")).toHaveCount(1);
 });
 
 test("an incomplete invoice points at what is missing", async ({ page }) => {
@@ -53,13 +53,13 @@ test("an outage while saving does not lose the invoice", async ({ page }) => {
   const sheet = await fillNew(page);
   await sheet.getByRole("button", { name: "Finalize" }).click();
   await expect(page.getByText("That was not saved. The ledger could not be reached.")).toBeVisible();
-  await expect(row(page, "Juniper Hotels", "Invoice 1009")).toHaveCount(0);
+  await expect(row(page, "Juniper Hotels", "Invoice 1011")).toHaveCount(0);
   await page.getByRole("button", { name: "Dismiss" }).click();
   await setOutage(page, false);
   await page.keyboard.press("n");
   await expect(drawer(page).getByLabel("Description")).toHaveValue("House blend, 5 lb bag");
   await drawer(page).getByRole("button", { name: "Finalize" }).click();
-  await expect(row(page, "Juniper Hotels", "Invoice 1009")).toHaveCount(1);
+  await expect(row(page, "Juniper Hotels", "Invoice 1011")).toHaveCount(1);
   await page.keyboard.press("n");
   await expect(drawer(page).getByLabel("Description")).toHaveValue("");
 });

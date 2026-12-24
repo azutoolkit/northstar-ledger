@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { TODAY } from "@/data/clock";
 import { accountOf } from "@/ledger/accounts";
 import { type Bill, type BillStatus, type Books, amountDue, billStatus, findById, vendorName } from "@/ledger/books";
+import { entriesOf } from "@/ledger/journal";
 import { sumBy } from "@/ledger/money";
 import { useActions } from "@/features/command/actions";
 import { DocumentRow } from "@/features/shared/document-row";
@@ -128,7 +129,14 @@ function BillDetails({ books, bill }: { readonly books: Books; readonly bill: Bi
             : []),
         ]}
       />
-      <EntryHistory books={books} sourceId={bill.id} />
+      <EntryHistory
+        books={books}
+        entries={entriesOf(books.journal, bill.id)}
+        action={(entry) => {
+          const lineId = books.billPayments.find((payment) => payment.entryId === entry.id)?.bankLineId;
+          return lineId && <Link href={`/bank?line=${lineId}`} className={linkStyle}>In the bank</Link>;
+        }}
+      />
     </DrawerLayout>
   );
 }

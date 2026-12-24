@@ -29,6 +29,7 @@ const CHART = {
   "5070": { name: "Marketing", category: "Expense" },
   "5080": { name: "Repairs & Maintenance", category: "Expense" },
   "5090": { name: "Freight", category: "Expense" },
+  "5100": { name: "Bank Fees", category: "Expense" },
 } as const satisfies Record<string, AccountDetails>;
 
 export type AccountCode = keyof typeof CHART;

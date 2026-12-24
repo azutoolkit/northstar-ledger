@@ -6,8 +6,10 @@ import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
 import { type Books, customerName, vendorName } from "@/ledger/books";
 import { invoiceTotal } from "@/ledger/invoices";
-import { totalDebit } from "@/ledger/journal";
+import { type SourceType, totalDebit } from "@/ledger/journal";
+import { formatMoney } from "@/ledger/money";
 import { invoiceLabel, isDiscarded } from "@/features/invoices/describe";
+import { shortDate } from "@/features/shared/format";
 import { Money } from "@/features/shared/money";
 import { Kbd } from "@/ui/kbd";
 import { Modal } from "@/ui/sheet";
@@ -16,6 +18,8 @@ import { type Action, useActionRegistry } from "./actions";
 const MOVES = new Set(["row-next", "row-previous"]);
 const GROUP_ORDER = ["Here", "Go to", "Settings"] as const satisfies readonly Action["group"][];
 const MAX_RESULTS = 6;
+/** Entries whose document is found by the same words. */
+const FOUND_ELSEWHERE: ReadonlySet<SourceType> = new Set(["BILL", "INVOICE", "SETTLEMENT", "BANK"]);
 
 interface CommandPaletteProps {
   readonly open: boolean;
@@ -74,14 +78,18 @@ function search(books: Books, text: string): readonly Hit[] {
       id: invoice.id, title: `${customerName(books, invoice.customerId)}, ${invoiceLabel(invoice).toLowerCase()}`,
       detail: <Money amount={invoiceTotal(invoice)} />, href: `/invoices?invoice=${invoice.id}`,
     }));
+  const bankLines = books.bankLines
+    .filter((line) => has(line.description, formatMoney(line.amount)))
+    .toReversed()
+    .map((line): Hit => ({ id: line.id, title: `Bank, ${line.description}, ${shortDate(line.on)}`, detail: <Money amount={line.amount} />, href: `/bank?line=${line.id}` }));
   const entries = books.journal
-    .filter((entry) => entry.source.type !== "BILL" && entry.source.type !== "INVOICE" && has(entry.description, String(entry.number)))
+    .filter((entry) => !FOUND_ELSEWHERE.has(entry.source.type) && has(entry.description, String(entry.number)))
     .toReversed()
     .map((entry): Hit => ({
       id: entry.id, title: `Entry ${entry.number}, ${entry.description}`,
       detail: <Money amount={totalDebit(entry.lines)} />, href: `/ledger?entry=${entry.id}`,
     }));
-  return [proposals, bills, invoices, entries].flatMap((hits) => hits.slice(0, MAX_RESULTS));
+  return [proposals, bills, invoices, bankLines, entries].flatMap((hits) => hits.slice(0, MAX_RESULTS));
 }
 
 function Palette({ onChoose }: { readonly onChoose: (run: () => void) => void }) {

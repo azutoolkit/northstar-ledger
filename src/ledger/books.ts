@@ -1,5 +1,6 @@
 import type { AccountCode } from "./accounts";
 import { type IsoDate, type Period, daysBetween } from "./calendar";
+import type { BankLine, BillPayment, CardBatch } from "./bank";
 import type { Customer, Invoice } from "./invoices";
 import type { JournalEntry } from "./journal";
 import { type Cents, ZERO, subtract } from "./money";
@@ -91,6 +92,11 @@ export interface Books {
   readonly proposals: readonly Proposal[];
   readonly customers: readonly Customer[];
   readonly invoices: readonly Invoice[];
+  /** What the bank account held before its first line here. */
+  readonly bankOpening: Cents;
+  readonly bankLines: readonly BankLine[];
+  readonly cardBatches: readonly CardBatch[];
+  readonly billPayments: readonly BillPayment[];
 }
 
 export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";

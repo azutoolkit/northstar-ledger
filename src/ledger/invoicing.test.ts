@@ -2,6 +2,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { NOW, TODAY } from "@/data/clock";
 import { sampleBooks } from "@/data/seed";
+import { waitingItems } from "./bank";
 import { type Books, findById } from "./books";
 import { type Command, applyCommand } from "./commands";
 import { type Invoice, type InvoiceTerms, amountCredited, amountPaid, invoiceDue, invoiceStatus, invoiceTotal, salesTax } from "./invoices";
@@ -41,8 +42,8 @@ function expectSound(books: Books) {
   for (const invoice of books.invoices) {
     if (invoice.state === "ISSUED") expect(invoiceDue(invoice)).toBeGreaterThanOrEqual(0);
   }
-  const waiting = books.invoices.flatMap((invoice) => invoice.payments).filter((payment) => !payment.settled);
-  expect(balanceOf(books.journal, "1030")).toBe(sumBy(waiting, (payment) => payment.amount));
+  const waiting = waitingItems(books).filter((item) => item.side === "in");
+  expect(balanceOf(books.journal, "1030")).toBe(sumBy(waiting, (item) => item.amount));
 }
 
 describe("the sample invoices", () => {

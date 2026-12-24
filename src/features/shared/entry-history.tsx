@@ -8,14 +8,14 @@ import { linkStyle } from "./link-style";
 
 interface EntryHistoryProps {
   readonly books: Books;
-  readonly sourceId: string;
+  /** Oldest first. */
+  readonly entries: readonly JournalEntry[];
   /** What can still be done about an entry, if anything. */
   readonly action?: (entry: JournalEntry) => ReactNode;
 }
 
-/** Every entry a bill or an invoice has posted, oldest first. */
-export function EntryHistory({ books, sourceId, action }: EntryHistoryProps) {
-  const entries = books.journal.filter((entry) => entry.source.id === sourceId);
+/** What a bill, an invoice or a bank line has posted. */
+export function EntryHistory({ books, entries, action }: EntryHistoryProps) {
   return (
     <Section title="History">
       <ol className="space-y-3">

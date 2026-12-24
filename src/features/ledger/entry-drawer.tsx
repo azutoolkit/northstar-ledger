@@ -20,10 +20,11 @@ export const SOURCE_LABELS: Readonly<Record<SourceType, string>> = {
   OPENING: "Opening balance",
   INVOICE: "Invoice",
   CUSTOMER_PAYMENT: "Customer payment",
-  SETTLEMENT: "Bank deposit",
+  SETTLEMENT: "Bank match",
   CREDIT_NOTE: "Credit note",
   WRITE_OFF: "Write-off",
-  PAYOUT: "Card sales",
+  CARD_SALES: "Card sales",
+  BANK: "Bank line",
   BILL: "Vendor bill",
   BILL_PAYMENT: "Bill payment",
   REVERSAL: "Reversal",
@@ -57,6 +58,7 @@ function Entry({ books, entry, onOpen }: { readonly books: Books; readonly entry
   const reversal = findReversal(books.journal, entry.id);
   const bill = findById(books.bills, entry.source.id);
   const invoice = findById(books.invoices, entry.source.id);
+  const line = findById(books.bankLines, entry.source.id);
   const entryLink = (target: JournalEntry): ReactNode => (
     <button type="button" className={`figures ${linkStyle}`} onClick={() => onOpen(target.id)}>
       {target.number}
@@ -70,6 +72,7 @@ function Entry({ books, entry, onOpen }: { readonly books: Books; readonly entry
   ];
   if (bill) facts.push(["Bill", <Link key="bill" href={`/bills?bill=${bill.id}`} className={linkStyle}>{bill.number}</Link>]);
   if (invoice) facts.push(["Invoice", <Link key="invoice" href={`/invoices?invoice=${invoice.id}`} className={linkStyle}>{invoice.number}</Link>]);
+  if (line) facts.push(["Bank line", <Link key="line" href={`/bank?line=${line.id}`} className={linkStyle}>{line.description}</Link>]);
   if (original) facts.push(["Reverses", entryLink(original)]);
   if (reversal) facts.push(["Reversed by", entryLink(reversal)]);
 

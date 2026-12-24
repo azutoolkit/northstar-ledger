@@ -28,8 +28,8 @@ export interface InvoicePayment {
   readonly on: IsoDate;
   readonly amount: Cents;
   readonly entryId: string;
-  /** The money left AR Clearing and is in the bank. */
-  readonly settled: boolean;
+  /** The bank line it arrived in. Until there is one, the money waits in AR Clearing. */
+  readonly bankLineId?: string;
 }
 
 export interface CreditNote {

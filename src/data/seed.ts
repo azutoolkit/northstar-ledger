@@ -1,20 +1,24 @@
 import type { AccountCode } from "@/ledger/accounts";
+import type { BankLine } from "@/ledger/bank";
+import { suggestMatch } from "@/ledger/matching";
 import type { Bill, Books, Person, Proposal, Vendor } from "@/ledger/books";
 import { findById } from "@/ledger/books";
 import { type Customer, type InvoiceItem, type InvoiceTerms, invoiceTotal } from "@/ledger/invoices";
 import { type IsoDate, addDays } from "@/ledger/calendar";
 import { type EntryDraft, type JournalLine, credit, debit, post } from "@/ledger/journal";
-import { ZERO, cents, sumBy } from "@/ledger/money";
+import { ZERO, cents, share, sumBy } from "@/ledger/money";
 import { type Command, applyCommand, postBill } from "@/ledger/commands";
 import type { Result } from "@/ledger/result";
 import { TODAY } from "./clock";
 
 export const AGENT_ID = "agent-payables";
+const BANK_AGENT_ID = "agent-bank";
 export const BILLING_AGENT_ID = "agent-billing";
 export const PEOPLE = [
   { id: "elena", name: "Elena Ruiz", role: "Owner", kind: "human" },
   { id: "tom", name: "Tom Adeyemi", role: "Controller", kind: "human" },
   { id: AGENT_ID, name: "Payables agent", role: "Reads bills", kind: "agent" },
+  { id: BANK_AGENT_ID, name: "Bank agent", role: "Matches the bank", kind: "agent" },
   { id: BILLING_AGENT_ID, name: "Billing agent", role: "Drafts invoices", kind: "agent" },
 ] as const satisfies readonly Person[];
 
@@ -97,7 +101,7 @@ interface PastInvoice {
   readonly on: IsoDate;
   readonly items: Items;
   /** When it was paid and, if only partly, how much. */
-  readonly paid?: { readonly on: IsoDate; readonly amount?: number };
+  readonly paid?: { readonly on: IsoDate; readonly amount?: number; readonly unmatched?: true };
 }
 
 const PAST_INVOICES: readonly PastInvoice[] = [
@@ -108,7 +112,9 @@ const PAST_INVOICES: readonly PastInvoice[] = [
   { customer: "bluebird", on: "2026-11-20", items: [["Retail bags, 12 oz", 160, 1230]] },
   { customer: "parallel", on: "2026-12-03", items: [["Espresso blend, 5 lb bag", 31, 6500], ["Paper filters, case", 5, 3900]] },
   { customer: "juniper", on: "2026-12-08", items: [["House blend, 5 lb bag", 64, 6200], ["Decaf, 5 lb bag", 20, 6000]] },
-  { customer: "oakline", on: "2026-12-15", items: [["Holiday gift box", 240, 2850]], paid: { on: "2026-12-22", amount: 300000 } },
+  { customer: "oakline", on: "2026-12-15", items: [["Holiday gift box", 240, 2850]], paid: { on: "2026-12-18", amount: 300000 } },
+  { customer: "parallel", on: "2026-12-16", items: [["Cold brew concentrate, case", 24, 4200]] },
+  { customer: "halcyon", on: "2026-12-17", items: [["Tasting for 30", 1, 45000]], paid: { on: "2026-12-21", unmatched: true } },
 ];
 
 const DRAFTS: readonly { readonly id: string; readonly by: string; readonly customer: CustomerId; readonly items: Items; readonly note?: string }[] = [
@@ -118,6 +124,18 @@ const DRAFTS: readonly { readonly id: string; readonly by: string; readonly cust
     note: "Halcyon signed the monthly plan on December 21. This is the first month, priced from the signed order.",
   },
   { id: "inv-parallel", by: "tom", customer: "parallel", items: [["Espresso blend, 5 lb bag", 28, 6500]] },
+];
+
+/** Bill payments the bank has not taken yet. */
+const UNCASHED: ReadonlySet<string> = new Set(["SB-212"]);
+
+/** Lines no rule could settle alone, so a person has to look. */
+const NEW_BANK_LINES: readonly (readonly [IsoDate, string, number])[] = [
+  ["2026-12-21", "TRANSFER REF 88213", 64000],
+  ["2026-12-22", "ACH PARALLEL CAFE INV 1006 1009", 347544],
+  ["2026-12-23", "CARD PAYMENT HALCYON", 47190],
+  ["2026-12-23", "WIRE IN OAKLINE GROCERS INV 1008", 430000],
+  ["2026-12-23", "MONTHLY SERVICE FEE", -1800],
 ];
 
 interface Step {
@@ -138,6 +156,25 @@ const postStep = (draft: Omit<EntryDraft, "idempotencyKey">): Step => ({
 
 const entryStep = (on: IsoDate, type: EntryDraft["source"]["type"], id: string, description: string, lines: readonly JournalLine[]) =>
   postStep({ postingDate: on, source: { type, id }, description, lines, actorId: "tom" });
+
+function arrive(books: Books, on: IsoDate, description: string, amount: number): { readonly books: Books; readonly line: BankLine } {
+  const line: BankLine = { id: `line-${books.bankLines.length + 1}`, on, description, amount: cents(amount), revision: 1 };
+  return { books: { ...books, bankLines: [...books.bankLines, line] }, line };
+}
+
+/** A bank line that is matched the day it arrives: by the agent when only one answer fits, as it would be for real. */
+const arriveAndMatch = (on: IsoDate, description: string, amount: number, account?: AccountCode): Step => ({
+  on,
+  run: (before) => {
+    const { books, line } = arrive(before, on, description, amount);
+    const suggestion = suggestMatch(books, line);
+    const isAutomatic = suggestion?.isExact === true;
+    const match = isAutomatic ? suggestion.match : account && ({ kind: "account", account } as const);
+    if (!match) throw new Error(`The sample books cannot explain ${description} on ${on}`);
+    const command: Command = { type: "match_bank_line", lineId: line.id, revision: 1, match };
+    return must(applyCommand(books, command, { actorId: isAutomatic ? BANK_AGENT_ID : "tom", now: at(on) })).books;
+  },
+});
 
 function billSteps([vendorId, number, billDate, days, amount, account, paidOn]: PastBill): readonly Step[] {
   const total = cents(amount);
@@ -162,27 +199,45 @@ function billSteps([vendorId, number, billDate, days, amount, account, paidOn]: 
     },
   };
   if (!paidOn) return [arrival];
-  const started = entryStep(paidOn, "BILL_PAYMENT", id, `Payment to ${name}, bill ${number}`, [debit("2010", total), credit("2020", total)]);
   const payment: Step = {
     on: paidOn,
-    run: (books) => ({
-      ...started.run(books),
-      bills: books.bills.map((bill) => (bill.id === id ? { ...bill, paid: total } : bill)),
-    }),
+    run: (books) => {
+      const key = `payment-${id}`;
+      const draft: EntryDraft = {
+        postingDate: paidOn, source: { type: "BILL_PAYMENT", id }, description: `Payment to ${name}, bill ${number}`,
+        lines: [debit("2010", total), credit("2020", total)], actorId: "tom", idempotencyKey: key,
+      };
+      const { journal, entry } = must(post(books.journal, books.periods, draft, at(paidOn)));
+      return {
+        ...books,
+        journal,
+        bills: books.bills.map((bill) => (bill.id === id ? { ...bill, paid: total } : bill)),
+        billPayments: [...books.billPayments, { id: key, billId: id, on: paidOn, amount: total, entryId: entry.id }],
+      };
+    },
   };
-  const settled = entryStep(addDays(paidOn, 1), "BILL_PAYMENT", id, `Payment settled, ${name}`, [debit("2020", total), credit("1010", total)]);
-  return [arrival, payment, settled];
+  if (UNCASHED.has(number)) return [arrival, payment];
+  return [arrival, payment, arriveAndMatch(addDays(paidOn, 1), `${name.toUpperCase()} ${number}`, -amount)];
 }
 
 function salesSteps(): readonly Step[] {
-  return REGISTER_SALES.map((gross, week) => {
-    const fees = cents(Math.round(gross * 0.026));
-    const day = addDays("2026-10-02", week * 7);
-    return entryStep(day, "PAYOUT", `week-${week + 1}`, "Card sales for the week", [
-      debit("1010", cents(gross - fees)),
-      debit("5030", fees),
-      credit("4010", cents(gross)),
-    ]);
+  return REGISTER_SALES.flatMap((gross, week) => {
+    const amount = cents(gross);
+    const fee = share(amount, 26, 1000);
+    const on = addDays("2026-10-02", week * 7);
+    const id = `cards-${week + 1}`;
+    const sale: Step = {
+      on,
+      run: (books) => {
+        const draft: EntryDraft = {
+          postingDate: on, source: { type: "CARD_SALES", id }, description: "Card sales for the week",
+          lines: [debit("1030", amount), credit("4010", amount)], actorId: "tom", idempotencyKey: id,
+        };
+        const { journal, entry } = must(post(books.journal, books.periods, draft, at(on)));
+        return { ...books, journal, cardBatches: [...books.cardBatches, { id, on, amount, fee, entryId: entry.id }] };
+      },
+    };
+    return [sale, arriveAndMatch(addDays(on, 3), "CARD PROCESSOR PAYOUT", gross - fee)];
   });
 }
 
@@ -199,29 +254,16 @@ const commandStep = (on: IsoDate, command: Command, actorId = "tom"): Step => ({
   run: (books) => must(applyCommand(books, command, { actorId, now: at(on) })).books,
 });
 
-/** A customer's payment waits in AR Clearing until the bank has it, a day later. */
-function settle(books: Books, invoiceId: string, on: IsoDate): Books {
-  const invoice = findById(books.invoices, invoiceId);
-  if (!invoice) throw new Error(`The sample books have no invoice ${invoiceId}`);
-  const total = sumBy(invoice.payments, (payment) => payment.amount);
-  const name = findById(books.customers, invoice.customerId)?.name ?? "";
-  const next = entryStep(on, "SETTLEMENT", invoiceId, `Deposit from ${name}, invoice ${invoice.number}`, [debit("1010", total), credit("1030", total)]).run(books);
-  const settled = { ...invoice, payments: invoice.payments.map((payment) => ({ ...payment, settled: true })) };
-  return { ...next, invoices: next.invoices.map((candidate) => (candidate.id === invoiceId ? settled : candidate)) };
-}
-
 function invoiceSteps({ customer, on, items, paid }: PastInvoice): readonly Step[] {
   const invoiceId = `inv-${customer}-${on}`;
   const terms = termsOf(customer, on, items);
   const issue = commandStep(on, { type: "finalize_invoice", invoiceId, revision: 0, terms });
   if (!paid) return [issue];
   const amount = paid.amount === undefined ? invoiceTotal(terms) : cents(paid.amount);
-  const settledOn = addDays(paid.on, 1);
-  return [
-    issue,
-    commandStep(paid.on, { type: "record_payment", invoiceId, revision: 1, amount, on: paid.on }),
-    { on: settledOn, run: (books) => settle(books, invoiceId, settledOn) },
-  ];
+  const payment = commandStep(paid.on, { type: "record_payment", invoiceId, revision: 1, amount, on: paid.on });
+  if (paid.unmatched) return [issue, payment];
+  const name = findById<Customer>(CUSTOMERS, customer)?.name ?? customer;
+  return [issue, payment, arriveAndMatch(addDays(paid.on, 1), `ACH ${name.toUpperCase()}`, amount)];
 }
 
 function addDraft(books: Books, { id, by, customer, items, note }: (typeof DRAFTS)[number]): Books {
@@ -347,6 +389,10 @@ export function sampleBooks(): Books {
     proposals: [],
     customers: CUSTOMERS,
     invoices: [],
+    bankOpening: cents(4825000),
+    bankLines: [],
+    cardBatches: [],
+    billPayments: [],
   };
   const opening = entryStep("2026-09-25", "OPENING", "opening", "Opening balances", [
     debit("1010", cents(4825000)),
@@ -355,11 +401,13 @@ export function sampleBooks(): Books {
     credit("1025", cents(300000)),
     credit("3010", cents(9185000)),
   ]);
-  const history = [opening, ...salesSteps(), ...PAST_INVOICES.flatMap(invoiceSteps), ...PAST_BILLS.flatMap(billSteps)]
+  const fees = ["2026-10-23", "2026-11-23"] as const;
+  const history = [opening, ...fees.map((on) => arriveAndMatch(on, "MONTHLY SERVICE FEE", -1800, "5100")), ...salesSteps(), ...PAST_INVOICES.flatMap(invoiceSteps), ...PAST_BILLS.flatMap(billSteps)]
     .filter((step) => step.on <= TODAY)
     .sort((a, b) => a.on.localeCompare(b.on));
   const lived = history.reduce((books, step) => step.run(books), empty);
   const automated = AUTOMATIC.reduce(applyAutomatically, lived);
   const drafted = DRAFTS.reduce(addDraft, automated);
-  return { ...drafted, periods: PERIODS, proposals: [...drafted.proposals, ...PENDING.map(proposalFrom)] };
+  const waiting = NEW_BANK_LINES.reduce((books, [on, description, amount]) => arrive(books, on, description, amount).books, drafted);
+  return { ...waiting, periods: PERIODS, proposals: [...drafted.proposals, ...PENDING.map(proposalFrom)] };
 }

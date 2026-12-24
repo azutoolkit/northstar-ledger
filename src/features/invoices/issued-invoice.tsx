@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { type FormEvent, useMemo, useState } from "react";
 import { TODAY } from "@/data/clock";
 import { type Books, customerName, findById, personName } from "@/ledger/books";
@@ -8,13 +9,14 @@ import {
   type Invoice, amountCredited, amountPaid, creditLines, invoiceDue, invoiceStatus, invoiceTotal, itemTotal, paymentLines, salesTax, subtotal, writeOffLines,
 } from "@/ledger/invoices";
 import { voidable } from "@/ledger/invoicing";
-import { type JournalLine, reversedLines } from "@/ledger/journal";
+import { type JournalLine, entriesOf, reversedLines } from "@/ledger/journal";
 import { type Cents, formatMoney, parseMoney } from "@/ledger/money";
 import { type Action, useActions } from "@/features/command/actions";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { Facts, Section } from "@/features/shared/facts";
 import { longDate } from "@/features/shared/format";
 import { JournalPreview } from "@/features/shared/journal-preview";
+import { linkStyle } from "@/features/shared/link-style";
 import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
@@ -98,9 +100,10 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
       <Items invoice={invoice} />
       <EntryHistory
         books={books}
-        sourceId={invoice.id}
+        entries={entriesOf(books.journal, invoice.id)}
         action={(entry) => {
-          const payment = invoice.payments.find((candidate) => candidate.entryId === entry.id && !candidate.settled);
+          const payment = invoice.payments.find((candidate) => candidate.entryId === entry.id);
+          if (payment?.bankLineId) return <Link href={`/bank?line=${payment.bankLineId}`} className={linkStyle}>In the bank</Link>;
           return payment && invoice.state === "ISSUED" ? (
             <Button variant="ghost" className="-mt-2 -mr-3" onClick={() => send({ type: "reverse_payment", ...on, paymentId: payment.id })}>
               Take back

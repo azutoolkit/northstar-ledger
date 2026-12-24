@@ -144,7 +144,7 @@ function recordPayment(books: Books, command: Extract<InvoiceCommand, { type: "r
   );
   if (!posted.ok) return posted;
   const { entry } = posted.value;
-  const payment = { id, on: command.on, amount: amount.value, entryId: entry.id, settled: false };
+  const payment = { id, on: command.on, amount: amount.value, entryId: entry.id };
   return finish(posted.value.books, command.type, { ...invoice, payments: [...invoice.payments, payment], revision: invoice.revision + 1 }, entry);
 }
 
@@ -168,7 +168,7 @@ function reversePayment(books: Books, command: Extract<InvoiceCommand, { type: "
   const invoice = found.value;
   const payment = findById(invoice.payments, command.paymentId);
   if (!payment) return fail("not_found", "This payment is not on the invoice.");
-  if (payment.settled) return fail("not_reversible", "This payment already reached the bank.");
+  if (payment.bankLineId) return fail("not_reversible", "This payment is matched to the bank. Undo the match first.");
   const posted = postReversal(books, invoice, payment.entryId, context);
   if (!posted.ok) return posted;
   const payments = invoice.payments.filter((candidate) => candidate.id !== payment.id);

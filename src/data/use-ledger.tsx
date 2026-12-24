@@ -23,6 +23,8 @@ interface Ledger {
   readonly reload: () => void;
   /** Checks the command against the books on screen, shows its result at once, and sends it. */
   readonly run: (command: Command) => Result<Outcome>;
+  /** What a command would do, or why it would be refused, without doing it. */
+  readonly preview: (command: Command) => Result<Outcome>;
 }
 
 const LedgerContext = createContext<Ledger | null>(null);
@@ -96,10 +98,19 @@ function LedgerState({ client, actorId, onProblem, children }: LedgerProviderPro
     [mutate],
   );
 
+  const preview = useCallback(
+    (command: Command): Result<Outcome> => {
+      if (!books) return fail("not_found", "The books are still loading.");
+      const applied = applyCommand(books, command, { actorId, now: NOW });
+      return applied.ok ? ok(applied.value.outcome) : applied;
+    },
+    [books, actorId],
+  );
+
   const { refetch } = query;
   const reload = useCallback(() => void refetch(), [refetch]);
   const unreachable = query.isError && !query.data;
-  const value = useMemo(() => ({ books, unreachable, reload, run }), [books, unreachable, reload, run]);
+  const value = useMemo(() => ({ books, unreachable, reload, run, preview }), [books, unreachable, reload, run, preview]);
   return <LedgerContext.Provider value={value}>{children}</LedgerContext.Provider>;
 }
 
