@@ -1,34 +1,67 @@
 "use client";
 
-import { BookOpen, ChevronsUpDown, Inbox, Receipt, Search, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, ChevronsUpDown, FileText, Inbox, Landmark, Receipt, Search, Settings, type LucideIcon } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SampleSessionProvider, useSampleSession } from "@/data/sample-session";
+import { SessionProvider, useSession } from "@/data/session";
 import { LedgerProvider, type Problem, useLedger } from "@/data/use-ledger";
 import { type Action, ActionProvider, useActions } from "@/features/command/actions";
 import { CommandPalette } from "@/features/command/command-palette";
 import { ShortcutSheet } from "@/features/command/shortcut-sheet";
+import { NEW_INVOICE } from "@/features/invoices/use-invoice-draft";
+import { unmatchedLines } from "@/ledger/bank";
 import { decisionsWaiting } from "@/features/queue/groups";
+import { Button } from "@/ui/button";
 import { cx } from "@/ui/cx";
+import { Mark } from "@/ui/mark";
 import { SPRING } from "@/ui/motion";
 import { Popover } from "@/ui/popover";
+import { EmptyState, SkeletonRows } from "@/ui/states";
 import { useCommandKey } from "@/ui/use-command-key";
 import { useTheme } from "@/ui/theme";
 import { ToastProvider, useToasts } from "@/ui/toast";
-import { SampleMenu } from "./sample-menu";
+import { AccountMenu } from "./account-menu";
 
-const PLACES: readonly { readonly href: string; readonly label: string; readonly icon: LucideIcon }[] = [
+interface Place {
+  readonly href: string;
+  readonly label: string;
+  readonly icon: LucideIcon;
+}
+
+const PLACES: readonly Place[] = [
   { href: "/", label: "Queue", icon: Inbox },
   { href: "/ledger", label: "Ledger", icon: BookOpen },
   { href: "/bills", label: "Bills", icon: Receipt },
+  { href: "/invoices", label: "Invoices", icon: FileText },
+  { href: "/bank", label: "Bank", icon: Landmark },
+  { href: "/close", label: "Close", icon: CalendarCheck },
 ];
+/** On a phone the bar has no room for the last one. It is in the account menu there. */
+const ALL_PLACES: readonly Place[] = [...PLACES, { href: "/settings", label: "Settings", icon: Settings }];
+
+/** A new page, so nothing of these books stays in memory. */
+const toSignIn = () => location.replace(`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
+
+const waiting = (
+  <div className="mx-auto max-w-3xl px-7 pt-24">
+    <SkeletonRows label="Loading your books" />
+  </div>
+);
+
+const unreachable = (again: () => void) => (
+  <main className="pt-24">
+    <EmptyState heading="h1" title="The ledger could not be reached" action={<Button onClick={again}>Try again</Button>}>
+      Nothing was lost.
+    </EmptyState>
+  </main>
+);
 
 export function AppShell({ children }: { readonly children: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
-      <SampleSessionProvider>
+      <SessionProvider waiting={waiting} unreachable={unreachable} onSignedOut={toSignIn}>
         <ToastProvider>
           <ActionProvider>
             <ConnectedLedger>
@@ -36,20 +69,20 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
             </ConnectedLedger>
           </ActionProvider>
         </ToastProvider>
-      </SampleSessionProvider>
+      </SessionProvider>
     </MotionConfig>
   );
 }
 
 function ConnectedLedger({ children }: { readonly children: ReactNode }) {
-  const { client, actor } = useSampleSession();
+  const { client, actor } = useSession();
   const { show } = useToasts();
   const onProblem = useCallback(
     ({ message, retry }: Problem) => show({ text: message, tone: "problem", ...(retry ? { action: { label: "Try again", run: retry } } : {}) }),
     [show],
   );
   return (
-    <LedgerProvider client={client} actorId={actor.id} onProblem={onProblem}>
+    <LedgerProvider client={client} actorId={actor.id} mayChange={actor.access !== "VIEWER"} onProblem={onProblem}>
       {children}
     </LedgerProvider>
   );
@@ -59,6 +92,7 @@ type Overlay = "palette" | "shortcuts" | null;
 
 function Frame({ children }: { readonly children: ReactNode }) {
   const router = useRouter();
+  const { mayChange } = useLedger();
   const { latest, dismiss } = useToasts();
   const [, setTheme] = useTheme();
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -84,11 +118,12 @@ function Frame({ children }: { readonly children: ReactNode }) {
 
   const actions = useMemo<readonly Action[]>(
     () => [
-      ...PLACES.map(({ href, label }, index): Action => ({ id: `go-${label}`, label, shortcut: String(index + 1), group: "Go to", run: () => router.push(href) })),
+      ...ALL_PLACES.map(({ href, label }, index): Action => ({ id: `go-${label}`, label, shortcut: String(index + 1), group: "Go to", run: () => router.push(href) })),
+      ...(mayChange ? [{ id: "new-invoice", label: "New invoice", shortcut: "N", group: "Go to", run: () => router.push(`/invoices?invoice=${NEW_INVOICE}`) } satisfies Action] : []),
       { id: "theme", label: "Switch theme", group: "Settings", run: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
       { id: "shortcuts", label: "Keyboard shortcuts", shortcut: "?", group: "Settings", run: () => show("shortcuts") },
     ],
-    [router, setTheme, show],
+    [router, mayChange, setTheme, show],
   );
   useActions(actions);
 
@@ -109,6 +144,7 @@ function Frame({ children }: { readonly children: ReactNode }) {
         Skip to content
       </a>
       <Sidebar onSearch={() => show("palette")} />
+      <TopBar />
       <main id="main" tabIndex={-1} className="outline-none">
         {children}
       </main>
@@ -119,16 +155,17 @@ function Frame({ children }: { readonly children: ReactNode }) {
   );
 }
 
-function useWaitingCount(): number {
+/** How much waits for a person, by screen. */
+function useWaitingCounts(): Readonly<Record<string, number>> {
   const { books } = useLedger();
-  const { actor } = useSampleSession();
-  return useMemo(() => (books ? decisionsWaiting(books, actor.id) : 0), [books, actor.id]);
+  const { actor } = useSession();
+  return useMemo(() => (books ? { "/": decisionsWaiting(books, actor.id), "/bank": unmatchedLines(books).length } : {}), [books, actor.id]);
 }
 
 function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
   const pathname = usePathname();
-  const waiting = useWaitingCount();
-  const { actor } = useSampleSession();
+  const counts = useWaitingCounts();
+  const { actor, company, sample } = useSession();
   const commandKey = useCommandKey();
   return (
     <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col border-r px-3 pt-5 pb-3 md:flex">
@@ -142,8 +179,9 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
         <span aria-hidden className="ml-auto text-xs">{commandKey}K</span>
       </button>
       <nav aria-label="Main" className="mt-1 space-y-0.5">
-        {PLACES.map(({ href, label, icon: Icon }) => {
+        {ALL_PLACES.map(({ href, label, icon: Icon }) => {
           const isHere = pathname === href;
+          const waiting = counts[href] ?? 0;
           return (
             <Link
               key={href}
@@ -154,7 +192,7 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
               {isHere && <motion.span layoutId="here" aria-hidden className="absolute inset-0 rounded-lg bg-selected" transition={SPRING} />}
               <Icon aria-hidden className="relative size-4" />
               <span className="relative">{label}</span>
-              {href === "/" && waiting > 0 && (
+              {waiting > 0 && (
                 <span className="figures relative ml-auto text-muted">
                   {waiting}
                   <span className="sr-only"> waiting</span>
@@ -166,30 +204,22 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
       </nav>
       <div className="mt-auto">
         <Popover
-          label="Sample data settings"
+          label={sample ? "Sample data settings" : "Your account"}
           side="top"
           trigger={
             <button type="button" className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition hover:bg-hover">
               <span>
                 <span className="block font-medium">{actor.name}</span>
-                <span className="block text-muted">Sample data</span>
+                <span className="block truncate text-muted">{sample ? "Sample data" : company}</span>
               </span>
               <ChevronsUpDown aria-hidden className="size-4 text-muted" />
             </button>
           }
         >
-          {(close) => <SampleMenu onDone={close} />}
+          {(close) => <AccountMenu onDone={close} />}
         </Popover>
       </div>
     </aside>
-  );
-}
-
-function Mark() {
-  return (
-    <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-current">
-      <path d="M8 0 9.4 6.6 16 8 9.4 9.4 8 16 6.6 9.4 0 8 6.6 6.6Z" />
-    </svg>
   );
 }
 
@@ -197,17 +227,18 @@ const tabStyle = "flex flex-1 flex-col items-center gap-1 rounded-lg py-2 text-x
 
 function TabBar({ onSearch }: { readonly onSearch: () => void }) {
   const pathname = usePathname();
-  const waiting = useWaitingCount();
+  const counts = useWaitingCounts();
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-surface px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
       {PLACES.map(({ href, label, icon: Icon }) => {
         const isHere = pathname === href;
+          const waiting = counts[href] ?? 0;
         return (
           <Link key={href} href={href} aria-current={isHere ? "page" : undefined} className={cx(tabStyle, isHere ? "font-medium text-ink" : "text-muted")}>
             <Icon aria-hidden className="size-5" />
             <span>
               {label}
-              {href === "/" && waiting > 0 && <span className="figures ml-1">{waiting}</span>}
+              {waiting > 0 && <span className="figures ml-1">{waiting}</span>}
             </span>
           </Link>
         );
@@ -216,19 +247,32 @@ function TabBar({ onSearch }: { readonly onSearch: () => void }) {
         <Search aria-hidden className="size-5" />
         Search
       </button>
+    </nav>
+  );
+}
+
+/** On a phone the bar below belongs to the screens, so the account sits on top. */
+function TopBar() {
+  const { actor, sample } = useSession();
+  return (
+    <div className="flex items-center justify-between px-7 pt-4 md:hidden sm:px-11">
+      <p className="flex items-center gap-2 font-semibold tracking-tight">
+        <Mark />
+        Northstar
+      </p>
       <Popover
-        label="Sample data settings"
-        side="top"
+        label={sample ? "Sample data settings" : "Your account"}
+        side="bottom"
         align="end"
         trigger={
-          <button type="button" className={cx(tabStyle, "text-muted")}>
-            <ChevronsUpDown aria-hidden className="size-5" />
-            Sample
+          <button type="button" className="-mr-2.5 flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-muted transition active:bg-selected">
+            {sample ? "Sample data" : actor.name}
+            <ChevronsUpDown aria-hidden className="size-4" />
           </button>
         }
       >
-        {(close) => <SampleMenu onDone={close} />}
+        {(close) => <AccountMenu onDone={close} />}
       </Popover>
-    </nav>
+    </div>
   );
 }

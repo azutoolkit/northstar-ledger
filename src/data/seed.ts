@@ -1,40 +1,58 @@
 import type { AccountCode } from "@/ledger/accounts";
+import type { BankLine } from "@/ledger/bank";
+import { suggestMatch } from "@/ledger/matching";
 import type { Bill, Books, Person, Proposal, Vendor } from "@/ledger/books";
 import { findById } from "@/ledger/books";
+import { type Customer, type InvoiceItem, type InvoiceTerms, invoiceTotal } from "@/ledger/invoices";
 import { type IsoDate, addDays } from "@/ledger/calendar";
 import { type EntryDraft, type JournalLine, credit, debit, post } from "@/ledger/journal";
-import { ZERO, cents, sumBy } from "@/ledger/money";
-import { postBill } from "@/ledger/commands";
+import { ZERO, add, cents, share, sumBy } from "@/ledger/money";
+import { type Command, applyCommand, postBill } from "@/ledger/commands";
 import type { Result } from "@/ledger/result";
 import { TODAY } from "./clock";
 
-
 export const AGENT_ID = "agent-payables";
+const BANK_AGENT_ID = "agent-bank";
+export const BILLING_AGENT_ID = "agent-billing";
 export const PEOPLE = [
-  { id: "elena", name: "Elena Ruiz", role: "Owner", kind: "human" },
-  { id: "tom", name: "Tom Adeyemi", role: "Controller", kind: "human" },
+  { id: "elena", name: "Elena Ruiz", role: "Owner", kind: "human", access: "OWNER" },
+  { id: "tom", name: "Tom Adeyemi", role: "Controller", kind: "human", access: "BOOKKEEPER" },
   { id: AGENT_ID, name: "Payables agent", role: "Reads bills", kind: "agent" },
+  { id: BANK_AGENT_ID, name: "Bank agent", role: "Matches the bank", kind: "agent" },
+  { id: BILLING_AGENT_ID, name: "Billing agent", role: "Drafts invoices", kind: "agent" },
 ] as const satisfies readonly Person[];
 
 const VENDORS = [
-  { id: "cascadia", name: "Cascadia Green Importers", bankLast4: "8810" },
-  { id: "harbor", name: "Harbor Point Properties", bankLast4: "2207" },
-  { id: "northline", name: "Northline Power & Gas", bankLast4: "9034" },
-  { id: "tidewater", name: "Tidewater Packaging", bankLast4: "5561" },
-  { id: "loom", name: "Loom Hosting", bankLast4: "1178" },
-  { id: "brightline", name: "Brightline Freight", bankLast4: "4402" },
-  { id: "alder", name: "Alder & Moss LLP", bankLast4: "6390" },
-  { id: "quill", name: "Quill Office Supply", bankLast4: "3725" },
-  { id: "saltbox", name: "Saltbox Studio", bankLast4: "7016" },
-  { id: "vesper", name: "Vesper Roasting Equipment", bankLast4: "0483" },
-  { id: "meridian", name: "Meridian Machine Works", bankLast4: "2951" },
+  { id: "cascadia", name: "Cascadia Green Importers", bankLast4: "8810", bankChanges: [] },
+  { id: "harbor", name: "Harbor Point Properties", bankLast4: "2207", bankChanges: [] },
+  { id: "northline", name: "Northline Power & Gas", bankLast4: "9034", bankChanges: [] },
+  { id: "tidewater", name: "Tidewater Packaging", bankLast4: "5561", bankChanges: [] },
+  { id: "loom", name: "Loom Hosting", bankLast4: "1178", bankChanges: [] },
+  { id: "brightline", name: "Brightline Freight", bankLast4: "4402", bankChanges: [] },
+  { id: "alder", name: "Alder & Moss LLP", bankLast4: "6390", bankChanges: [] },
+  { id: "quill", name: "Quill Office Supply", bankLast4: "3725", bankChanges: [] },
+  { id: "saltbox", name: "Saltbox Studio", bankLast4: "7016", bankChanges: [] },
+  { id: "vesper", name: "Vesper Roasting Equipment", bankLast4: "0483", bankChanges: [] },
+  { id: "meridian", name: "Meridian Machine Works", bankLast4: "2951", bankChanges: [] },
 ] as const satisfies readonly Vendor[];
+
+const CUSTOMERS = [
+  { id: "juniper", name: "Juniper Hotels", termsDays: 30 },
+  { id: "parallel", name: "Parallel Cafe", termsDays: 30 },
+  { id: "oakline", name: "Oakline Grocers", termsDays: 30 },
+  { id: "bluebird", name: "Bluebird Market", termsDays: 14 },
+  { id: "halcyon", name: "Halcyon Offices", termsDays: 14 },
+] as const satisfies readonly Customer[];
+
+type CustomerId = (typeof CUSTOMERS)[number]["id"];
 
 type VendorId = (typeof VENDORS)[number]["id"];
 
 const OPEN_WHILE_SEEDING = [{ start: "2026-09-01", end: "2026-12-31", status: "OPEN" }] as const;
 const PERIODS = [
-  { start: "2026-09-01", end: "2026-11-30", status: "LOCKED" },
+  { start: "2026-09-01", end: "2026-09-30", status: "LOCKED" },
+  { start: "2026-10-01", end: "2026-10-31", status: "LOCKED" },
+  { start: "2026-11-01", end: "2026-11-30", status: "LOCKED" },
   { start: "2026-12-01", end: "2026-12-31", status: "OPEN" },
 ] as const;
 
@@ -76,13 +94,50 @@ const PAST_BILLS: readonly PastBill[] = [
 ];
 
 const REGISTER_SALES = [1184200, 1226750, 1159800, 1301400, 1278350, 1342900, 1296100, 1388450, 1417300, 1365200, 1452800, 1498600];
-const WHOLESALE: readonly (readonly [string, IsoDate, number, IsoDate?])[] = [
-  ["Juniper Hotels, invoice 1041", "2026-10-06", 486000, "2026-10-28"],
-  ["Parallel Cafe, invoice 1042", "2026-10-21", 214500, "2026-11-12"],
-  ["Juniper Hotels, invoice 1043", "2026-11-05", 502300, "2026-11-27"],
-  ["Oakline Grocers, invoice 1044", "2026-11-19", 738000, "2026-12-14"],
-  ["Parallel Cafe, invoice 1045", "2026-12-03", 221750],
-  ["Juniper Hotels, invoice 1046", "2026-12-08", 517400],
+const SALES_TAX_BPS = 800;
+
+type Items = readonly (readonly [description: string, quantity: number, unitPrice: number])[];
+
+interface PastInvoice {
+  readonly customer: CustomerId;
+  readonly on: IsoDate;
+  readonly items: Items;
+  /** When it was paid and, if only partly, how much. */
+  readonly paid?: { readonly on: IsoDate; readonly amount?: number; readonly unmatched?: true };
+}
+
+const PAST_INVOICES: readonly PastInvoice[] = [
+  { customer: "juniper", on: "2026-10-06", items: [["House blend, 5 lb bag", 60, 6200], ["Decaf, 5 lb bag", 18, 6000]], paid: { on: "2026-10-28" } },
+  { customer: "parallel", on: "2026-10-21", items: [["Espresso blend, 5 lb bag", 30, 6500], ["Paper filters, case", 5, 3900]], paid: { on: "2026-11-12" } },
+  { customer: "juniper", on: "2026-11-05", items: [["House blend, 5 lb bag", 62, 6200], ["Decaf, 5 lb bag", 20, 6000]], paid: { on: "2026-11-27" } },
+  { customer: "oakline", on: "2026-11-19", items: [["Retail bags, 12 oz", 600, 1230]], paid: { on: "2026-12-14" } },
+  { customer: "bluebird", on: "2026-11-20", items: [["Retail bags, 12 oz", 160, 1230]] },
+  { customer: "parallel", on: "2026-12-03", items: [["Espresso blend, 5 lb bag", 31, 6500], ["Paper filters, case", 5, 3900]] },
+  { customer: "juniper", on: "2026-12-08", items: [["House blend, 5 lb bag", 64, 6200], ["Decaf, 5 lb bag", 20, 6000]] },
+  { customer: "oakline", on: "2026-12-15", items: [["Holiday gift box", 240, 2850]], paid: { on: "2026-12-18", amount: 300000 } },
+  { customer: "parallel", on: "2026-12-16", items: [["Cold brew concentrate, case", 24, 4200]] },
+  { customer: "halcyon", on: "2026-12-17", items: [["Tasting for 30", 1, 45000]], paid: { on: "2026-12-21", unmatched: true } },
+];
+
+const DRAFTS: readonly { readonly id: string; readonly by: string; readonly customer: CustomerId; readonly items: Items; readonly note?: string }[] = [
+  {
+    id: "inv-halcyon", by: BILLING_AGENT_ID, customer: "halcyon",
+    items: [["Office coffee plan, January", 1, 68000], ["Grinder rental, January", 2, 4500]],
+    note: "Halcyon signed the monthly plan on December 21. This is the first month, priced from the signed order.",
+  },
+  { id: "inv-parallel", by: "tom", customer: "parallel", items: [["Espresso blend, 5 lb bag", 28, 6500]] },
+];
+
+/** Bill payments the bank has not taken yet. */
+const UNCASHED: ReadonlySet<string> = new Set(["SB-212"]);
+
+/** Lines no rule could settle alone, so a person has to look. */
+const NEW_BANK_LINES: readonly (readonly [IsoDate, string, number])[] = [
+  ["2026-12-21", "TRANSFER REF 88213", 64000],
+  ["2026-12-22", "ACH PARALLEL CAFE INV 1006 1009", 347544],
+  ["2026-12-23", "CARD PAYMENT HALCYON", 47190],
+  ["2026-12-23", "WIRE IN OAKLINE GROCERS INV 1008", 430000],
+  ["2026-12-23", "MONTHLY SERVICE FEE", -1800],
 ];
 
 interface Step {
@@ -96,13 +151,32 @@ const postStep = (draft: Omit<EntryDraft, "idempotencyKey">): Step => ({
   on: draft.postingDate,
   run: (books) => {
     const key = `${draft.source.type}-${draft.source.id}-${draft.description}`;
-    const { journal } = must(post(books.journal, books.periods, { ...draft, idempotencyKey: key }, at(draft.postingDate)));
-    return { ...books, journal };
+    const { ledger } = must(post(books, { ...draft, idempotencyKey: key }, at(draft.postingDate)));
+    return { ...books, ...ledger };
   },
 });
 
 const entryStep = (on: IsoDate, type: EntryDraft["source"]["type"], id: string, description: string, lines: readonly JournalLine[]) =>
   postStep({ postingDate: on, source: { type, id }, description, lines, actorId: "tom" });
+
+function arrive(books: Books, on: IsoDate, description: string, amount: number): { readonly books: Books; readonly line: BankLine } {
+  const line: BankLine = { id: `line-${books.bankLines.length + 1}`, on, description, amount: cents(amount), revision: 1 };
+  return { books: { ...books, bankLines: [...books.bankLines, line], bankBalance: add(books.bankBalance, line.amount) }, line };
+}
+
+/** A bank line that is matched the day it arrives: by the agent when only one answer fits, as it would be for real. */
+const arriveAndMatch = (on: IsoDate, description: string, amount: number, account?: AccountCode): Step => ({
+  on,
+  run: (before) => {
+    const { books, line } = arrive(before, on, description, amount);
+    const suggestion = suggestMatch(books, line);
+    const isAutomatic = suggestion?.isExact === true;
+    const match = isAutomatic ? suggestion.match : account && ({ kind: "account", account } as const);
+    if (!match) throw new Error(`The sample books cannot explain ${description} on ${on}`);
+    const command: Command = { type: "match_bank_line", lineId: line.id, revision: 1, match };
+    return must(applyCommand(books, command, { actorId: isAutomatic ? BANK_AGENT_ID : "tom", now: at(on) })).books;
+  },
+});
 
 function billSteps([vendorId, number, billDate, days, amount, account, paidOn]: PastBill): readonly Step[] {
   const total = cents(amount);
@@ -119,51 +193,89 @@ function billSteps([vendorId, number, billDate, days, amount, account, paidOn]: 
         actorId: "tom",
         idempotencyKey: id,
       };
-      const { journal, entry } = must(post(books.journal, books.periods, draft, at(billDate)));
+      const { ledger, entry } = must(post(books, draft, at(billDate)));
       const bill: Bill = {
-        id, vendorId, number, billDate, dueDate: addDays(billDate, days), amount: total, paid: ZERO, account, voided: false, entryId: entry.id,
+        id, vendorId, number, billDate, dueDate: addDays(billDate, days), amount: total, paid: ZERO, account, voided: false, entryId: entry.id, revision: 1,
       };
-      return { ...books, journal, bills: [...books.bills, bill] };
+      return { ...books, ...ledger, bills: [...books.bills, bill] };
     },
   };
   if (!paidOn) return [arrival];
-  const started = entryStep(paidOn, "BILL_PAYMENT", id, `Payment to ${name}, bill ${number}`, [debit("2010", total), credit("2020", total)]);
   const payment: Step = {
     on: paidOn,
-    run: (books) => ({
-      ...started.run(books),
-      bills: books.bills.map((bill) => (bill.id === id ? { ...bill, paid: total } : bill)),
-    }),
+    run: (books) => {
+      const key = `payment-${id}`;
+      const draft: EntryDraft = {
+        postingDate: paidOn, source: { type: "BILL_PAYMENT", id }, description: `Payment to ${name}, bill ${number}`,
+        lines: [debit("2010", total), credit("2020", total)], actorId: "tom", idempotencyKey: key,
+      };
+      const { ledger, entry } = must(post(books, draft, at(paidOn)));
+      return {
+        ...books,
+        ...ledger,
+        bills: books.bills.map((bill) => (bill.id === id ? { ...bill, paid: total } : bill)),
+        billPayments: [...books.billPayments, { id: key, billId: id, on: paidOn, amount: total, entryId: entry.id }],
+      };
+    },
   };
-  const settled = entryStep(addDays(paidOn, 1), "BILL_PAYMENT", id, `Payment settled, ${name}`, [debit("2020", total), credit("1010", total)]);
-  return [arrival, payment, settled];
+  if (UNCASHED.has(number)) return [arrival, payment];
+  return [arrival, payment, arriveAndMatch(addDays(paidOn, 1), `${name.toUpperCase()} ${number}`, -amount)];
 }
 
 function salesSteps(): readonly Step[] {
-  return REGISTER_SALES.map((gross, week) => {
-    const fees = cents(Math.round(gross * 0.026));
-    const day = addDays("2026-10-02", week * 7);
-    return entryStep(day, "PAYOUT", `week-${week + 1}`, "Card sales for the week", [
-      debit("1010", cents(gross - fees)),
-      debit("5030", fees),
-      credit("4010", cents(gross)),
-    ]);
+  return REGISTER_SALES.flatMap((gross, week) => {
+    const amount = cents(gross);
+    const fee = share(amount, 26, 1000);
+    const on = addDays("2026-10-02", week * 7);
+    const id = `cards-${week + 1}`;
+    const sale: Step = {
+      on,
+      run: (books) => {
+        const draft: EntryDraft = {
+          postingDate: on, source: { type: "CARD_SALES", id }, description: "Card sales for the week",
+          lines: [debit("1030", amount), credit("4010", amount)], actorId: "tom", idempotencyKey: id,
+        };
+        const { ledger, entry } = must(post(books, draft, at(on)));
+        return { ...books, ...ledger, cardBatches: [...books.cardBatches, { id, on, amount, fee, entryId: entry.id }] };
+      },
+    };
+    return [sale, arriveAndMatch(addDays(on, 3), "CARD PROCESSOR PAYOUT", gross - fee)];
   });
 }
 
-function wholesaleSteps(): readonly Step[] {
-  return WHOLESALE.flatMap(([label, on, net, paidOn]) => {
-    const tax = cents(Math.round(net * 0.08));
-    const gross = cents(net + tax);
-    const invoice = entryStep(on, "INVOICE", label, label, [debit("1020", gross), credit("4010", cents(net)), credit("2100", tax)]);
-    if (!paidOn) return [invoice];
-    return [invoice, entryStep(paidOn, "CUSTOMER_PAYMENT", label, `Payment for ${label}`, [debit("1010", gross), credit("1020", gross)])];
-  });
+const termsOf = (customer: CustomerId, on: IsoDate, items: Items): InvoiceTerms => ({
+  customerId: customer,
+  issueDate: on,
+  dueDate: addDays(on, findById<Customer>(CUSTOMERS, customer)?.termsDays ?? 30),
+  taxBps: SALES_TAX_BPS,
+  items: items.map(([description, quantity, unitPrice]): InvoiceItem => ({ description, quantity, unitPrice: cents(unitPrice) })),
+});
+
+const commandStep = (on: IsoDate, command: Command, actorId = "tom"): Step => ({
+  on,
+  run: (books) => must(applyCommand(books, command, { actorId, now: at(on) })).books,
+});
+
+function invoiceSteps({ customer, on, items, paid }: PastInvoice): readonly Step[] {
+  const invoiceId = `inv-${customer}-${on}`;
+  const terms = termsOf(customer, on, items);
+  const issue = commandStep(on, { type: "finalize_invoice", invoiceId, revision: 0, terms });
+  if (!paid) return [issue];
+  const amount = paid.amount === undefined ? invoiceTotal(terms) : cents(paid.amount);
+  const payment = commandStep(paid.on, { type: "record_payment", invoiceId, revision: 1, amount, on: paid.on });
+  if (paid.unmatched) return [issue, payment];
+  const name = findById<Customer>(CUSTOMERS, customer)?.name ?? customer;
+  return [issue, payment, arriveAndMatch(addDays(paid.on, 1), `ACH ${name.toUpperCase()}`, amount)];
+}
+
+function addDraft(books: Books, { id, by, customer, items, note }: (typeof DRAFTS)[number]): Books {
+  const next = commandStep(TODAY, { type: "save_invoice", invoiceId: id, revision: 0, terms: termsOf(customer, TODAY, items) }, by).run(books);
+  return note ? { ...next, invoices: next.invoices.map((invoice) => (invoice.id === id ? { ...invoice, note } : invoice)) } : next;
 }
 
 type Incoming = Pick<
   Proposal,
-  "id" | "billNumber" | "billDate" | "dueDate" | "account" | "summary" | "rationale" | "receivedAt" | "purchaseOrder" | "approvals"
+  "id" | "billNumber" | "billDate" | "dueDate" | "account" | "summary" | "rationale" | "receivedAt" | "purchaseOrder" | "approvals" | "addedBy"
 > & {
   readonly vendorId: VendorId;
   readonly lines: readonly (readonly [string, number])[];
@@ -196,7 +308,7 @@ const AUTOMATIC: readonly Incoming[] = [
   {
     id: "p-brightline-auto", vendorId: "brightline", billNumber: "BF-91702", billDate: "2026-12-22", dueDate: "2027-01-05", account: "5090",
     summary: "Regular wholesale deliveries", rationale: "Within the usual range for two weeks of deliveries.",
-    receivedAt: "2026-12-24T07:15:00Z", lines: [["Deliveries, Dec 7 to 20", 58640], ["Fuel surcharge", 5470]], approvals: [],
+    receivedAt: "2026-12-24T07:15:00Z", addedBy: "tom", lines: [["Deliveries, Dec 7 to 20", 58640], ["Fuel surcharge", 5470]], approvals: [],
   },
 ];
 
@@ -211,7 +323,7 @@ const PENDING: readonly Incoming[] = [
     id: "p-brightline-bank", vendorId: "brightline", billNumber: "BF-91766", billDate: "2026-12-23", dueDate: "2027-01-06", account: "5090",
     summary: "Asks for payment to a different bank account",
     rationale: "The bill looks normal, but the bank account is new. A changed account is a common sign of invoice fraud.",
-    receivedAt: "2026-12-24T11:05:00Z", bankLast4: "7731", lines: [["Deliveries, Dec 21 to 23", 60050], ["Fuel surcharge", 5470]], approvals: [],
+    receivedAt: "2026-12-24T11:05:00Z", addedBy: "tom", bankLast4: "7731", lines: [["Deliveries, Dec 21 to 23", 60050], ["Fuel surcharge", 5470]], approvals: [],
   },
   {
     id: "p-alder-period", vendorId: "alder", billNumber: "2026-1031", billDate: "2026-11-28", dueDate: "2026-12-28", account: "5040",
@@ -256,7 +368,7 @@ const PENDING: readonly Incoming[] = [
     id: "p-quill", vendorId: "quill", billNumber: "Q-8010", billDate: "2026-12-19", dueDate: "2027-01-18", account: "5050",
     summary: "The lines do not add up to the total",
     rationale: "The bill says 151.40, but its lines add up to 142.40. Two digits may be swapped.",
-    receivedAt: "2026-12-22T08:50:00Z", statedTotal: 15140, lines: [["Receipt rolls", 8640], ["Shipping labels", 5600]], approvals: [],
+    receivedAt: "2026-12-22T08:50:00Z", bankLast4: "", statedTotal: 15140, lines: [["Receipt rolls", 8640], ["Shipping labels", 5600]], approvals: [],
   },
 ];
 
@@ -273,21 +385,35 @@ export function sampleBooks(): Books {
     people: PEOPLE,
     vendors: VENDORS,
     periods: OPEN_WHILE_SEEDING,
-    policy: { autoLimit: cents(100000), minConfidence: 90, dualApprovalAbove: cents(1000000) },
+    policy: { autoLimit: cents(100000), minConfidence: 90, dualApprovalAbove: cents(1000000), salesTaxBps: SALES_TAX_BPS, autoPost: true, autoMatch: true, sendReminders: false },
+    documents: [],
     journal: [],
+    balances: {},
+    lastEntry: 0,
     bills: [],
     proposals: [],
+    customers: CUSTOMERS,
+    invoices: [],
+    lastInvoice: 0,
+    bankBalance: cents(4825000),
+    bankLines: [],
+    cardBatches: [],
+    billPayments: [],
   };
   const opening = entryStep("2026-09-25", "OPENING", "opening", "Opening balances", [
     debit("1010", cents(4825000)),
     debit("1040", cents(1260000)),
     debit("1510", cents(3400000)),
-    credit("3010", cents(9485000)),
+    credit("1025", cents(300000)),
+    credit("3010", cents(9185000)),
   ]);
-  const history = [opening, ...salesSteps(), ...wholesaleSteps(), ...PAST_BILLS.flatMap(billSteps)]
+  const fees = ["2026-10-23", "2026-11-23"] as const;
+  const history = [opening, ...fees.map((on) => arriveAndMatch(on, "MONTHLY SERVICE FEE", -1800, "5100")), ...salesSteps(), ...PAST_INVOICES.flatMap(invoiceSteps), ...PAST_BILLS.flatMap(billSteps)]
     .filter((step) => step.on <= TODAY)
     .sort((a, b) => a.on.localeCompare(b.on));
   const lived = history.reduce((books, step) => step.run(books), empty);
   const automated = AUTOMATIC.reduce(applyAutomatically, lived);
-  return { ...automated, periods: PERIODS, proposals: [...automated.proposals, ...PENDING.map(proposalFrom)] };
+  const drafted = DRAFTS.reduce(addDraft, automated);
+  const waiting = NEW_BANK_LINES.reduce((books, [on, description, amount]) => arrive(books, on, description, amount).books, drafted);
+  return { ...waiting, periods: PERIODS, proposals: [...drafted.proposals, ...PENDING.map(proposalFrom)] };
 }

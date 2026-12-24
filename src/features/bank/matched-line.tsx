@@ -1,0 +1,64 @@
+"use client";
+
+import Link from "next/link";
+import { useLedger } from "@/data/use-ledger";
+import { accountOf } from "@/ledger/accounts";
+import { type BankLine, clearingItems, itemLabel } from "@/ledger/bank";
+import { type Books, personName } from "@/ledger/books";
+import { EntryHistory } from "@/features/shared/entry-history";
+import { Facts } from "@/features/shared/facts";
+import { dateTime } from "@/features/shared/format";
+import { linkStyle } from "@/features/shared/link-style";
+import { Money } from "@/features/shared/money";
+import { Button } from "@/ui/button";
+import { DrawerLayout } from "@/ui/sheet";
+import { lineEntries, lineSubtitle } from "./describe";
+import { useBankCommands } from "./use-bank-commands";
+
+interface MatchedLineProps {
+  readonly books: Books;
+  readonly line: BankLine;
+  readonly match: NonNullable<BankLine["match"]>;
+}
+
+export function MatchedLine({ books, line, match }: MatchedLineProps) {
+  const { mayChange } = useLedger();
+  const { send } = useBankCommands();
+  const settled = clearingItems(books).filter((item) => item.bankLineId === line.id);
+  return (
+    <DrawerLayout
+      title={line.description}
+      subtitle={lineSubtitle(line)}
+      footer={mayChange && (
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-pretty text-muted">Undoing posts the opposite entries.</p>
+          <Button onClick={() => send({ type: "unmatch_bank_line", lineId: line.id, revision: line.revision })}>Undo match</Button>
+        </div>
+      )}
+    >
+      <div className="mt-2 mb-6">
+        <Money amount={line.amount} className="text-figure font-medium" />
+        <p className="mt-1 text-muted">Matched</p>
+      </div>
+      <Facts
+        items={[
+          match.how.kind === "account"
+            ? ["Account", accountOf(match.how.account).name]
+            : [
+                "Explained by",
+                <ul key="items" className="space-y-1">
+                  {settled.map((item) => (
+                    <li key={item.id}>
+                      <Link href={`/ledger?entry=${item.entryId}`} className={linkStyle}>{itemLabel(item)}</Link>
+                    </li>
+                  ))}
+                </ul>,
+              ],
+          ["Matched by", personName(books, match.by)],
+          ["Matched on", dateTime(match.at)],
+        ]}
+      />
+      <EntryHistory books={books} entries={lineEntries(books, line)} />
+    </DrawerLayout>
+  );
+}

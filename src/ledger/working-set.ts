@@ -1,0 +1,194 @@
+import { waitingItems } from "./bank";
+import { type Bill, type Books, GROWING, type Proposal, type Slice, amountDue } from "./books";
+import { type IsoDate, addDays } from "./calendar";
+import { monthToClose } from "./closing";
+import { invoiceDue } from "./invoices";
+import { lastLike } from "./matching";
+import { newestFirst, placeOfBill } from "./order";
+import { addedAlongside, duplicateOf, recentBills, similarBills, similarProposals } from "./policy";
+
+export type { Slice } from "./books";
+
+/**
+ * The books of a company that has traded for years are far too much to load. What matters now is not: the work that is
+ * open, and whatever the rules look at to judge it. Every rule answers the same from that part as from the whole
+ * (`working-set.test.ts` holds them to it). The server picks the same rows with SQL (`server/src/db/selection.cr`).
+ */
+
+/** Documents to show in full, by id. */
+export type Roots = Partial<Record<"journal" | "bills" | "invoices" | "bankLines" | "proposals", readonly string[]>>;
+
+/** One document, as a drawer opens it. */
+export interface Ref {
+  readonly list: keyof Roots;
+  readonly id: string;
+}
+
+export const EMPTY: Slice = { journal: [], bills: [], proposals: [], invoices: [], bankLines: [], cardBatches: [], billPayments: [] };
+
+class Selection {
+  private readonly chosen = new Map<keyof Slice, Set<string>>(GROWING.map((list) => [list, new Set()]));
+
+  constructor(private readonly books: Books) {}
+
+  add(list: keyof Slice, items: readonly { readonly id: string }[]): void {
+    const ids = this.chosen.get(list);
+    for (const { id } of items) ids?.add(id);
+  }
+
+  /** Every entry these documents have posted. */
+  private addPosted(ids: ReadonlySet<string | undefined>): void {
+    this.add("journal", this.books.journal.filter((entry) => ids.has(entry.source.id)));
+  }
+
+  /** The entry a document came in with, which for an old one is the opening balances. */
+  private addOrigins(documents: readonly { readonly entryId?: string }[]): void {
+    const ids = new Set(documents.map((document) => document.entryId));
+    this.add("journal", this.books.journal.filter((entry) => ids.has(entry.id)));
+  }
+
+  addInFull({ journal = [], bills = [], invoices = [], bankLines = [], proposals = [] }: Roots): void {
+    this.addEntries(new Set(journal));
+    this.add("bills", this.books.bills.filter((bill) => bills.includes(bill.id)));
+    this.add("billPayments", this.books.billPayments.filter((payment) => bills.includes(payment.billId)));
+    this.add("invoices", this.books.invoices.filter((invoice) => invoices.includes(invoice.id)));
+    this.addPosted(new Set([...bills, ...invoices]));
+    this.addOrigins(this.books.bills.filter((bill) => bills.includes(bill.id)));
+    this.addOrigins(this.books.invoices.filter((invoice) => invoices.includes(invoice.id)));
+    this.addBankLines(new Set(bankLines));
+    this.addProposals(this.books.proposals.filter((proposal) => proposals.includes(proposal.id)));
+  }
+
+  /** With what they came from, and the entries they reverse or are reversed by. */
+  private addEntries(ids: ReadonlySet<string>): void {
+    const entries = this.books.journal.filter((entry) => ids.has(entry.id));
+    const reversed = new Set(entries.map((entry) => entry.reversesId));
+    this.add("journal", this.books.journal.filter((entry) => ids.has(entry.id) || reversed.has(entry.id) || ids.has(entry.reversesId ?? "")));
+    const sources = new Set(entries.map((entry) => entry.source.id));
+    const bills = this.books.bills.filter((bill) => sources.has(bill.id));
+    const decided = new Set(bills.map((bill) => bill.proposalId));
+    this.add("bills", bills);
+    this.add("proposals", this.books.proposals.filter((proposal) => decided.has(proposal.id)));
+    this.add("invoices", this.books.invoices.filter((invoice) => sources.has(invoice.id)));
+    this.add("bankLines", this.books.bankLines.filter((line) => sources.has(line.id)));
+  }
+
+  /** With what they settled. */
+  private addBankLines(ids: ReadonlySet<string>): void {
+    const lines = this.books.bankLines.filter((line) => ids.has(line.id));
+    const isSettled = (item: { readonly bankLineId?: string }): boolean => ids.has(item.bankLineId ?? "");
+    const posted = new Set(lines.flatMap((line) => line.match?.entryIds ?? []));
+    this.add("bankLines", lines);
+    this.addPosted(ids);
+    this.add("journal", this.books.journal.filter((entry) => posted.has(entry.id)));
+    this.add("invoices", this.books.invoices.filter((invoice) => invoice.payments.some(isSettled)));
+    this.add("cardBatches", this.books.cardBatches.filter(isSettled));
+    this.addPaidBills(this.books.billPayments.filter(isSettled));
+  }
+
+  addPaidBills(payments: Books["billPayments"]): void {
+    const ids = new Set(payments.map((payment) => payment.billId));
+    this.add("billPayments", payments);
+    this.add("bills", this.books.bills.filter((bill) => ids.has(bill.id)));
+  }
+
+  /** With the bills they are judged by, and what they became. */
+  private addProposals(proposals: readonly Proposal[]): void {
+    const became = new Set(proposals.map((proposal) => proposal.billId));
+    this.add("proposals", proposals);
+    this.add("bills", this.books.bills.filter((bill) => became.has(bill.id)));
+    this.addPosted(new Set([...became].filter((id) => id !== undefined)));
+    for (const vendorId of new Set(proposals.map((proposal) => proposal.vendorId))) this.add("bills", recentBills(this.books, vendorId));
+    for (const proposal of proposals) {
+      const duplicate = duplicateOf(this.books, proposal);
+      if (duplicate) this.add("bills", [duplicate]);
+      this.add("bills", similarBills(this.books, proposal));
+      this.add("proposals", similarProposals(this.books, proposal));
+      this.add("proposals", addedAlongside(this.books, proposal));
+    }
+  }
+
+  get slice(): Slice {
+    const pick = <T extends { readonly id: string }>(list: keyof Slice, items: readonly T[]): readonly T[] => {
+      const ids = this.chosen.get(list);
+      return items.filter((item) => ids?.has(item.id));
+    };
+    const { journal, bills, proposals, invoices, bankLines, cardBatches, billPayments } = this.books;
+    return {
+      journal: pick("journal", journal),
+      bills: pick("bills", bills),
+      proposals: pick("proposals", proposals),
+      invoices: pick("invoices", invoices),
+      bankLines: pick("bankLines", bankLines),
+      cardBatches: pick("cardBatches", cardBatches),
+      billPayments: pick("billPayments", billPayments),
+    };
+  }
+}
+
+/** Documents with everything their drawers show, and everything a command on them needs. */
+export function closureOf(books: Books, roots: Roots): Slice {
+  const selection = new Selection(books);
+  selection.addInFull(roots);
+  return selection.slice;
+}
+
+/** How long what was posted without a person stays at hand. */
+const HOURS_AT_HAND = 48;
+
+const monthOf = (date: IsoDate): string => date.slice(0, 7);
+const monthBefore = (start: IsoDate): IsoDate => `${monthOf(addDays(start, -1))}-01` as IsoDate;
+
+/** One bill per vendor and month, around the month to close: enough to see whose bill is missing. */
+function billsAroundClosing(books: Books): readonly Bill[] {
+  const closing = monthToClose(books.periods);
+  if (!closing) return [];
+  const from = monthBefore(monthBefore(closing.start));
+  const months = Map.groupBy(
+    newestFirst(books.bills, placeOfBill).filter((bill) => !bill.voided && bill.billDate >= from && bill.billDate <= closing.end),
+    (bill) => `${bill.vendorId}/${monthOf(bill.billDate)}`,
+  );
+  return [...months.values()].flatMap((bills) => bills.slice(0, 1));
+}
+
+/** The part of the books that matters now. */
+export function workingSet(books: Books, now: string): Books {
+  const since = new Date(Date.parse(now) - HOURS_AT_HAND * 3_600_000).toISOString();
+  const waiting = new Set(waitingItems(books).map((item) => item.id));
+  const isWaiting = ({ id }: { readonly id: string }): boolean => waiting.has(id);
+  const unmatched = books.bankLines.filter((line) => !line.match);
+  const ids = (items: readonly { readonly id: string }[]): readonly string[] => items.map((item) => item.id);
+
+  const selection = new Selection(books);
+  selection.addInFull({
+    proposals: ids(books.proposals.filter(({ status, decidedAt }) => status === "PENDING" || (status === "AUTO_APPLIED" && Date.parse(decidedAt ?? "") >= Date.parse(since)))),
+    bills: ids(books.bills.filter((bill) => amountDue(bill) > 0)),
+    invoices: ids(books.invoices.filter((invoice) => invoice.state === "DRAFT" || invoiceDue(invoice) > 0 || invoice.payments.some(isWaiting))),
+    bankLines: ids(unmatched),
+  });
+  selection.add("cardBatches", books.cardBatches.filter(isWaiting));
+  selection.addPaidBills(books.billPayments.filter(isWaiting));
+  selection.add("bills", billsAroundClosing(books));
+  selection.add("bankLines", unmatched.flatMap((line) => lastLike(books, line) ?? []));
+  return { ...books, ...selection.slice };
+}
+
+/** Lays more of the same books over a part of them. What both have is taken from the part, which is newer. */
+export function withMore(books: Books, more: readonly Slice[]): Books {
+  if (more.length === 0) return books;
+  const joined = <T extends { readonly id: string }>(own: readonly T[], others: readonly (readonly T[])[]): readonly T[] => {
+    const known = new Set(own.map((item) => item.id));
+    const added = others.flat().filter((item) => !known.has(item.id) && known.add(item.id));
+    return added.length > 0 ? [...own, ...added] : own;
+  };
+  return {
+    ...books,
+    journal: joined(books.journal, more.map((slice) => slice.journal)),
+    bills: joined(books.bills, more.map((slice) => slice.bills)),
+    proposals: joined(books.proposals, more.map((slice) => slice.proposals)),
+    invoices: joined(books.invoices, more.map((slice) => slice.invoices)),
+    bankLines: joined(books.bankLines, more.map((slice) => slice.bankLines)),
+    cardBatches: joined(books.cardBatches, more.map((slice) => slice.cardBatches)),
+    billPayments: joined(books.billPayments, more.map((slice) => slice.billPayments)),
+  };
+}

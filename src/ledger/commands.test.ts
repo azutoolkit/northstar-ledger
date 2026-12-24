@@ -34,14 +34,13 @@ function expectSound(books: Books) {
   const lines = books.journal.flatMap((entry) => entry.lines);
   expect(totalDebit(lines)).toBe(totalCredit(lines));
   for (const entry of books.journal) expect(checkLines(entry.lines).ok).toBe(true);
-  expect(balanceOf(books.journal, "2010")).toBe(sumBy(books.bills, amountDue));
+  expect(balanceOf(books, "2010")).toBe(sumBy(books.bills, amountDue));
 }
 
 describe("the sample books", () => {
   it("balance, and payables equal the open bills", () => expectSound(sample));
   it("have no overdrawn or unsettled account", () => {
-    for (const { code } of ACCOUNTS) expect(balanceOf(sample.journal, code)).toBeGreaterThanOrEqual(0);
-    expect(balanceOf(sample.journal, "2020")).toBe(0);
+    for (const { code } of ACCOUNTS) expect(balanceOf(sample, code)).toBeGreaterThanOrEqual(0);
   });
   it("hold one proposal for each reason to look", () => {
     const tiers = sample.proposals.map((proposal) => [proposal.id, assess(sample, proposal).tier, assess(sample, proposal).stops.map((s) => s.kind).join()]);
@@ -88,6 +87,11 @@ describe("approving", () => {
   });
 });
 
+it("never charges a bill to an account that only the ledger posts to", () => {
+  const terms = { ...get(sample, "p-meridian"), account: "2010" as const };
+  expect(codeOf(sample, approve(sample, "p-meridian", { terms }))).toBe("invalid_input");
+});
+
 describe("hard stops", () => {
   it("never approves a duplicate", () => {
     expect(codeOf(sample, approve(sample, "p-tidewater-dup", { bankVerified: true }))).toBe("duplicate_bill");
@@ -96,7 +100,8 @@ describe("hard stops", () => {
   it("approves new bank details only once confirmed, then remembers them", () => {
     expect(codeOf(sample, approve(sample, "p-brightline-bank"))).toBe("bank_unverified");
     const { books } = must(sample, approve(sample, "p-brightline-bank", { bankVerified: true }));
-    expect(findById(books.vendors, "brightline")?.bankLast4).toBe("7731");
+    const { books: posted } = must(books, approve(books, "p-brightline-bank"), "tom");
+    expect(findById(posted.vendors, "brightline")?.bankLast4).toBe("7731");
   });
 
   it("needs a date in an open period", () => {

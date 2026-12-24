@@ -1,0 +1,111 @@
+import { type IsoDate, daysBetween } from "./calendar";
+import { type JournalLine, credit, debit } from "./journal";
+import { type Cents, ZERO, add, cents, share, subtract, sumBy } from "./money";
+
+export interface Customer {
+  readonly id: string;
+  readonly name: string;
+  readonly termsDays: number;
+  /** Where reminders go. */
+  readonly email?: string;
+}
+
+export interface InvoiceItem {
+  readonly description: string;
+  readonly quantity: number;
+  readonly unitPrice: Cents;
+}
+
+/** What a draft may still change. After finalizing, nothing here moves again. */
+export interface InvoiceTerms {
+  readonly customerId: string;
+  readonly issueDate: IsoDate;
+  readonly dueDate: IsoDate;
+  readonly items: readonly InvoiceItem[];
+  readonly taxBps: number;
+}
+
+export interface InvoicePayment {
+  readonly id: string;
+  readonly on: IsoDate;
+  readonly amount: Cents;
+  readonly entryId: string;
+  /** The bank line it arrived in. Until there is one, the money waits in AR Clearing. */
+  readonly bankLineId?: string;
+}
+
+export interface CreditNote {
+  readonly id: string;
+  readonly on: IsoDate;
+  readonly amount: Cents;
+  readonly reason: string;
+  readonly entryId: string;
+}
+
+export interface Invoice extends InvoiceTerms {
+  readonly id: string;
+  /** Given when it is finalized, so the sequence has no gaps. */
+  readonly number: number | null;
+  /** The number it had in the books kept before. It came with the opening balances. */
+  readonly reference?: string;
+  readonly state: "DRAFT" | "ISSUED" | "VOID" | "WRITTEN_OFF";
+  readonly preparedBy: string;
+  /** Why an agent drafted it. */
+  readonly note?: string;
+  readonly payments: readonly InvoicePayment[];
+  readonly credits: readonly CreditNote[];
+  readonly entryId?: string;
+  readonly revision: number;
+}
+
+export type InvoiceStatus = "Draft" | "Open" | "Partly paid" | "Overdue" | "Paid" | "Credited" | "Void" | "Written off";
+
+type Priced = Pick<InvoiceTerms, "items" | "taxBps">;
+
+export const itemTotal = ({ quantity, unitPrice }: InvoiceItem): Cents => cents(quantity * unitPrice);
+export const subtotal = ({ items }: Priced): Cents => sumBy(items, itemTotal);
+export const salesTax = (invoice: Priced): Cents => share(subtotal(invoice), invoice.taxBps, 10_000);
+export const invoiceTotal = (invoice: Priced): Cents => add(subtotal(invoice), salesTax(invoice));
+
+export const amountPaid = (invoice: Invoice): Cents => sumBy(invoice.payments, (payment) => payment.amount);
+export const amountCredited = (invoice: Invoice): Cents => sumBy(invoice.credits, (note) => note.amount);
+
+export const invoiceDue = (invoice: Invoice): Cents =>
+  invoice.state === "ISSUED" ? subtract(subtract(invoiceTotal(invoice), amountPaid(invoice)), amountCredited(invoice)) : ZERO;
+
+export function invoiceStatus(invoice: Invoice, today: IsoDate): InvoiceStatus {
+  if (invoice.state === "DRAFT") return "Draft";
+  if (invoice.state === "VOID") return "Void";
+  if (invoice.state === "WRITTEN_OFF") return "Written off";
+  if (invoiceDue(invoice) === 0) return invoice.payments.length > 0 ? "Paid" : "Credited";
+  if (daysBetween(invoice.dueDate, today) > 0) return "Overdue";
+  return invoice.payments.length > 0 ? "Partly paid" : "Open";
+}
+
+const withoutZeros = (lines: readonly JournalLine[]): readonly JournalLine[] => lines.filter((line) => line.debit > 0 || line.credit > 0);
+
+export const issueLines = (invoice: Priced): readonly JournalLine[] =>
+  withoutZeros([debit("1020", invoiceTotal(invoice)), credit("4010", subtotal(invoice)), credit("2100", salesTax(invoice))]);
+
+/** The customer has paid, but the bank does not have it yet. */
+export const paymentLines = (amount: Cents): readonly JournalLine[] => [debit("1030", amount), credit("1020", amount)];
+
+/** Tax is worked out on everything credited so far, so several notes together return exactly the tax charged. */
+export function creditLines(invoice: Invoice, amount: Cents): readonly JournalLine[] {
+  const taxOn = (credited: Cents): Cents => share(credited, salesTax(invoice), invoiceTotal(invoice));
+  const before = amountCredited(invoice);
+  const tax = subtract(taxOn(add(before, amount)), taxOn(before));
+  return withoutZeros([debit("4020", subtract(amount, tax)), debit("2100", tax), credit("1020", amount)]);
+}
+
+export const writeOffLines = (amount: Cents): readonly JournalLine[] => [debit("1025", amount), credit("1020", amount)];
+
+/** What it is called. */
+export const invoiceNumber = ({ number, reference }: Pick<Invoice, "number" | "reference">): string => reference ?? String(number);
+
+export const invoiceLabel = (invoice: Pick<Invoice, "number" | "reference">): string =>
+  invoice.number === null && invoice.reference === undefined ? "Draft invoice" : `Invoice ${invoiceNumber(invoice)}`;
+
+/** A draft that was thrown away. It never reached the ledger, so no list mentions it. */
+export const isDiscarded = (invoice: Pick<Invoice, "state" | "number" | "reference">): boolean =>
+  invoice.state === "VOID" && invoice.number === null && invoice.reference === undefined;

@@ -11,11 +11,20 @@ export function cents(value: number): Cents {
 
 export const ZERO = cents(0);
 
+/** The most one document may be for: a hundred million, so no sum of them outgrows a whole number. */
+export const MOST = cents(9_999_999_999);
+
 export const add = (a: Cents, b: Cents): Cents => cents(a + b);
 export const subtract = (a: Cents, b: Cents): Cents => cents(a - b);
 
 export function sumBy<T>(items: readonly T[], amount: (item: T) => Cents): Cents {
   return items.reduce((total, item) => add(total, amount(item)), ZERO);
+}
+
+/** `amount × part ÷ whole`, rounded half up. The product is taken in BigInt, where it cannot lose a digit. */
+export function share(amount: Cents, part: number, whole: number): Cents {
+  if (whole <= 0 || amount < 0 || part < 0) throw new RangeError("A share needs a positive whole");
+  return cents(Number((BigInt(amount) * BigInt(part) * 2n + BigInt(whole)) / (BigInt(whole) * 2n)));
 }
 
 const TYPED_AMOUNT = /^(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2}))?$/;

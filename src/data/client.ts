@@ -1,6 +1,9 @@
-import type { Books } from "@/ledger/books";
+import type { Books, Slice } from "@/ledger/books";
 import type { Command, Outcome } from "@/ledger/commands";
+import type { History, HistoryPage } from "@/ledger/history";
+import type { ListedDocument, OpeningBalances, OpeningState } from "@/ledger/opening";
 import type { LedgerError } from "@/ledger/result";
+import type { Ref } from "@/ledger/working-set";
 
 /** The ledger looked at the request and said no. Trying again unchanged gives the same answer. */
 export class Refused extends Error {
@@ -24,8 +27,48 @@ export interface Request {
   readonly command: Command;
 }
 
+interface Asked {
+  readonly key: string;
+  readonly actorId: string;
+}
+
+export interface StatementImported {
+  readonly added: number;
+  /** Lines the books had already. */
+  readonly known: number;
+}
+
+/** Work the server does in its own time. Its results arrive with the books. */
+export interface WorkClient {
+  /** `content` is the file in Base64. */
+  addBill(request: Asked & { readonly name: string; readonly content: string }): Promise<void>;
+  decideOnDocument(request: Asked & { readonly documentId: string; readonly what: "retry" | "dismiss" }): Promise<void>;
+  /** `content` is the text of a CSV file. */
+  importStatement(request: Asked & { readonly name: string; readonly content: string }): Promise<StatementImported>;
+  opening(readerId: string): Promise<OpeningState>;
+  postOpening(request: Asked & { readonly opening: OpeningBalances }): Promise<OpeningState>;
+  takeBackOpening(request: Asked): Promise<OpeningState>;
+  /** Reads a list of open invoices or unpaid bills from the text of a CSV file. Posts nothing. */
+  readDocumentList(request: Asked & { readonly content: string }): Promise<readonly ListedDocument[]>;
+}
+
 /** Everything the interface needs from whoever keeps the books. */
 export interface LedgerClient {
-  load(): Promise<Books>;
+  /** Missing when nobody is there to do it. */
+  readonly work?: WorkClient;
+  /** The part of the books that matters now, as this person may see it. */
+  load(readerId: string): Promise<Books>;
+  /** What came before: the rows after a place in a list, and all their drawers show. */
+  page(readerId: string, history: History, after?: string): Promise<HistoryPage>;
+  /** One document with all its drawer shows. Empty when there is none. */
+  open(readerId: string, ref: Ref): Promise<Slice>;
+  /** The newest few of everything that mentions a text. */
+  search(readerId: string, text: string): Promise<Slice>;
   execute(request: Request): Promise<Outcome>;
+}
+
+/** A client whose books are made up, so they can be thrown away. */
+export interface SampleClient extends LedgerClient {
+  /** The next `load` finds the company as it started. */
+  reset(): Promise<void>;
 }

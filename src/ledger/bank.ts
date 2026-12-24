@@ -1,0 +1,117 @@
+import type { AccountCode } from "./accounts";
+import { type Books, customerName, vendorName } from "./books";
+import type { IsoDate } from "./calendar";
+import { invoiceNumber } from "./invoices";
+import { type JournalLine, balanceOf, credit, debit } from "./journal";
+import { type Cents, ZERO, cents, subtract, sumBy } from "./money";
+
+/** What a bank line turned out to be. */
+export type BankMatch =
+  /** Money already in the books that was on its way: customer payments, card sales or bill payments. */
+  | { readonly kind: "clearing"; readonly itemIds: readonly string[]; readonly acceptFee: boolean }
+  /** Customers paid, and nobody has recorded it yet. */
+  | { readonly kind: "invoices"; readonly allocations: readonly { readonly invoiceId: string; readonly amount: Cents }[] }
+  /** Vendors were paid, and nobody has recorded it yet. */
+  | { readonly kind: "bills"; readonly allocations: readonly { readonly billId: string; readonly amount: Cents }[] }
+  /** Something with no document, such as a bank fee. */
+  | { readonly kind: "account"; readonly account: AccountCode };
+
+export type CreatedPayment = { readonly paymentId: string } & ({ readonly invoiceId: string } | { readonly billId: string });
+
+export interface BankLine {
+  readonly id: string;
+  readonly on: IsoDate;
+  /** Above zero came in, below zero went out. */
+  readonly amount: Cents;
+  readonly description: string;
+  readonly match?: {
+    readonly how: BankMatch;
+    readonly by: string;
+    readonly at: string;
+    readonly entryIds: readonly string[];
+    /** Payments this match recorded itself, so undoing it takes them back too. */
+    readonly createdPayments: readonly CreatedPayment[];
+  };
+  readonly revision: number;
+}
+
+/** A week of card sales. The processor says up front what it will keep. */
+export interface CardBatch {
+  readonly id: string;
+  readonly on: IsoDate;
+  readonly amount: Cents;
+  readonly fee: Cents;
+  readonly entryId: string;
+  readonly bankLineId?: string;
+}
+
+/** A vendor payment that has been sent. */
+export interface BillPayment {
+  readonly id: string;
+  readonly billId: string;
+  readonly on: IsoDate;
+  readonly amount: Cents;
+  readonly entryId: string;
+  readonly bankLineId?: string;
+}
+
+/** Money that has left one side and not yet shown up at the bank. */
+export interface ClearingItem {
+  readonly id: string;
+  readonly side: "in" | "out";
+  readonly name: string;
+  readonly detail: string;
+  readonly on: IsoDate;
+  readonly amount: Cents;
+  /** The fee known before the money arrives. */
+  readonly fee: Cents;
+  /** The entry that sent it on its way. */
+  readonly entryId: string;
+  readonly bankLineId?: string | undefined;
+}
+
+export function clearingItems(books: Books): readonly ClearingItem[] {
+  const payments = books.invoices.flatMap((invoice) =>
+    invoice.payments.map(({ id, on, amount, entryId, bankLineId }): ClearingItem => ({
+      id, side: "in", name: customerName(books, invoice.customerId), detail: `Invoice ${invoiceNumber(invoice)}`, on, amount, fee: ZERO, entryId, bankLineId,
+    })),
+  );
+  const cards = books.cardBatches.map(({ id, on, amount, fee, entryId, bankLineId }): ClearingItem => ({
+    id, side: "in", name: "Card sales", detail: "Weekly payout", on, amount, fee, entryId, bankLineId,
+  }));
+  const bills = books.billPayments.map(({ id, billId, on, amount, entryId, bankLineId }): ClearingItem => {
+    const bill = books.bills.find((candidate) => candidate.id === billId);
+    return {
+      id, side: "out", name: vendorName(books, bill?.vendorId ?? ""), detail: `Bill ${bill?.number ?? ""}`, on, amount, fee: ZERO, entryId, bankLineId,
+    };
+  });
+  return [...payments, ...cards, ...bills].sort((a, b) => a.on.localeCompare(b.on));
+}
+
+/** "Oakline Grocers, invoice 1008" */
+export const itemLabel = ({ name, detail }: ClearingItem): string => `${name}, ${detail.charAt(0).toLowerCase()}${detail.slice(1)}`;
+
+export const waitingItems = (books: Books): readonly ClearingItem[] => clearingItems(books).filter((item) => item.bankLineId === undefined);
+
+export const sideOf = (line: BankLine): "in" | "out" => (line.amount > 0 ? "in" : "out");
+export const sizeOf = (line: BankLine): Cents => cents(Math.abs(line.amount));
+export const netOf = (item: ClearingItem): Cents => subtract(item.amount, item.fee);
+
+/** The gap between what was expected and what the bank shows: above zero when it fell short. */
+export const shortfallOf = (items: readonly ClearingItem[], line: BankLine): Cents => subtract(sumBy(items, netOf), sizeOf(line));
+
+export const unmatchedLines = (books: Books): readonly BankLine[] => books.bankLines.filter((line) => !line.match);
+
+export const cashBalance = (books: Books): Cents => balanceOf(books, "1010");
+
+/** Cash moves between clearing and the bank. What the processor or the bank kept is a fee. */
+export function settlementLines(side: "in" | "out", gross: Cents, net: Cents): readonly JournalLine[] {
+  if (side === "out") return [debit("2020", gross), credit("1010", net)];
+  const fee = subtract(gross, net);
+  return [debit("1010", net), ...(fee > 0 ? [debit("5030", fee)] : []), credit("1030", gross)];
+}
+
+export function directLines(line: BankLine, account: AccountCode): readonly JournalLine[] {
+  const size = sizeOf(line);
+  return line.amount > 0 ? [debit("1010", size), credit(account, size)] : [debit(account, size), credit("1010", size)];
+}

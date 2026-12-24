@@ -1,0 +1,165 @@
+"use client";
+
+import { type ReactNode, useMemo } from "react";
+import { useLedger } from "@/data/use-ledger";
+import { type BankLine, netOf, sideOf } from "@/ledger/bank";
+import type { Books } from "@/ledger/books";
+import { type Cents, formatMoney } from "@/ledger/money";
+import { DIRECT_ACCOUNTS } from "@/ledger/reconciling";
+import { type Action, useActions } from "@/features/command/actions";
+import { EntryHistory } from "@/features/shared/entry-history";
+import { dueLabel, shortDate } from "@/features/shared/format";
+import { JournalPreview } from "@/features/shared/journal-preview";
+import { Money } from "@/features/shared/money";
+import { Button } from "@/ui/button";
+import { Field, Segmented, Switch } from "@/ui/field";
+import { DrawerLayout } from "@/ui/sheet";
+import { lineEntries, lineSubtitle } from "./describe";
+import { useBankCommands } from "./use-bank-commands";
+import { type Kind, useMatchDraft } from "./use-match-draft";
+
+interface LineMatcherProps {
+  readonly books: Books;
+  readonly line: BankLine;
+  readonly onDone: () => void;
+}
+
+/** Explains one bank line: the suggestion is already filled in, and anything else is a tick away. */
+export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
+  const draft = useMatchDraft(books, line);
+  const { mayChange } = useLedger();
+  const { send } = useBankCommands();
+  const { command } = draft;
+
+  const actions = useMemo<readonly Action[]>(
+    () => (command && mayChange ? [{ id: "match-line", label: "Match this bank line", shortcut: "M", group: "Here", run: () => void (send(command) && onDone()) }] : []),
+    [command, mayChange, send, onDone],
+  );
+  useActions(actions);
+
+  const isIn = sideOf(line) === "in";
+  const kinds: readonly { readonly value: Kind; readonly label: string }[] = [
+    { value: "clearing", label: isIn ? "Expected" : "On its way" },
+    { value: "documents", label: isIn ? "Invoices" : "Bills" },
+    { value: "account", label: "Other" },
+  ];
+  const past = lineEntries(books, line);
+
+  return (
+    <DrawerLayout
+      title={line.description}
+      subtitle={lineSubtitle(line)}
+      footer={mayChange && (
+        <div className="flex items-center justify-between gap-4">
+          <p aria-live="polite" className="text-pretty text-muted">{draft.problem ?? (command ? null : "Choose what this is.")}</p>
+          <Button variant="primary" shortcut="M" disabled={!command} onClick={() => command && send(command) && onDone()}>
+            Match
+          </Button>
+        </div>
+      )}
+    >
+      <div className="mt-2 mb-6">
+        <Money amount={line.amount} className="text-figure font-medium" />
+        <p className="mt-1 text-pretty text-muted">{draft.reason ?? "Nothing in the books explains this yet."}</p>
+      </div>
+
+      <Segmented label="What this is" value={draft.kind} options={kinds} onChange={draft.setKind} />
+      <div className="mt-3">
+        {draft.kind === "clearing" && (
+          <Choices label="Payments on their way" empty={isIn ? "No payment is on its way." : "No bill payment is on its way."}>
+            {draft.items.map((item) => (
+              <Choice
+                key={item.id}
+                title={item.name}
+                detail={`${item.detail}, ${shortDate(item.on)}`}
+                amount={netOf(item)}
+                checked={draft.itemIds.includes(item.id)}
+                onToggle={() => draft.toggleItem(item.id)}
+              />
+            ))}
+          </Choices>
+        )}
+        {draft.kind === "documents" && (
+          <Choices label={isIn ? "Open invoices" : "Unpaid bills"} empty={isIn ? "Nobody owed anything on this date." : "Nothing was owed on this date."}>
+            {draft.documents.map(({ id, party, number, due, dueDate }) => {
+              const paid = draft.allocations.find((allocation) => allocation.document.id === id)?.amount;
+              return (
+                <Choice
+                  key={id}
+                  title={party}
+                  detail={`${isIn ? "Invoice" : "Bill"} ${number}, ${paid !== undefined && paid < due ? `pays ${formatMoney(paid)} of it` : dueLabel(dueDate).replace(/^Due/, "due")}`}
+                  amount={due}
+                  checked={draft.documentIds.includes(id)}
+                  onToggle={() => draft.toggleDocument(id)}
+                />
+              );
+            })}
+          </Choices>
+        )}
+        {draft.kind === "account" && (
+          <Field label="Account">
+            {(control) => (
+              <select {...control} value={draft.account} onChange={(event) => draft.chooseAccount(event.target.value)}>
+                <option value="">Choose an account</option>
+                {DIRECT_ACCOUNTS.map(({ code, name }) => (
+                  <option key={code} value={code}>{code} {name}</option>
+                ))}
+              </select>
+            )}
+          </Field>
+        )}
+        {draft.fee !== null && (
+          <Switch
+            className="mt-2 px-3"
+            label={`Accept ${formatMoney(draft.fee)} as a fee`}
+            checked={draft.acceptFee}
+            onChange={(event) => draft.setAcceptFee(event.target.checked)}
+          />
+        )}
+      </div>
+
+      {draft.lines.length > 0 && (
+        <div className="mt-7">
+          <JournalPreview caption="What this will post" lines={draft.lines} />
+          {draft.entryCount > 1 && (
+            <p className="mt-3 text-pretty text-muted">
+              Posted as {draft.entryCount} entries: {draft.entryCount === 2 ? "the payment" : `a payment for each ${isIn ? "invoice" : "bill"}`}, then {isIn ? "the deposit" : "the bank line"}.
+            </p>
+          )}
+        </div>
+      )}
+      {past.length > 0 && <EntryHistory books={books} entries={past} />}
+    </DrawerLayout>
+  );
+}
+
+function Choices({ label, empty, children }: { readonly label: string; readonly empty: string; readonly children: readonly ReactNode[] }) {
+  if (children.length === 0) return <p className="px-3 py-4 text-muted">{empty}</p>;
+  return (
+    <fieldset>
+      <legend className="sr-only">{label}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
+interface ChoiceProps {
+  readonly title: string;
+  readonly detail: string;
+  readonly amount: Cents;
+  readonly checked: boolean;
+  readonly onToggle: () => void;
+}
+
+function Choice({ title, detail, amount, checked, onToggle }: ChoiceProps) {
+  return (
+    <label className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition hover:bg-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent">
+      <input type="checkbox" checked={checked} onChange={onToggle} className="size-4 shrink-0 accent-accent outline-none" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{title}</span>
+        <span className="block text-muted">{detail}</span>
+      </span>
+      <Money amount={amount} />
+    </label>
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type EntryDraft, checkLines, credit, debit, post } from "./journal";
+import { type EntryDraft, type Ledger, checkLines, credit, debit, post } from "./journal";
 import { ZERO, cents } from "./money";
 
 const periods = [
@@ -15,9 +15,10 @@ const draft: EntryDraft = {
   actorId: "elena",
   idempotencyKey: "k1",
 };
+const empty: Ledger = { journal: [], periods, balances: {}, lastEntry: 0 };
 const now = "2026-12-10T10:00:00Z";
 const codeOf = (change: Partial<EntryDraft>) => {
-  const result = post([], periods, { ...draft, ...change }, now);
+  const result = post(empty, { ...draft, ...change }, now);
   return result.ok ? "posted" : result.error.code;
 };
 
@@ -39,9 +40,9 @@ describe("posting", () => {
     expect(codeOf({ postingDate })).toBe("period_closed"));
 
   it("posts the same key once", () => {
-    const first = post([], periods, draft, now);
+    const first = post(empty, draft, now);
     if (!first.ok) throw new Error(first.error.message);
-    const second = post(first.value.journal, periods, draft, now);
-    expect(second).toEqual({ ok: true, value: { journal: first.value.journal, entry: first.value.entry } });
+    const second = post({ ...empty, ...first.value.ledger }, draft, now);
+    expect(second).toEqual({ ok: true, value: first.value });
   });
 });

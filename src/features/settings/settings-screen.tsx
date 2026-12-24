@@ -1,0 +1,47 @@
+"use client";
+
+import Link from "next/link";
+import { ON_SERVER, useSession } from "@/data/session";
+import { linkStyle } from "@/features/shared/link-style";
+import { Page } from "@/features/shared/page";
+import { Automation, Limits } from "./policy-settings";
+import { Account } from "./account";
+import { Company } from "./company";
+import { Customers } from "./customers";
+import { People } from "./people";
+import { Group } from "./group";
+
+export function SettingsScreen() {
+  const { actor, company, sample } = useSession();
+  const isOwner = actor.access === "OWNER";
+  return (
+    <Page title="Settings">
+      {({ policy, customers }) => (
+        <div className="space-y-12">
+          {ON_SERVER && !sample && <Company key={company} isOwner={isOwner} />}
+          <Automation policy={policy} isOwner={isOwner} />
+          {/* Typed limits start over when somebody else changes them. */}
+          <Limits key={[policy.autoLimit, policy.minConfidence, policy.dualApprovalAbove, policy.salesTaxBps, isOwner].join()} policy={policy} isOwner={isOwner} />
+          <Customers customers={customers} />
+          {ON_SERVER && !sample ? (
+            <>
+              <People isOwner={isOwner} />
+              <Account />
+              {isOwner && (
+                <Group title="Opening balances">
+                  <p className="px-3 text-pretty text-muted">
+                    What the company had and owed when these books began. <Link href="/opening" className={`text-ink ${linkStyle}`}>See opening balances</Link>
+                  </p>
+                </Group>
+              )}
+            </>
+          ) : (
+            <Group title="People and security">
+              <p className="px-3 text-pretty text-muted">A sample company has no accounts. In a real one you invite people here, choose what each may do, name the company, and protect your own account.</p>
+            </Group>
+          )}
+        </div>
+      )}
+    </Page>
+  );
+}

@@ -1,6 +1,8 @@
 import type { AccountCode } from "./accounts";
-import { type IsoDate, type Period, daysBetween } from "./calendar";
-import type { JournalEntry } from "./journal";
+import { type IsoDate, daysBetween } from "./calendar";
+import type { BankLine, BillPayment, CardBatch } from "./bank";
+import type { Customer, Invoice } from "./invoices";
+import type { Ledger } from "./journal";
 import { type Cents, ZERO, subtract } from "./money";
 
 export interface Person {
@@ -8,13 +10,29 @@ export interface Person {
   readonly name: string;
   readonly role: string;
   readonly kind: "human" | "agent";
+  /** What they may do. Agents have none, because they never decide. */
+  readonly access?: "OWNER" | "BOOKKEEPER" | "VIEWER";
+  readonly email?: string;
+  /** Set when they can no longer get in. Their name stays on what they did. */
+  readonly leftAt?: string;
 }
 
 export interface Vendor {
   readonly id: string;
   readonly name: string;
-  /** Last digits of the bank account payments go to. */
+  /** Last digits of the bank account payments go to. Empty until a bill has named one. */
   readonly bankLast4: string;
+  /** Every change of it that stands, the newest last. */
+  readonly bankChanges: readonly BankChange[];
+}
+
+export interface BankChange {
+  /** A vendor's first account, taken back since. These come before the changes that stand. */
+  readonly undone?: true;
+  /** The digits before the change. */
+  readonly from: string;
+  /** The bill that asked for it. */
+  readonly proposalId: string;
 }
 
 export interface Bill {
@@ -29,6 +47,9 @@ export interface Bill {
   readonly voided: boolean;
   readonly entryId: string;
   readonly proposalId?: string;
+  readonly revision: number;
+  /** It came with the opening balances: its amount is what was left of it then. */
+  readonly opening?: true;
 }
 
 /** The parts of a proposal a reviewer may correct. */
@@ -57,8 +78,13 @@ export interface Proposal extends ProposalTerms {
   readonly document: {
     readonly name: string;
     readonly lines: readonly { readonly description: string; readonly amount: Cents }[];
+    /** Set when the original can be opened. */
+    readonly fileId?: string;
   };
+  /** Last digits of the bank account printed on the bill, or empty when it names none. */
   readonly bankLast4: string;
+  /** Who brought the bill in, when a person did. */
+  readonly addedBy?: string;
   readonly purchaseOrder?: { readonly number: string; readonly amount: Cents };
   readonly status: ProposalStatus;
   readonly approvals: readonly Decision[];
@@ -74,19 +100,53 @@ export interface PolicySettings {
   readonly autoLimit: Cents;
   readonly minConfidence: number;
   readonly dualApprovalAbove: Cents;
+  /** Sales tax in hundredths of a percent: 800 is 8%. */
+  readonly salesTaxBps: number;
+  /** What may happen without a person. */
+  readonly autoPost: boolean;
+  readonly autoMatch: boolean;
+  readonly sendReminders: boolean;
 }
 
-/** Everything the ledger knows. Commands take one and answer with the next. */
-export interface Books {
+/** A bill that came in and is not a proposal yet. */
+export interface IncomingDocument {
+  readonly id: string;
+  readonly name: string;
+  readonly status: "RECEIVED" | "PROPOSED" | "FAILED" | "DISMISSED";
+  readonly problem?: string;
+  readonly proposalId?: string;
+  readonly addedBy: string;
+  readonly addedAt: string;
+}
+
+/**
+ * What the ledger knows. Commands take one and answer with the next. The lists in `Slice` grow for ever, so the books may
+ * hold only the part that matters now (`working-set.ts`); everything else is always whole.
+ */
+export interface Books extends Ledger {
   readonly company: string;
   readonly people: readonly Person[];
   readonly vendors: readonly Vendor[];
-  readonly periods: readonly Period[];
   readonly policy: PolicySettings;
-  readonly journal: readonly JournalEntry[];
   readonly bills: readonly Bill[];
   readonly proposals: readonly Proposal[];
+  readonly customers: readonly Customer[];
+  readonly invoices: readonly Invoice[];
+  /** The number of the invoice finalized last, or 0. */
+  readonly lastInvoice: number;
+  /** What the bank account holds, with every line that came in. */
+  readonly bankBalance: Cents;
+  readonly bankLines: readonly BankLine[];
+  readonly cardBatches: readonly CardBatch[];
+  readonly billPayments: readonly BillPayment[];
+  readonly documents: readonly IncomingDocument[];
+  /** New bank lines are being compared with the books. */
+  readonly matching?: boolean;
 }
+
+/** The lists that grow with every day of business. */
+export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments"] as const;
+export type Slice = Pick<Books, (typeof GROWING)[number]>;
 
 export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";
 
@@ -102,5 +162,9 @@ export function billStatus(bill: Bill, today: IsoDate): BillStatus {
 export const findById = <T extends { readonly id: string }>(items: readonly T[], id: string): T | undefined =>
   items.find((item) => item.id === id);
 
+/** Whether the person may decide on bills. Whoever has left may not. */
+export const mayApprove = ({ access, leftAt }: Person): boolean => !leftAt && (access === "OWNER" || access === "BOOKKEEPER");
+
 export const vendorName = (books: Books, id: string): string => findById(books.vendors, id)?.name ?? "Unknown vendor";
+export const customerName = (books: Books, id: string): string => findById(books.customers, id)?.name ?? "Unknown customer";
 export const personName = (books: Books, id: string): string => findById(books.people, id)?.name ?? "Unknown";

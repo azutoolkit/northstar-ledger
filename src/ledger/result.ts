@@ -1,6 +1,7 @@
 export type LedgerErrorCode =
   | "not_found"
   | "already_decided"
+  | "already_posted"
   | "stale"
   | "unbalanced"
   | "invalid_line"
@@ -9,7 +10,11 @@ export type LedgerErrorCode =
   | "duplicate_bill"
   | "bank_unverified"
   | "same_approver"
-  | "not_reversible";
+  | "not_reversible"
+  | "overpaid"
+  | "wrong_state"
+  | "not_allowed"
+  | "books_disagree";
 
 export interface LedgerError {
   readonly code: LedgerErrorCode;

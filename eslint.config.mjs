@@ -22,7 +22,7 @@ const config = [
   forbid(["src/ui/**"], ["@/*"], "Primitives know nothing about the product."),
   forbid(["src/data/**"], ["@/features/*", "@/ui/*"], "Data does not know who shows it."),
   forbid(["src/features/**"], ["@/data/seed", "@/data/mock-client", "@/data/client"], "Reach data through its hooks."),
-  { ignores: [".next/**", "next-env.d.ts", "test-results/**", "playwright-report/**"] },
+  { ignores: ["server/**", ".next/**", "next-env.d.ts", "test-results/**", "playwright-report/**"] },
 ];
 
 export default config;

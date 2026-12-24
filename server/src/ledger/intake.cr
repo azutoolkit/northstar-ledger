@@ -1,0 +1,80 @@
+require "./approvals"
+require "./names"
+
+module Northstar
+  # Turns what a bill says into a proposal somebody can decide on.
+  class Intake
+    AGENT       = "agent-payables"
+    USUAL_TERMS = 30.days
+    # Where a new vendor's bill starts when the reader has no idea. A person looks at it either way.
+    FALLBACK = "5050"
+
+    def initialize(@books : Books, @now : Time)
+      @documents = IncomingDocuments.new(@books)
+    end
+
+    # The same document always becomes the same proposal.
+    def propose(document : IncomingDocument, facts : BillFacts) : Proposal
+      id = "p-#{document.id.lchop("doc-")}"
+      if existing = @books.proposal(id)
+        return existing
+      end
+      vendor = vendor_named(facts.vendor) || add_vendor(facts.vendor)
+      proposal = proposal(id, document, facts, vendor)
+      @books.add_proposal(proposal)
+      @documents.became(document.id, proposal)
+      proposal
+    end
+
+    private def proposal(id : String, document : IncomingDocument, facts : BillFacts, vendor : Vendor) : Proposal
+      Proposal.new(
+        id: id, vendor_id: vendor.id, bill_number: facts.number, bill_date: facts.bill_date, amount: facts.amount,
+        account: account_for(vendor, facts), posting_date: posting_date(facts), due_date: due_date(facts),
+        summary: facts.summary, rationale: rationale(document, facts), received_at: document.added_at,
+        document: Document.new(name: document.name, lines: facts.lines, file_id: document.id),
+        bank_last4: facts.bank_last4 || "",
+        # Only an order the books know would be evidence, and they keep none yet.
+        purchase_order: nil, status: ProposalStatus::PENDING, bank_verified_by: nil, rejection: nil, decided_at: nil,
+        bill_id: nil, revision: 1, added_by: document.added_by,
+      )
+    end
+
+    private def rationale(document : IncomingDocument, facts : BillFacts) : String
+      order = facts.purchase_order
+      order ? "Read from #{document.name}. It names order #{order}." : "Read from #{document.name}."
+    end
+
+    # Whoever approves the first bill of a new vendor sees when another has nearly the same name.
+    private def vendor_named(name : String) : Vendor?
+      known = Names::Directory(Vendor).new
+      @books.vendors.each { |vendor| known.add(vendor.name, vendor) }
+      known.find(name)
+    end
+
+    # Its bank details are left empty: the ones on its first bill have to be confirmed like any changed ones.
+    private def add_vendor(name : String) : Vendor
+      vendor = Vendor.new(id: "v-#{Random::Secure.hex(8)}", name: name, bank_last4: "")
+      @books.add_vendor(vendor)
+      vendor
+    end
+
+    private def account_for(vendor : Vendor, facts : BillFacts) : String
+      @books.recent_bills(vendor.id).first?.try(&.account) || guess_of(facts) || FALLBACK
+    end
+
+    private def guess_of(facts : BillFacts) : String?
+      facts.account.try { |code| code if Chart::BY_CODE.has_key?(code) && Chart.billable?(code) }
+    end
+
+    # The bill's own date, unless its month is closed or it has not come yet.
+    private def posting_date(facts : BillFacts) : Day
+      today = Dates.of(@now)
+      facts.bill_date <= today && @books.period_open?(facts.bill_date) ? facts.bill_date : today
+    end
+
+    private def due_date(facts : BillFacts) : Day
+      due = facts.due_date
+      due && due >= facts.bill_date ? due : facts.bill_date + USUAL_TERMS
+    end
+  end
+end

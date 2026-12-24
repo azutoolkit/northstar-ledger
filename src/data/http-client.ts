@@ -1,0 +1,220 @@
+import type { Books, Slice } from "@/ledger/books";
+import type { Command, Outcome } from "@/ledger/commands";
+import type { History, HistoryPage } from "@/ledger/history";
+import type { ListedDocument, OpeningState } from "@/ledger/opening";
+import type { LedgerErrorCode } from "@/ledger/result";
+import { EMPTY, type Ref } from "@/ledger/working-set";
+import { OURS, SignedOut, errorIn } from "./server";
+import { type LedgerClient, Refused, type Request, type StatementImported, Unreachable, type WorkClient } from "./client";
+
+export interface Call {
+  readonly method: "POST" | "PUT";
+  readonly path: string;
+  readonly body: object;
+}
+
+const segment = encodeURIComponent;
+
+/** Where each command goes on the server. */
+export function callFor(command: Command): Call {
+  switch (command.type) {
+    case "approve": {
+      const { terms, bankVerified, revision } = command;
+      return { method: "POST", path: `/v1/proposals/${segment(command.proposalId)}/approve`, body: { revision, terms: terms && termsOf(terms), bankVerified } };
+    }
+    case "reject":
+      return { method: "POST", path: `/v1/proposals/${segment(command.proposalId)}/reject`, body: { revision: command.revision, reason: command.reason } };
+    case "undo":
+      return { method: "POST", path: `/v1/proposals/${segment(command.proposalId)}/undo`, body: { revision: command.revision } };
+    case "reverse":
+      return { method: "POST", path: `/v1/entries/${segment(command.entryId)}/reverse`, body: {} };
+    case "match_bank_line":
+      return { method: "POST", path: `/v1/bank-lines/${segment(command.lineId)}/match`, body: { revision: command.revision, how: command.match } };
+    case "unmatch_bank_line":
+      return { method: "POST", path: `/v1/bank-lines/${segment(command.lineId)}/unmatch`, body: { revision: command.revision } };
+    case "lock_month":
+      return { method: "POST", path: `/v1/periods/${segment(command.start)}/lock`, body: {} };
+    case "change_policy":
+      return { method: "PUT", path: "/v1/policy", body: command.changes };
+    case "add_customer":
+      return { method: "POST", path: "/v1/customers", body: command.customer };
+    case "change_customer":
+      return { method: "PUT", path: `/v1/customers/${segment(command.customerId)}`, body: { termsDays: command.termsDays, ...(command.email ? { email: command.email } : {}) } };
+    case "record_bill_payment":
+      return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments`, body: { revision: command.revision, amount: command.amount, on: command.on } };
+    case "reverse_bill_payment":
+      return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments/${segment(command.paymentId)}/reverse`, body: { revision: command.revision } };
+    default:
+      return invoiceCall(command);
+  }
+}
+
+/** Callers may pass a whole proposal as its own terms. Only the four that can be corrected are sent. */
+const termsOf = ({ amount, account, postingDate, dueDate }: NonNullable<Extract<Command, { type: "approve" }>["terms"]>) => ({
+  amount,
+  account,
+  postingDate,
+  dueDate,
+});
+
+type InvoiceCommand = Extract<Command, { readonly invoiceId: string }>;
+
+function invoiceCall(command: InvoiceCommand): Call {
+  const path = `/v1/invoices/${segment(command.invoiceId)}`;
+  const { revision } = command;
+  switch (command.type) {
+    case "save_invoice":
+      return { method: "PUT", path, body: { revision, terms: command.terms } };
+    case "finalize_invoice":
+      return { method: "POST", path: `${path}/finalize`, body: { revision, terms: command.terms } };
+    case "record_payment":
+      return { method: "POST", path: `${path}/payments`, body: { revision, amount: command.amount, on: command.on } };
+    case "reverse_payment":
+      return { method: "POST", path: `${path}/payments/${segment(command.paymentId)}/reverse`, body: { revision } };
+    case "credit_invoice":
+      return { method: "POST", path: `${path}/credits`, body: { revision, amount: command.amount, reason: command.reason } };
+    case "void_invoice":
+      return { method: "POST", path: `${path}/void`, body: { revision } };
+    case "write_off_invoice":
+      return { method: "POST", path: `${path}/write-off`, body: { revision } };
+  }
+}
+
+const PATHS = { journal: "entries", bills: "bills", invoices: "invoices", bankLines: "bank-lines", proposals: "proposals" } as const satisfies Record<Ref["list"], string>;
+
+export const pathTo = ({ list, id }: Ref): string => `/v1/${PATHS[list]}/${segment(id)}`;
+
+export function pathOf(history: History, after?: string): string {
+  const query = new URLSearchParams({
+    ...(history.list === "entries" && history.account ? { account: history.account } : {}),
+    ...(history.list === "bills" ? { show: history.show } : {}),
+    ...(after === undefined ? {} : { after }),
+  });
+  const path = `/v1/${history.list === "bankLines" ? "bank-lines" : history.list}`;
+  return query.size > 0 ? `${path}?${query}` : path;
+}
+
+const CODES = {
+  not_found: true,
+  already_decided: true,
+  already_posted: true,
+  stale: true,
+  unbalanced: true,
+  invalid_line: true,
+  invalid_input: true,
+  period_closed: true,
+  duplicate_bill: true,
+  bank_unverified: true,
+  same_approver: true,
+  not_reversible: true,
+  overpaid: true,
+  wrong_state: true,
+  not_allowed: true,
+  books_disagree: true,
+} as const satisfies Record<LedgerErrorCode, true>;
+
+/** What only the server can refuse, in words meant for people. */
+const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement", "not_a_list"]);
+
+const isCode = (code: unknown): code is LedgerErrorCode => typeof code === "string" && Object.hasOwn(CODES, code);
+
+/** Anything the interface does not know is a refusal it cannot explain. */
+async function refusalIn(response: Response): Promise<Refused> {
+  const { code, message } = await errorIn(response);
+  return new Refused({
+    code: isCode(code) ? code : "invalid_input",
+    message: (isCode(code) || SERVER_CODES.has(code)) && message ? message : "The ledger did not accept this.",
+  });
+}
+
+export interface HttpOptions {
+  readonly fetch: typeof fetch;
+  /** False makes every request fail, to see how the interface recovers. */
+  readonly reachable: () => boolean;
+  /** The session ended, or belongs to somebody else by now. */
+  readonly onSignedOut: () => void;
+}
+
+/** Keeps the books on the server. */
+export class HttpLedgerClient implements LedgerClient {
+  readonly work: WorkClient = {
+    addBill: async ({ key, actorId, name, content }) => void (await this.command(actorId, key, "POST", "/v1/documents", { name, content })),
+    decideOnDocument: async ({ key, actorId, documentId, what }) => void (await this.command(actorId, key, "POST", `/v1/documents/${segment(documentId)}/${what}`, {})),
+    importStatement: async ({ key, actorId, name, content }) =>
+      (await (await this.command(actorId, key, "POST", "/v1/bank-lines/import", { name, content })).json()) as StatementImported,
+    opening: async (readerId) => (await this.read(readerId, "/v1/opening")) as OpeningState,
+    postOpening: async ({ key, actorId, opening }) => (await (await this.command(actorId, key, "POST", "/v1/opening", { opening })).json()) as OpeningState,
+    takeBackOpening: async ({ key, actorId }) => (await (await this.command(actorId, key, "POST", "/v1/opening/take-back", {})).json()) as OpeningState,
+    readDocumentList: async ({ key, actorId, content }) =>
+      (await (await this.command(actorId, key, "POST", "/v1/opening/list", { content })).json()) as readonly ListedDocument[],
+  };
+
+  constructor(private readonly options: HttpOptions) {}
+
+  /** Everybody in a company sees the same books. */
+  async load(readerId: string): Promise<Books> {
+    return (await this.read(readerId, "/v1/books")) as Books;
+  }
+
+  async page(readerId: string, history: History, after?: string): Promise<HistoryPage> {
+    return (await this.read(readerId, pathOf(history, after))) as HistoryPage;
+  }
+
+  async open(readerId: string, ref: Ref): Promise<Slice> {
+    return this.read(readerId, pathTo(ref)).then(
+      (slice) => slice as Slice,
+      (error: unknown) => {
+        if (error instanceof Refused && error.reason.code === "not_found") return EMPTY;
+        throw error;
+      },
+    );
+  }
+
+  async search(readerId: string, text: string): Promise<Slice> {
+    // In the body, because addresses end up in logs. It changes nothing, so its key means nothing.
+    return (await (await this.command(readerId, crypto.randomUUID(), "POST", "/v1/search", { q: text })).json()) as Slice;
+  }
+
+  /** The server is ours, and its specs check its answers against the interface's types. */
+  private async read(readerId: string, path: string): Promise<unknown> {
+    const response = await this.send(readerId, "GET", path);
+    if (!response.ok) throw await refusalIn(response);
+    return response.json();
+  }
+
+  async execute({ key, actorId, command }: Request): Promise<Outcome> {
+    const { method, path, body } = callFor(command);
+    return (await (await this.command(actorId, key, method, path, body)).json()) as Outcome;
+  }
+
+  private async command(actorId: string, key: string, method: string, path: string, body: object): Promise<Response> {
+    const response = await this.send(actorId, method, path, { key, body: JSON.stringify(body) });
+    if (!response.ok) throw await refusalIn(response);
+    return response;
+  }
+
+  private async send(actorId: string, method: string, path: string, command?: { key: string; body: string }): Promise<Response> {
+    if (!this.options.reachable()) throw new Unreachable();
+    const response = await this.options
+      .fetch(path, {
+        method,
+        headers: {
+          ...OURS,
+          "X-Northstar-Person": actorId,
+          ...(command ? { "Content-Type": "application/json", "Idempotency-Key": command.key } : {}),
+        },
+        ...(command ? { body: command.body } : {}),
+        cache: "no-store",
+      })
+      .catch(() => {
+        throw new Unreachable();
+      });
+    if (response.status === 401) {
+      this.options.onSignedOut();
+      throw new SignedOut();
+    }
+    // It may or may not have been done. The key makes asking again safe.
+    if (response.status >= 500) throw new Unreachable();
+    return response;
+  }
+}

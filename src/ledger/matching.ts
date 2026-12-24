@@ -1,0 +1,130 @@
+import { type BankLine, type BankMatch, type ClearingItem, itemLabel, netOf, sideOf, sizeOf, waitingItems } from "./bank";
+import { type Books, amountDue, customerName, vendorName } from "./books";
+import type { IsoDate } from "./calendar";
+import { invoiceDue, invoiceNumber } from "./invoices";
+import { type Cents, cents, formatMoney, subtract, sumBy } from "./money";
+import { newestFirst, placeOfLine } from "./order";
+
+export interface Suggestion {
+  readonly match: BankMatch;
+  readonly reason: string;
+  /** One possible answer and nothing left over: safe to post without a person. */
+  readonly isExact: boolean;
+}
+
+/** The most a deposit may fall short and still be called a fee. Beyond it, something else is wrong. */
+export const MAX_FEE_PERCENT = 10;
+
+export const isPlausibleFee = (fee: Cents, gross: Cents): boolean => fee >= 0 && fee * 100 <= gross * MAX_FEE_PERCENT;
+
+const plain = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Banks shorten and shout names, so the first word is what can be relied on. */
+const mentions = (line: BankLine, name: string): boolean => {
+  const first = plain(name).split(" ")[0];
+  return first !== undefined && first !== "" && plain(line.description).split(" ").includes(first);
+};
+
+const clearing = (items: readonly ClearingItem[], reason: string, isExact: boolean, acceptFee = false): Suggestion => ({
+  match: { kind: "clearing", itemIds: items.map((item) => item.id), acceptFee }, reason, isExact,
+});
+
+const listed = (words: readonly string[]): string => new Intl.ListFormat("en-US").format(words);
+
+function fromClearing(books: Books, line: BankLine): Suggestion | null {
+  const size = sizeOf(line);
+  const items = waitingItems(books).filter((item) => item.side === sideOf(line));
+  const same = items.filter((item) => netOf(item) === size);
+  const named = items.filter((item) => mentions(line, item.name));
+  const [only] = same;
+  if (only && same.length === 1) {
+    return clearing(same, `The exact amount ${only.side === "in" ? "expected from" : "sent to"} ${itemLabel(only)}`, true);
+  }
+  const sameNamed = same.find((item) => named.includes(item));
+  if (sameNamed) return clearing([sameNamed], `One of ${same.length} payments of this amount`, false);
+  if (named.length > 1 && sumBy(named, netOf) === size) return clearing(named, `Adds up to ${named.length} payments`, false);
+  const short = named.find((item) => {
+    const fee = subtract(netOf(item), size);
+    return item.side === "in" && fee > 0 && isPlausibleFee(subtract(item.amount, size), item.amount);
+  });
+  return short ? clearing([short], `${short.detail}, less a fee of ${formatMoney(subtract(short.amount, size))}`, false, true) : null;
+}
+
+/** An invoice or a bill with something left to pay. */
+export interface OpenDocument {
+  readonly id: string;
+  readonly party: string;
+  readonly number: string;
+  readonly on: IsoDate;
+  readonly dueDate: IsoDate;
+  readonly due: Cents;
+}
+
+const openInvoices = (books: Books): readonly OpenDocument[] =>
+  books.invoices.map((invoice) => ({
+    id: invoice.id, party: customerName(books, invoice.customerId), number: invoiceNumber(invoice), on: invoice.issueDate, dueDate: invoice.dueDate, due: invoiceDue(invoice),
+  }));
+
+const openBills = (books: Books): readonly OpenDocument[] =>
+  books.bills.map((bill) => ({
+    id: bill.id, party: vendorName(books, bill.vendorId), number: bill.number, on: bill.billDate, dueDate: bill.dueDate, due: amountDue(bill),
+  }));
+
+/** What a bank line may pay, the first due first. */
+export const openDocuments = (books: Books, line: BankLine): readonly OpenDocument[] =>
+  (sideOf(line) === "in" ? openInvoices(books) : openBills(books))
+    .filter((document) => document.due > 0 && document.on <= line.on)
+    .toSorted((a, b) => a.dueDate.localeCompare(b.dueDate));
+
+/** Spreads a bank line over documents in the order given. What is left over stays owed. */
+export function allocate(documents: readonly OpenDocument[], total: Cents): readonly { readonly document: OpenDocument; readonly amount: Cents }[] {
+  let left: number = total;
+  return documents.flatMap((document) => {
+    const amount = cents(Math.min(left, document.due));
+    left -= amount;
+    return amount > 0 ? [{ document, amount }] : [];
+  });
+}
+
+export const paying = (line: BankLine, paid: ReturnType<typeof allocate>): BankMatch =>
+  sideOf(line) === "in"
+    ? { kind: "invoices", allocations: paid.map(({ document, amount }) => ({ invoiceId: document.id, amount })) }
+    : { kind: "bills", allocations: paid.map(({ document, amount }) => ({ billId: document.id, amount })) };
+
+const numberIn = (line: BankLine, { number }: OpenDocument): boolean => plain(number) !== "" && ` ${plain(line.description)} `.includes(` ${plain(number)} `);
+
+function fromDocuments(books: Books, line: BankLine): Suggestion | null {
+  const size = sizeOf(line);
+  const open = openDocuments(books, line);
+  const numbered = open.filter((document) => numberIn(line, document));
+  const named = open.filter((document) => mentions(line, document.party));
+  const sameAmount = named.find((document) => document.due === size);
+  const candidates = numbered.length > 0 ? numbered : sameAmount ? [sameAmount] : named;
+  if (candidates.length === 0 || size > sumBy(candidates, (document) => document.due)) return null;
+
+  const paid = allocate(candidates, size);
+  const word = sideOf(line) === "in" ? "invoice" : "bill";
+  const label = `${paid.length === 1 ? word : `${word}s`} ${listed(paid.map(({ document }) => document.number))}`;
+  const missing = subtract(sumBy(paid, ({ document }) => document.due), size);
+  return {
+    match: paying(line, paid),
+    reason: missing > 0 ? `Pays ${label}, ${formatMoney(missing)} short` : `Pays ${label} in full`,
+    isExact: false,
+  };
+}
+
+/** The newest line with the same words, going the same way, that went straight to an account. */
+export function lastLike(books: Pick<Books, "bankLines">, line: BankLine): BankLine | undefined {
+  const words = plain(line.description);
+  const like = books.bankLines.filter((other) => other.match?.how.kind === "account" && sideOf(other) === sideOf(line) && plain(other.description) === words);
+  return newestFirst(like, placeOfLine)[0];
+}
+
+function fromHabit(books: Books, line: BankLine): Suggestion | null {
+  const before = lastLike(books, line);
+  return before?.match?.how.kind === "account" ? { match: before.match.how, reason: "The same as last time", isExact: false } : null;
+}
+
+/** What a bank line most likely is, from what the books already know. Nothing here changes them. */
+export const suggestMatch = (books: Books, line: BankLine): Suggestion | null =>
+  fromClearing(books, line) ?? fromDocuments(books, line) ?? fromHabit(books, line);

@@ -103,7 +103,10 @@ export function DrawerLayout({ title, subtitle, footer, children }: DrawerLayout
           </IconButton>
         </Dialog.Close>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-8">{children}</div>
+      {/* In the tab order, so the arrow keys can scroll what holds nothing else to stop at. */}
+      <div role="group" aria-label={title} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-8 focus-visible:-outline-offset-2">
+        {children}
+      </div>
       {footer && <footer className="border-t px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</footer>}
     </>
   );

@@ -1,0 +1,5438 @@
+{
+ "company": "Fernhill Coffee",
+ "people": [
+  {
+   "id": "elena",
+   "name": "Elena Ruiz",
+   "role": "Owner",
+   "kind": "human",
+   "access": "OWNER"
+  },
+  {
+   "id": "tom",
+   "name": "Tom Adeyemi",
+   "role": "Controller",
+   "kind": "human",
+   "access": "BOOKKEEPER"
+  },
+  {
+   "id": "agent-payables",
+   "name": "Payables agent",
+   "role": "Reads bills",
+   "kind": "agent"
+  },
+  {
+   "id": "agent-bank",
+   "name": "Bank agent",
+   "role": "Matches the bank",
+   "kind": "agent"
+  },
+  {
+   "id": "agent-billing",
+   "name": "Billing agent",
+   "role": "Drafts invoices",
+   "kind": "agent"
+  }
+ ],
+ "vendors": [
+  {
+   "id": "cascadia",
+   "name": "Cascadia Green Importers",
+   "bankLast4": "8810",
+   "bankChanges": []
+  },
+  {
+   "id": "harbor",
+   "name": "Harbor Point Properties",
+   "bankLast4": "2207",
+   "bankChanges": []
+  },
+  {
+   "id": "northline",
+   "name": "Northline Power & Gas",
+   "bankLast4": "9034",
+   "bankChanges": []
+  },
+  {
+   "id": "tidewater",
+   "name": "Tidewater Packaging",
+   "bankLast4": "5561",
+   "bankChanges": []
+  },
+  {
+   "id": "loom",
+   "name": "Loom Hosting",
+   "bankLast4": "1178",
+   "bankChanges": []
+  },
+  {
+   "id": "brightline",
+   "name": "Brightline Freight",
+   "bankLast4": "4402",
+   "bankChanges": []
+  },
+  {
+   "id": "alder",
+   "name": "Alder & Moss LLP",
+   "bankLast4": "6390",
+   "bankChanges": []
+  },
+  {
+   "id": "quill",
+   "name": "Quill Office Supply",
+   "bankLast4": "3725",
+   "bankChanges": []
+  },
+  {
+   "id": "saltbox",
+   "name": "Saltbox Studio",
+   "bankLast4": "7016",
+   "bankChanges": []
+  },
+  {
+   "id": "vesper",
+   "name": "Vesper Roasting Equipment",
+   "bankLast4": "0483",
+   "bankChanges": []
+  },
+  {
+   "id": "meridian",
+   "name": "Meridian Machine Works",
+   "bankLast4": "2951",
+   "bankChanges": []
+  }
+ ],
+ "periods": [
+  {
+   "start": "2026-09-01",
+   "end": "2026-09-30",
+   "status": "LOCKED"
+  },
+  {
+   "start": "2026-10-01",
+   "end": "2026-10-31",
+   "status": "LOCKED"
+  },
+  {
+   "start": "2026-11-01",
+   "end": "2026-11-30",
+   "status": "LOCKED"
+  },
+  {
+   "start": "2026-12-01",
+   "end": "2026-12-31",
+   "status": "OPEN"
+  }
+ ],
+ "policy": {
+  "autoLimit": 100000,
+  "minConfidence": 90,
+  "dualApprovalAbove": 1000000,
+  "salesTaxBps": 800,
+  "autoPost": true,
+  "autoMatch": true,
+  "sendReminders": false
+ },
+ "documents": [],
+ "journal": [
+  {
+   "postingDate": "2026-09-25",
+   "source": {
+    "type": "OPENING",
+    "id": "opening"
+   },
+   "description": "Opening balances",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 4825000,
+     "credit": 0
+    },
+    {
+     "account": "1040",
+     "debit": 1260000,
+     "credit": 0
+    },
+    {
+     "account": "1510",
+     "debit": 3400000,
+     "credit": 0
+    },
+    {
+     "account": "1025",
+     "debit": 0,
+     "credit": 300000
+    },
+    {
+     "account": "3010",
+     "debit": 0,
+     "credit": 9185000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "OPENING-opening-Opening balances",
+   "id": "je-1",
+   "number": 1,
+   "postedAt": "2026-09-25T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-09-28",
+   "source": {
+    "type": "BILL",
+    "id": "bill-HP-1009"
+   },
+   "description": "Harbor Point Properties, bill HP-1009",
+   "lines": [
+    {
+     "account": "5020",
+     "debit": 620000,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 620000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-HP-1009",
+   "id": "je-2",
+   "number": 2,
+   "postedAt": "2026-09-28T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-09-30",
+   "source": {
+    "type": "BILL",
+    "id": "bill-LH-55120"
+   },
+   "description": "Loom Hosting, bill LH-55120",
+   "lines": [
+    {
+     "account": "5010",
+     "debit": 28900,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 28900
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-LH-55120",
+   "id": "je-3",
+   "number": 3,
+   "postedAt": "2026-09-30T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-01",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-HP-1009"
+   },
+   "description": "Payment to Harbor Point Properties, bill HP-1009",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 620000,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 620000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-HP-1009",
+   "id": "je-4",
+   "number": 4,
+   "postedAt": "2026-10-01T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-02",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-1"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1184200,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1184200
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-1",
+   "id": "je-5",
+   "number": 5,
+   "postedAt": "2026-10-02T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-02",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-1"
+   },
+   "description": "HARBOR POINT PROPERTIES HP-1009",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 620000,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 620000
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-1-r1",
+   "id": "je-6",
+   "number": 6,
+   "postedAt": "2026-10-02T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-02",
+   "source": {
+    "type": "BILL",
+    "id": "bill-CG-3391"
+   },
+   "description": "Cascadia Green Importers, bill CG-3391",
+   "lines": [
+    {
+     "account": "1040",
+     "debit": 836000,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 836000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-CG-3391",
+   "id": "je-7",
+   "number": 7,
+   "postedAt": "2026-10-02T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-05",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-2"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1153411,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 30789,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1184200
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-2-r1",
+   "id": "je-8",
+   "number": 8,
+   "postedAt": "2026-10-05T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-05",
+   "source": {
+    "type": "BILL",
+    "id": "bill-BF-90112"
+   },
+   "description": "Brightline Freight, bill BF-90112",
+   "lines": [
+    {
+     "account": "5090",
+     "debit": 63180,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 63180
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-BF-90112",
+   "id": "je-9",
+   "number": 9,
+   "postedAt": "2026-10-05T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-06",
+   "description": "Juniper Hotels, invoice 1001",
+   "lines": [
+    {
+     "account": "1020",
+     "debit": 518400,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 480000
+    },
+    {
+     "account": "2100",
+     "debit": 0,
+     "credit": 38400
+    }
+   ],
+   "idempotencyKey": "invoice:inv-juniper-2026-10-06",
+   "source": {
+    "type": "INVOICE",
+    "id": "inv-juniper-2026-10-06"
+   },
+   "actorId": "tom",
+   "id": "je-10",
+   "number": 10,
+   "postedAt": "2026-10-06T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-07",
+   "source": {
+    "type": "BILL",
+    "id": "bill-TP-19877"
+   },
+   "description": "Tidewater Packaging, bill TP-19877",
+   "lines": [
+    {
+     "account": "5050",
+     "debit": 226450,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 226450
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-TP-19877",
+   "id": "je-11",
+   "number": 11,
+   "postedAt": "2026-10-07T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-09",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-2"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1226750,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1226750
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-2",
+   "id": "je-12",
+   "number": 12,
+   "postedAt": "2026-10-09T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-09",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-LH-55120"
+   },
+   "description": "Payment to Loom Hosting, bill LH-55120",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 28900,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 28900
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-LH-55120",
+   "id": "je-13",
+   "number": 13,
+   "postedAt": "2026-10-09T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-10",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-3"
+   },
+   "description": "LOOM HOSTING LH-55120",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 28900,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 28900
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-3-r1",
+   "id": "je-14",
+   "number": 14,
+   "postedAt": "2026-10-10T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-12",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-4"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1194854,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 31896,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1226750
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-4-r1",
+   "id": "je-15",
+   "number": 15,
+   "postedAt": "2026-10-12T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-12",
+   "source": {
+    "type": "BILL",
+    "id": "bill-804-1021"
+   },
+   "description": "Northline Power & Gas, bill 804-1021",
+   "lines": [
+    {
+     "account": "5060",
+     "debit": 116230,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 116230
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-804-1021",
+   "id": "je-16",
+   "number": 16,
+   "postedAt": "2026-10-12T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-14",
+   "source": {
+    "type": "BILL",
+    "id": "bill-Q-7702"
+   },
+   "description": "Quill Office Supply, bill Q-7702",
+   "lines": [
+    {
+     "account": "5050",
+     "debit": 13415,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 13415
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-Q-7702",
+   "id": "je-17",
+   "number": 17,
+   "postedAt": "2026-10-14T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-16",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-3"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1159800,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1159800
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-3",
+   "id": "je-18",
+   "number": 18,
+   "postedAt": "2026-10-16T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-16",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-BF-90112"
+   },
+   "description": "Payment to Brightline Freight, bill BF-90112",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 63180,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 63180
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-BF-90112",
+   "id": "je-19",
+   "number": 19,
+   "postedAt": "2026-10-16T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-17",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-5"
+   },
+   "description": "BRIGHTLINE FREIGHT BF-90112",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 63180,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 63180
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-5-r1",
+   "id": "je-20",
+   "number": 20,
+   "postedAt": "2026-10-17T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-19",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-6"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1129645,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 30155,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1159800
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-6-r1",
+   "id": "je-21",
+   "number": 21,
+   "postedAt": "2026-10-19T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-19",
+   "source": {
+    "type": "BILL",
+    "id": "bill-BF-90388"
+   },
+   "description": "Brightline Freight, bill BF-90388",
+   "lines": [
+    {
+     "account": "5090",
+     "debit": 64720,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 64720
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-BF-90388",
+   "id": "je-22",
+   "number": 22,
+   "postedAt": "2026-10-19T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-21",
+   "description": "Parallel Cafe, invoice 1002",
+   "lines": [
+    {
+     "account": "1020",
+     "debit": 231660,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 214500
+    },
+    {
+     "account": "2100",
+     "debit": 0,
+     "credit": 17160
+    }
+   ],
+   "idempotencyKey": "invoice:inv-parallel-2026-10-21",
+   "source": {
+    "type": "INVOICE",
+    "id": "inv-parallel-2026-10-21"
+   },
+   "actorId": "tom",
+   "id": "je-23",
+   "number": 23,
+   "postedAt": "2026-10-21T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-23",
+   "source": {
+    "type": "BANK",
+    "id": "line-7"
+   },
+   "description": "MONTHLY SERVICE FEE",
+   "lines": [
+    {
+     "account": "5100",
+     "debit": 1800,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 1800
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "line-7-r1",
+   "id": "je-24",
+   "number": 24,
+   "postedAt": "2026-10-23T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-23",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-4"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1301400,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1301400
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-4",
+   "id": "je-25",
+   "number": 25,
+   "postedAt": "2026-10-23T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-26",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-8"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1267564,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 33836,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1301400
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-8-r1",
+   "id": "je-26",
+   "number": 26,
+   "postedAt": "2026-10-26T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-26",
+   "source": {
+    "type": "BILL",
+    "id": "bill-2026-0917"
+   },
+   "description": "Alder & Moss LLP, bill 2026-0917",
+   "lines": [
+    {
+     "account": "5040",
+     "debit": 150000,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 150000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-2026-0917",
+   "id": "je-27",
+   "number": 27,
+   "postedAt": "2026-10-26T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-28",
+   "description": "Payment from Juniper Hotels, invoice 1001",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 518400,
+     "credit": 0
+    },
+    {
+     "account": "1020",
+     "debit": 0,
+     "credit": 518400
+    }
+   ],
+   "idempotencyKey": "payment:inv-juniper-2026-10-06:1",
+   "source": {
+    "type": "CUSTOMER_PAYMENT",
+    "id": "inv-juniper-2026-10-06"
+   },
+   "actorId": "tom",
+   "id": "je-28",
+   "number": 28,
+   "postedAt": "2026-10-28T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-28",
+   "source": {
+    "type": "BILL",
+    "id": "bill-HP-1010"
+   },
+   "description": "Harbor Point Properties, bill HP-1010",
+   "lines": [
+    {
+     "account": "5020",
+     "debit": 620000,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 620000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-HP-1010",
+   "id": "je-29",
+   "number": 29,
+   "postedAt": "2026-10-28T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-29",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-9"
+   },
+   "description": "ACH JUNIPER HOTELS",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 518400,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 518400
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-9-r1",
+   "id": "je-30",
+   "number": 30,
+   "postedAt": "2026-10-29T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-29",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-CG-3391"
+   },
+   "description": "Payment to Cascadia Green Importers, bill CG-3391",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 836000,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 836000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-CG-3391",
+   "id": "je-31",
+   "number": 31,
+   "postedAt": "2026-10-29T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-30",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-5"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1278350,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1278350
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-5",
+   "id": "je-32",
+   "number": 32,
+   "postedAt": "2026-10-30T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-30",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-10"
+   },
+   "description": "CASCADIA GREEN IMPORTERS CG-3391",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 836000,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 836000
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-10-r1",
+   "id": "je-33",
+   "number": 33,
+   "postedAt": "2026-10-30T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-30",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-804-1021"
+   },
+   "description": "Payment to Northline Power & Gas, bill 804-1021",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 116230,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 116230
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-804-1021",
+   "id": "je-34",
+   "number": 34,
+   "postedAt": "2026-10-30T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-30",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-BF-90388"
+   },
+   "description": "Payment to Brightline Freight, bill BF-90388",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 64720,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 64720
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-BF-90388",
+   "id": "je-35",
+   "number": 35,
+   "postedAt": "2026-10-30T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-31",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-11"
+   },
+   "description": "NORTHLINE POWER & GAS 804-1021",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 116230,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 116230
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-11-r1",
+   "id": "je-36",
+   "number": 36,
+   "postedAt": "2026-10-31T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-31",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-12"
+   },
+   "description": "BRIGHTLINE FREIGHT BF-90388",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 64720,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 64720
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-12-r1",
+   "id": "je-37",
+   "number": 37,
+   "postedAt": "2026-10-31T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-10-31",
+   "source": {
+    "type": "BILL",
+    "id": "bill-LH-56044"
+   },
+   "description": "Loom Hosting, bill LH-56044",
+   "lines": [
+    {
+     "account": "5010",
+     "debit": 28900,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 28900
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-LH-56044",
+   "id": "je-38",
+   "number": 38,
+   "postedAt": "2026-10-31T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-02",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-13"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1245113,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 33237,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1278350
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-13-r1",
+   "id": "je-39",
+   "number": 39,
+   "postedAt": "2026-11-02T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-02",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-HP-1010"
+   },
+   "description": "Payment to Harbor Point Properties, bill HP-1010",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 620000,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 620000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-HP-1010",
+   "id": "je-40",
+   "number": 40,
+   "postedAt": "2026-11-02T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-03",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-14"
+   },
+   "description": "HARBOR POINT PROPERTIES HP-1010",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 620000,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 620000
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-14-r1",
+   "id": "je-41",
+   "number": 41,
+   "postedAt": "2026-11-03T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-03",
+   "source": {
+    "type": "BILL",
+    "id": "bill-CG-3458"
+   },
+   "description": "Cascadia Green Importers, bill CG-3458",
+   "lines": [
+    {
+     "account": "1040",
+     "debit": 851200,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 851200
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-CG-3458",
+   "id": "je-42",
+   "number": 42,
+   "postedAt": "2026-11-03T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-04",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-TP-19877"
+   },
+   "description": "Payment to Tidewater Packaging, bill TP-19877",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 226450,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 226450
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-TP-19877",
+   "id": "je-43",
+   "number": 43,
+   "postedAt": "2026-11-04T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-04",
+   "source": {
+    "type": "BILL",
+    "id": "bill-BF-90741"
+   },
+   "description": "Brightline Freight, bill BF-90741",
+   "lines": [
+    {
+     "account": "5090",
+     "debit": 65510,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 65510
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-BF-90741",
+   "id": "je-44",
+   "number": 44,
+   "postedAt": "2026-11-04T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-05",
+   "description": "Juniper Hotels, invoice 1003",
+   "lines": [
+    {
+     "account": "1020",
+     "debit": 544752,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 504400
+    },
+    {
+     "account": "2100",
+     "debit": 0,
+     "credit": 40352
+    }
+   ],
+   "idempotencyKey": "invoice:inv-juniper-2026-11-05",
+   "source": {
+    "type": "INVOICE",
+    "id": "inv-juniper-2026-11-05"
+   },
+   "actorId": "tom",
+   "id": "je-45",
+   "number": 45,
+   "postedAt": "2026-11-05T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-05",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-15"
+   },
+   "description": "TIDEWATER PACKAGING TP-19877",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 226450,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 226450
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-15-r1",
+   "id": "je-46",
+   "number": 46,
+   "postedAt": "2026-11-05T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-06",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-6"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1342900,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1342900
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-6",
+   "id": "je-47",
+   "number": 47,
+   "postedAt": "2026-11-06T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-06",
+   "source": {
+    "type": "BILL",
+    "id": "bill-TP-20102"
+   },
+   "description": "Tidewater Packaging, bill TP-20102",
+   "lines": [
+    {
+     "account": "5050",
+     "debit": 231800,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 231800
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-TP-20102",
+   "id": "je-48",
+   "number": 48,
+   "postedAt": "2026-11-06T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-09",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-16"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1307985,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 34915,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1342900
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-16-r1",
+   "id": "je-49",
+   "number": 49,
+   "postedAt": "2026-11-09T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-10",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-Q-7702"
+   },
+   "description": "Payment to Quill Office Supply, bill Q-7702",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 13415,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 13415
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-Q-7702",
+   "id": "je-50",
+   "number": 50,
+   "postedAt": "2026-11-10T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-10",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-LH-56044"
+   },
+   "description": "Payment to Loom Hosting, bill LH-56044",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 28900,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 28900
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-LH-56044",
+   "id": "je-51",
+   "number": 51,
+   "postedAt": "2026-11-10T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-11",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-17"
+   },
+   "description": "QUILL OFFICE SUPPLY Q-7702",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 13415,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 13415
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-17-r1",
+   "id": "je-52",
+   "number": 52,
+   "postedAt": "2026-11-11T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-11",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-18"
+   },
+   "description": "LOOM HOSTING LH-56044",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 28900,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 28900
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-18-r1",
+   "id": "je-53",
+   "number": 53,
+   "postedAt": "2026-11-11T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-11",
+   "source": {
+    "type": "BILL",
+    "id": "bill-Q-7815"
+   },
+   "description": "Quill Office Supply, bill Q-7815",
+   "lines": [
+    {
+     "account": "5050",
+     "debit": 14090,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 14090
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-Q-7815",
+   "id": "je-54",
+   "number": 54,
+   "postedAt": "2026-11-11T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-12",
+   "description": "Payment from Parallel Cafe, invoice 1002",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 231660,
+     "credit": 0
+    },
+    {
+     "account": "1020",
+     "debit": 0,
+     "credit": 231660
+    }
+   ],
+   "idempotencyKey": "payment:inv-parallel-2026-10-21:1",
+   "source": {
+    "type": "CUSTOMER_PAYMENT",
+    "id": "inv-parallel-2026-10-21"
+   },
+   "actorId": "tom",
+   "id": "je-55",
+   "number": 55,
+   "postedAt": "2026-11-12T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-12",
+   "source": {
+    "type": "BILL",
+    "id": "bill-804-1121"
+   },
+   "description": "Northline Power & Gas, bill 804-1121",
+   "lines": [
+    {
+     "account": "5060",
+     "debit": 119875,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 119875
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-804-1121",
+   "id": "je-56",
+   "number": 56,
+   "postedAt": "2026-11-12T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-13",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-7"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1296100,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1296100
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-7",
+   "id": "je-57",
+   "number": 57,
+   "postedAt": "2026-11-13T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-13",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-19"
+   },
+   "description": "ACH PARALLEL CAFE",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 231660,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 231660
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-19-r1",
+   "id": "je-58",
+   "number": 58,
+   "postedAt": "2026-11-13T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-13",
+   "source": {
+    "type": "BILL",
+    "id": "bill-SB-212"
+   },
+   "description": "Saltbox Studio, bill SB-212",
+   "lines": [
+    {
+     "account": "5070",
+     "debit": 95000,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 95000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-SB-212",
+   "id": "je-59",
+   "number": 59,
+   "postedAt": "2026-11-13T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-16",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-20"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1262401,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 33699,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1296100
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-20-r1",
+   "id": "je-60",
+   "number": 60,
+   "postedAt": "2026-11-16T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-17",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-BF-90741"
+   },
+   "description": "Payment to Brightline Freight, bill BF-90741",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 65510,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 65510
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-BF-90741",
+   "id": "je-61",
+   "number": 61,
+   "postedAt": "2026-11-17T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-18",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-21"
+   },
+   "description": "BRIGHTLINE FREIGHT BF-90741",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 65510,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 65510
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-21-r1",
+   "id": "je-62",
+   "number": 62,
+   "postedAt": "2026-11-18T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-18",
+   "source": {
+    "type": "BILL",
+    "id": "bill-BF-91020"
+   },
+   "description": "Brightline Freight, bill BF-91020",
+   "lines": [
+    {
+     "account": "5090",
+     "debit": 63940,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 63940
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-BF-91020",
+   "id": "je-63",
+   "number": 63,
+   "postedAt": "2026-11-18T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-19",
+   "description": "Oakline Grocers, invoice 1004",
+   "lines": [
+    {
+     "account": "1020",
+     "debit": 797040,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 738000
+    },
+    {
+     "account": "2100",
+     "debit": 0,
+     "credit": 59040
+    }
+   ],
+   "idempotencyKey": "invoice:inv-oakline-2026-11-19",
+   "source": {
+    "type": "INVOICE",
+    "id": "inv-oakline-2026-11-19"
+   },
+   "actorId": "tom",
+   "id": "je-64",
+   "number": 64,
+   "postedAt": "2026-11-19T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-20",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-8"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1388450,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1388450
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-8",
+   "id": "je-65",
+   "number": 65,
+   "postedAt": "2026-11-20T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-20",
+   "description": "Bluebird Market, invoice 1005",
+   "lines": [
+    {
+     "account": "1020",
+     "debit": 212544,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 196800
+    },
+    {
+     "account": "2100",
+     "debit": 0,
+     "credit": 15744
+    }
+   ],
+   "idempotencyKey": "invoice:inv-bluebird-2026-11-20",
+   "source": {
+    "type": "INVOICE",
+    "id": "inv-bluebird-2026-11-20"
+   },
+   "actorId": "tom",
+   "id": "je-66",
+   "number": 66,
+   "postedAt": "2026-11-20T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-20",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-2026-0917"
+   },
+   "description": "Payment to Alder & Moss LLP, bill 2026-0917",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 150000,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 150000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-2026-0917",
+   "id": "je-67",
+   "number": 67,
+   "postedAt": "2026-11-20T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-21",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-22"
+   },
+   "description": "ALDER & MOSS LLP 2026-0917",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 150000,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 150000
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-22-r1",
+   "id": "je-68",
+   "number": 68,
+   "postedAt": "2026-11-21T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-23",
+   "source": {
+    "type": "BANK",
+    "id": "line-23"
+   },
+   "description": "MONTHLY SERVICE FEE",
+   "lines": [
+    {
+     "account": "5100",
+     "debit": 1800,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 1800
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "line-23-r1",
+   "id": "je-69",
+   "number": 69,
+   "postedAt": "2026-11-23T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-23",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-24"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1352350,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 36100,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1388450
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-24-r1",
+   "id": "je-70",
+   "number": 70,
+   "postedAt": "2026-11-23T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-27",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-9"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1417300,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1417300
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-9",
+   "id": "je-71",
+   "number": 71,
+   "postedAt": "2026-11-27T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-27",
+   "description": "Payment from Juniper Hotels, invoice 1003",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 544752,
+     "credit": 0
+    },
+    {
+     "account": "1020",
+     "debit": 0,
+     "credit": 544752
+    }
+   ],
+   "idempotencyKey": "payment:inv-juniper-2026-11-05:1",
+   "source": {
+    "type": "CUSTOMER_PAYMENT",
+    "id": "inv-juniper-2026-11-05"
+   },
+   "actorId": "tom",
+   "id": "je-72",
+   "number": 72,
+   "postedAt": "2026-11-27T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-28",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-25"
+   },
+   "description": "ACH JUNIPER HOTELS",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 544752,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 544752
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-25-r1",
+   "id": "je-73",
+   "number": 73,
+   "postedAt": "2026-11-28T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-28",
+   "source": {
+    "type": "BILL",
+    "id": "bill-HP-1011"
+   },
+   "description": "Harbor Point Properties, bill HP-1011",
+   "lines": [
+    {
+     "account": "5020",
+     "debit": 620000,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 620000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-HP-1011",
+   "id": "je-74",
+   "number": 74,
+   "postedAt": "2026-11-28T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-30",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-26"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1380450,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 36850,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1417300
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-26-r1",
+   "id": "je-75",
+   "number": 75,
+   "postedAt": "2026-11-30T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-11-30",
+   "source": {
+    "type": "BILL",
+    "id": "bill-LH-57003"
+   },
+   "description": "Loom Hosting, bill LH-57003",
+   "lines": [
+    {
+     "account": "5010",
+     "debit": 28900,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 28900
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-LH-57003",
+   "id": "je-76",
+   "number": 76,
+   "postedAt": "2026-11-30T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-01",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-CG-3458"
+   },
+   "description": "Payment to Cascadia Green Importers, bill CG-3458",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 851200,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 851200
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-CG-3458",
+   "id": "je-77",
+   "number": 77,
+   "postedAt": "2026-12-01T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-01",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-BF-91020"
+   },
+   "description": "Payment to Brightline Freight, bill BF-91020",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 63940,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 63940
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-BF-91020",
+   "id": "je-78",
+   "number": 78,
+   "postedAt": "2026-12-01T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-02",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-27"
+   },
+   "description": "CASCADIA GREEN IMPORTERS CG-3458",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 851200,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 851200
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-27-r1",
+   "id": "je-79",
+   "number": 79,
+   "postedAt": "2026-12-02T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-02",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-804-1121"
+   },
+   "description": "Payment to Northline Power & Gas, bill 804-1121",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 119875,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 119875
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-804-1121",
+   "id": "je-80",
+   "number": 80,
+   "postedAt": "2026-12-02T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-02",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-28"
+   },
+   "description": "BRIGHTLINE FREIGHT BF-91020",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 63940,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 63940
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-28-r1",
+   "id": "je-81",
+   "number": 81,
+   "postedAt": "2026-12-02T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-02",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-HP-1011"
+   },
+   "description": "Payment to Harbor Point Properties, bill HP-1011",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 620000,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 620000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-HP-1011",
+   "id": "je-82",
+   "number": 82,
+   "postedAt": "2026-12-02T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-02",
+   "source": {
+    "type": "BILL",
+    "id": "bill-CG-3527"
+   },
+   "description": "Cascadia Green Importers, bill CG-3527",
+   "lines": [
+    {
+     "account": "1040",
+     "debit": 844700,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 844700
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-CG-3527",
+   "id": "je-83",
+   "number": 83,
+   "postedAt": "2026-12-02T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-03",
+   "description": "Parallel Cafe, invoice 1006",
+   "lines": [
+    {
+     "account": "1020",
+     "debit": 238680,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 221000
+    },
+    {
+     "account": "2100",
+     "debit": 0,
+     "credit": 17680
+    }
+   ],
+   "idempotencyKey": "invoice:inv-parallel-2026-12-03",
+   "source": {
+    "type": "INVOICE",
+    "id": "inv-parallel-2026-12-03"
+   },
+   "actorId": "tom",
+   "id": "je-84",
+   "number": 84,
+   "postedAt": "2026-12-03T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-03",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-29"
+   },
+   "description": "NORTHLINE POWER & GAS 804-1121",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 119875,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 119875
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-29-r1",
+   "id": "je-85",
+   "number": 85,
+   "postedAt": "2026-12-03T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-03",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-30"
+   },
+   "description": "HARBOR POINT PROPERTIES HP-1011",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 620000,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 620000
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-30-r1",
+   "id": "je-86",
+   "number": 86,
+   "postedAt": "2026-12-03T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-03",
+   "source": {
+    "type": "BILL",
+    "id": "bill-BF-91388"
+   },
+   "description": "Brightline Freight, bill BF-91388",
+   "lines": [
+    {
+     "account": "5090",
+     "debit": 64285,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 64285
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-BF-91388",
+   "id": "je-87",
+   "number": 87,
+   "postedAt": "2026-12-03T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-04",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-10"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1365200,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1365200
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-10",
+   "id": "je-88",
+   "number": 88,
+   "postedAt": "2026-12-04T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-04",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-TP-20102"
+   },
+   "description": "Payment to Tidewater Packaging, bill TP-20102",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 231800,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 231800
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-TP-20102",
+   "id": "je-89",
+   "number": 89,
+   "postedAt": "2026-12-04T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-04",
+   "source": {
+    "type": "BILL",
+    "id": "bill-2026-1064"
+   },
+   "description": "Alder & Moss LLP, bill 2026-1064",
+   "lines": [
+    {
+     "account": "5040",
+     "debit": 150000,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 150000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-2026-1064",
+   "id": "je-90",
+   "number": 90,
+   "postedAt": "2026-12-04T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-05",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-31"
+   },
+   "description": "TIDEWATER PACKAGING TP-20102",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 231800,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 231800
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-31-r1",
+   "id": "je-91",
+   "number": 91,
+   "postedAt": "2026-12-05T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-07",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-32"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1329705,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 35495,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1365200
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-32-r1",
+   "id": "je-92",
+   "number": 92,
+   "postedAt": "2026-12-07T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-07",
+   "source": {
+    "type": "BILL",
+    "id": "bill-TP-20418"
+   },
+   "description": "Tidewater Packaging, bill TP-20418",
+   "lines": [
+    {
+     "account": "5050",
+     "debit": 229600,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 229600
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-TP-20418",
+   "id": "je-93",
+   "number": 93,
+   "postedAt": "2026-12-07T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-08",
+   "description": "Juniper Hotels, invoice 1007",
+   "lines": [
+    {
+     "account": "1020",
+     "debit": 558144,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 516800
+    },
+    {
+     "account": "2100",
+     "debit": 0,
+     "credit": 41344
+    }
+   ],
+   "idempotencyKey": "invoice:inv-juniper-2026-12-08",
+   "source": {
+    "type": "INVOICE",
+    "id": "inv-juniper-2026-12-08"
+   },
+   "actorId": "tom",
+   "id": "je-94",
+   "number": 94,
+   "postedAt": "2026-12-08T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-08",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-Q-7815"
+   },
+   "description": "Payment to Quill Office Supply, bill Q-7815",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 14090,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 14090
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-Q-7815",
+   "id": "je-95",
+   "number": 95,
+   "postedAt": "2026-12-08T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-08",
+   "source": {
+    "type": "BILL",
+    "id": "bill-SB-219"
+   },
+   "description": "Saltbox Studio, bill SB-219",
+   "lines": [
+    {
+     "account": "5070",
+     "debit": 110000,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 110000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-SB-219",
+   "id": "je-96",
+   "number": 96,
+   "postedAt": "2026-12-08T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-09",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-33"
+   },
+   "description": "QUILL OFFICE SUPPLY Q-7815",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 14090,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 14090
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-33-r1",
+   "id": "je-97",
+   "number": 97,
+   "postedAt": "2026-12-09T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-09",
+   "source": {
+    "type": "BILL",
+    "id": "bill-Q-7931"
+   },
+   "description": "Quill Office Supply, bill Q-7931",
+   "lines": [
+    {
+     "account": "5050",
+     "debit": 13760,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 13760
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "bill-Q-7931",
+   "id": "je-98",
+   "number": 98,
+   "postedAt": "2026-12-09T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-10",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-SB-212"
+   },
+   "description": "Payment to Saltbox Studio, bill SB-212",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 95000,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 95000
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-SB-212",
+   "id": "je-99",
+   "number": 99,
+   "postedAt": "2026-12-10T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-11",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-11"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1452800,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1452800
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-11",
+   "id": "je-100",
+   "number": 100,
+   "postedAt": "2026-12-11T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-11",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-LH-57003"
+   },
+   "description": "Payment to Loom Hosting, bill LH-57003",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 28900,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 28900
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-LH-57003",
+   "id": "je-101",
+   "number": 101,
+   "postedAt": "2026-12-11T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-12",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-34"
+   },
+   "description": "LOOM HOSTING LH-57003",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 28900,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 28900
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-34-r1",
+   "id": "je-102",
+   "number": 102,
+   "postedAt": "2026-12-12T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-14",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-35"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1415027,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 37773,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1452800
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-35-r1",
+   "id": "je-103",
+   "number": 103,
+   "postedAt": "2026-12-14T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-14",
+   "description": "Payment from Oakline Grocers, invoice 1004",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 797040,
+     "credit": 0
+    },
+    {
+     "account": "1020",
+     "debit": 0,
+     "credit": 797040
+    }
+   ],
+   "idempotencyKey": "payment:inv-oakline-2026-11-19:1",
+   "source": {
+    "type": "CUSTOMER_PAYMENT",
+    "id": "inv-oakline-2026-11-19"
+   },
+   "actorId": "tom",
+   "id": "je-104",
+   "number": 104,
+   "postedAt": "2026-12-14T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-15",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-36"
+   },
+   "description": "ACH OAKLINE GROCERS",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 797040,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 797040
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-36-r1",
+   "id": "je-105",
+   "number": 105,
+   "postedAt": "2026-12-15T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-15",
+   "description": "Oakline Grocers, invoice 1008",
+   "lines": [
+    {
+     "account": "1020",
+     "debit": 738720,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 684000
+    },
+    {
+     "account": "2100",
+     "debit": 0,
+     "credit": 54720
+    }
+   ],
+   "idempotencyKey": "invoice:inv-oakline-2026-12-15",
+   "source": {
+    "type": "INVOICE",
+    "id": "inv-oakline-2026-12-15"
+   },
+   "actorId": "tom",
+   "id": "je-106",
+   "number": 106,
+   "postedAt": "2026-12-15T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-16",
+   "description": "Parallel Cafe, invoice 1009",
+   "lines": [
+    {
+     "account": "1020",
+     "debit": 108864,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 100800
+    },
+    {
+     "account": "2100",
+     "debit": 0,
+     "credit": 8064
+    }
+   ],
+   "idempotencyKey": "invoice:inv-parallel-2026-12-16",
+   "source": {
+    "type": "INVOICE",
+    "id": "inv-parallel-2026-12-16"
+   },
+   "actorId": "tom",
+   "id": "je-107",
+   "number": 107,
+   "postedAt": "2026-12-16T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-16",
+   "source": {
+    "type": "BILL_PAYMENT",
+    "id": "bill-BF-91388"
+   },
+   "description": "Payment to Brightline Freight, bill BF-91388",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 64285,
+     "credit": 0
+    },
+    {
+     "account": "2020",
+     "debit": 0,
+     "credit": 64285
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "payment-bill-BF-91388",
+   "id": "je-108",
+   "number": 108,
+   "postedAt": "2026-12-16T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-17",
+   "description": "Halcyon Offices, invoice 1010",
+   "lines": [
+    {
+     "account": "1020",
+     "debit": 48600,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 45000
+    },
+    {
+     "account": "2100",
+     "debit": 0,
+     "credit": 3600
+    }
+   ],
+   "idempotencyKey": "invoice:inv-halcyon-2026-12-17",
+   "source": {
+    "type": "INVOICE",
+    "id": "inv-halcyon-2026-12-17"
+   },
+   "actorId": "tom",
+   "id": "je-109",
+   "number": 109,
+   "postedAt": "2026-12-17T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-17",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-37"
+   },
+   "description": "BRIGHTLINE FREIGHT BF-91388",
+   "lines": [
+    {
+     "account": "2020",
+     "debit": 64285,
+     "credit": 0
+    },
+    {
+     "account": "1010",
+     "debit": 0,
+     "credit": 64285
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-37-r1",
+   "id": "je-110",
+   "number": 110,
+   "postedAt": "2026-12-17T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-18",
+   "source": {
+    "type": "CARD_SALES",
+    "id": "cards-12"
+   },
+   "description": "Card sales for the week",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 1498600,
+     "credit": 0
+    },
+    {
+     "account": "4010",
+     "debit": 0,
+     "credit": 1498600
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "cards-12",
+   "id": "je-111",
+   "number": 111,
+   "postedAt": "2026-12-18T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-18",
+   "description": "Payment from Oakline Grocers, invoice 1008",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 300000,
+     "credit": 0
+    },
+    {
+     "account": "1020",
+     "debit": 0,
+     "credit": 300000
+    }
+   ],
+   "idempotencyKey": "payment:inv-oakline-2026-12-15:1",
+   "source": {
+    "type": "CUSTOMER_PAYMENT",
+    "id": "inv-oakline-2026-12-15"
+   },
+   "actorId": "tom",
+   "id": "je-112",
+   "number": 112,
+   "postedAt": "2026-12-18T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-19",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-38"
+   },
+   "description": "ACH OAKLINE GROCERS",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 300000,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 300000
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-38-r1",
+   "id": "je-113",
+   "number": 113,
+   "postedAt": "2026-12-19T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-21",
+   "source": {
+    "type": "SETTLEMENT",
+    "id": "line-39"
+   },
+   "description": "CARD PROCESSOR PAYOUT",
+   "lines": [
+    {
+     "account": "1010",
+     "debit": 1459636,
+     "credit": 0
+    },
+    {
+     "account": "5030",
+     "debit": 38964,
+     "credit": 0
+    },
+    {
+     "account": "1030",
+     "debit": 0,
+     "credit": 1498600
+    }
+   ],
+   "actorId": "agent-bank",
+   "idempotencyKey": "line-39-r1",
+   "id": "je-114",
+   "number": 114,
+   "postedAt": "2026-12-21T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-21",
+   "description": "Payment from Halcyon Offices, invoice 1010",
+   "lines": [
+    {
+     "account": "1030",
+     "debit": 48600,
+     "credit": 0
+    },
+    {
+     "account": "1020",
+     "debit": 0,
+     "credit": 48600
+    }
+   ],
+   "idempotencyKey": "payment:inv-halcyon-2026-12-17:1",
+   "source": {
+    "type": "CUSTOMER_PAYMENT",
+    "id": "inv-halcyon-2026-12-17"
+   },
+   "actorId": "tom",
+   "id": "je-115",
+   "number": 115,
+   "postedAt": "2026-12-21T10:00:00Z"
+  },
+  {
+   "postingDate": "2026-12-24",
+   "source": {
+    "type": "BILL",
+    "id": "bill-p-loom-r1"
+   },
+   "description": "Loom Hosting, bill LH-57951",
+   "lines": [
+    {
+     "account": "5010",
+     "debit": 28900,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 28900
+    }
+   ],
+   "actorId": "agent-payables",
+   "idempotencyKey": "bill-p-loom-r1",
+   "id": "je-116",
+   "number": 116,
+   "postedAt": "2026-12-24T06:02:00Z"
+  },
+  {
+   "postingDate": "2026-12-24",
+   "source": {
+    "type": "BILL",
+    "id": "bill-p-brightline-auto-r1"
+   },
+   "description": "Brightline Freight, bill BF-91702",
+   "lines": [
+    {
+     "account": "5090",
+     "debit": 64110,
+     "credit": 0
+    },
+    {
+     "account": "2010",
+     "debit": 0,
+     "credit": 64110
+    }
+   ],
+   "actorId": "agent-payables",
+   "idempotencyKey": "bill-p-brightline-auto-r1",
+   "id": "je-117",
+   "number": 117,
+   "postedAt": "2026-12-24T07:15:00Z"
+  }
+ ],
+ "balances": {
+  "1010": 17883998,
+  "1020": 1556952,
+  "1025": -300000,
+  "1030": 48600,
+  "1040": 3791900,
+  "1510": 3400000,
+  "2010": -1441070,
+  "2020": -95000,
+  "2100": -296104,
+  "3010": -9185000,
+  "4010": -19613150,
+  "5010": 115600,
+  "5020": 1860000,
+  "5030": 413709,
+  "5040": 300000,
+  "5050": 729115,
+  "5060": 236105,
+  "5070": 205000,
+  "5090": 385745,
+  "5100": 3600
+ },
+ "lastEntry": 117,
+ "bills": [
+  {
+   "id": "bill-HP-1009",
+   "vendorId": "harbor",
+   "number": "HP-1009",
+   "billDate": "2026-09-28",
+   "dueDate": "2026-10-03",
+   "amount": 620000,
+   "paid": 620000,
+   "account": "5020",
+   "voided": false,
+   "entryId": "je-2",
+   "revision": 1
+  },
+  {
+   "id": "bill-LH-55120",
+   "vendorId": "loom",
+   "number": "LH-55120",
+   "billDate": "2026-09-30",
+   "dueDate": "2026-10-14",
+   "amount": 28900,
+   "paid": 28900,
+   "account": "5010",
+   "voided": false,
+   "entryId": "je-3",
+   "revision": 1
+  },
+  {
+   "id": "bill-CG-3391",
+   "vendorId": "cascadia",
+   "number": "CG-3391",
+   "billDate": "2026-10-02",
+   "dueDate": "2026-11-01",
+   "amount": 836000,
+   "paid": 836000,
+   "account": "1040",
+   "voided": false,
+   "entryId": "je-7",
+   "revision": 1
+  },
+  {
+   "id": "bill-BF-90112",
+   "vendorId": "brightline",
+   "number": "BF-90112",
+   "billDate": "2026-10-05",
+   "dueDate": "2026-10-19",
+   "amount": 63180,
+   "paid": 63180,
+   "account": "5090",
+   "voided": false,
+   "entryId": "je-9",
+   "revision": 1
+  },
+  {
+   "id": "bill-TP-19877",
+   "vendorId": "tidewater",
+   "number": "TP-19877",
+   "billDate": "2026-10-07",
+   "dueDate": "2026-11-06",
+   "amount": 226450,
+   "paid": 226450,
+   "account": "5050",
+   "voided": false,
+   "entryId": "je-11",
+   "revision": 1
+  },
+  {
+   "id": "bill-804-1021",
+   "vendorId": "northline",
+   "number": "804-1021",
+   "billDate": "2026-10-12",
+   "dueDate": "2026-11-02",
+   "amount": 116230,
+   "paid": 116230,
+   "account": "5060",
+   "voided": false,
+   "entryId": "je-16",
+   "revision": 1
+  },
+  {
+   "id": "bill-Q-7702",
+   "vendorId": "quill",
+   "number": "Q-7702",
+   "billDate": "2026-10-14",
+   "dueDate": "2026-11-13",
+   "amount": 13415,
+   "paid": 13415,
+   "account": "5050",
+   "voided": false,
+   "entryId": "je-17",
+   "revision": 1
+  },
+  {
+   "id": "bill-BF-90388",
+   "vendorId": "brightline",
+   "number": "BF-90388",
+   "billDate": "2026-10-19",
+   "dueDate": "2026-11-02",
+   "amount": 64720,
+   "paid": 64720,
+   "account": "5090",
+   "voided": false,
+   "entryId": "je-22",
+   "revision": 1
+  },
+  {
+   "id": "bill-2026-0917",
+   "vendorId": "alder",
+   "number": "2026-0917",
+   "billDate": "2026-10-26",
+   "dueDate": "2026-11-25",
+   "amount": 150000,
+   "paid": 150000,
+   "account": "5040",
+   "voided": false,
+   "entryId": "je-27",
+   "revision": 1
+  },
+  {
+   "id": "bill-HP-1010",
+   "vendorId": "harbor",
+   "number": "HP-1010",
+   "billDate": "2026-10-28",
+   "dueDate": "2026-11-02",
+   "amount": 620000,
+   "paid": 620000,
+   "account": "5020",
+   "voided": false,
+   "entryId": "je-29",
+   "revision": 1
+  },
+  {
+   "id": "bill-LH-56044",
+   "vendorId": "loom",
+   "number": "LH-56044",
+   "billDate": "2026-10-31",
+   "dueDate": "2026-11-14",
+   "amount": 28900,
+   "paid": 28900,
+   "account": "5010",
+   "voided": false,
+   "entryId": "je-38",
+   "revision": 1
+  },
+  {
+   "id": "bill-CG-3458",
+   "vendorId": "cascadia",
+   "number": "CG-3458",
+   "billDate": "2026-11-03",
+   "dueDate": "2026-12-03",
+   "amount": 851200,
+   "paid": 851200,
+   "account": "1040",
+   "voided": false,
+   "entryId": "je-42",
+   "revision": 1
+  },
+  {
+   "id": "bill-BF-90741",
+   "vendorId": "brightline",
+   "number": "BF-90741",
+   "billDate": "2026-11-04",
+   "dueDate": "2026-11-18",
+   "amount": 65510,
+   "paid": 65510,
+   "account": "5090",
+   "voided": false,
+   "entryId": "je-44",
+   "revision": 1
+  },
+  {
+   "id": "bill-TP-20102",
+   "vendorId": "tidewater",
+   "number": "TP-20102",
+   "billDate": "2026-11-06",
+   "dueDate": "2026-12-06",
+   "amount": 231800,
+   "paid": 231800,
+   "account": "5050",
+   "voided": false,
+   "entryId": "je-48",
+   "revision": 1
+  },
+  {
+   "id": "bill-Q-7815",
+   "vendorId": "quill",
+   "number": "Q-7815",
+   "billDate": "2026-11-11",
+   "dueDate": "2026-12-11",
+   "amount": 14090,
+   "paid": 14090,
+   "account": "5050",
+   "voided": false,
+   "entryId": "je-54",
+   "revision": 1
+  },
+  {
+   "id": "bill-804-1121",
+   "vendorId": "northline",
+   "number": "804-1121",
+   "billDate": "2026-11-12",
+   "dueDate": "2026-12-03",
+   "amount": 119875,
+   "paid": 119875,
+   "account": "5060",
+   "voided": false,
+   "entryId": "je-56",
+   "revision": 1
+  },
+  {
+   "id": "bill-SB-212",
+   "vendorId": "saltbox",
+   "number": "SB-212",
+   "billDate": "2026-11-13",
+   "dueDate": "2026-12-13",
+   "amount": 95000,
+   "paid": 95000,
+   "account": "5070",
+   "voided": false,
+   "entryId": "je-59",
+   "revision": 1
+  },
+  {
+   "id": "bill-BF-91020",
+   "vendorId": "brightline",
+   "number": "BF-91020",
+   "billDate": "2026-11-18",
+   "dueDate": "2026-12-02",
+   "amount": 63940,
+   "paid": 63940,
+   "account": "5090",
+   "voided": false,
+   "entryId": "je-63",
+   "revision": 1
+  },
+  {
+   "id": "bill-HP-1011",
+   "vendorId": "harbor",
+   "number": "HP-1011",
+   "billDate": "2026-11-28",
+   "dueDate": "2026-12-03",
+   "amount": 620000,
+   "paid": 620000,
+   "account": "5020",
+   "voided": false,
+   "entryId": "je-74",
+   "revision": 1
+  },
+  {
+   "id": "bill-LH-57003",
+   "vendorId": "loom",
+   "number": "LH-57003",
+   "billDate": "2026-11-30",
+   "dueDate": "2026-12-14",
+   "amount": 28900,
+   "paid": 28900,
+   "account": "5010",
+   "voided": false,
+   "entryId": "je-76",
+   "revision": 1
+  },
+  {
+   "id": "bill-CG-3527",
+   "vendorId": "cascadia",
+   "number": "CG-3527",
+   "billDate": "2026-12-02",
+   "dueDate": "2027-01-01",
+   "amount": 844700,
+   "paid": 0,
+   "account": "1040",
+   "voided": false,
+   "entryId": "je-83",
+   "revision": 1
+  },
+  {
+   "id": "bill-BF-91388",
+   "vendorId": "brightline",
+   "number": "BF-91388",
+   "billDate": "2026-12-03",
+   "dueDate": "2026-12-17",
+   "amount": 64285,
+   "paid": 64285,
+   "account": "5090",
+   "voided": false,
+   "entryId": "je-87",
+   "revision": 1
+  },
+  {
+   "id": "bill-2026-1064",
+   "vendorId": "alder",
+   "number": "2026-1064",
+   "billDate": "2026-12-04",
+   "dueDate": "2026-12-18",
+   "amount": 150000,
+   "paid": 0,
+   "account": "5040",
+   "voided": false,
+   "entryId": "je-90",
+   "revision": 1
+  },
+  {
+   "id": "bill-TP-20418",
+   "vendorId": "tidewater",
+   "number": "TP-20418",
+   "billDate": "2026-12-07",
+   "dueDate": "2027-01-06",
+   "amount": 229600,
+   "paid": 0,
+   "account": "5050",
+   "voided": false,
+   "entryId": "je-93",
+   "revision": 1
+  },
+  {
+   "id": "bill-SB-219",
+   "vendorId": "saltbox",
+   "number": "SB-219",
+   "billDate": "2026-12-08",
+   "dueDate": "2026-12-22",
+   "amount": 110000,
+   "paid": 0,
+   "account": "5070",
+   "voided": false,
+   "entryId": "je-96",
+   "revision": 1
+  },
+  {
+   "id": "bill-Q-7931",
+   "vendorId": "quill",
+   "number": "Q-7931",
+   "billDate": "2026-12-09",
+   "dueDate": "2027-01-08",
+   "amount": 13760,
+   "paid": 0,
+   "account": "5050",
+   "voided": false,
+   "entryId": "je-98",
+   "revision": 1
+  },
+  {
+   "id": "bill-p-loom-r1",
+   "vendorId": "loom",
+   "number": "LH-57951",
+   "billDate": "2026-12-23",
+   "dueDate": "2027-01-06",
+   "amount": 28900,
+   "paid": 0,
+   "account": "5010",
+   "voided": false,
+   "entryId": "je-116",
+   "proposalId": "p-loom",
+   "revision": 1
+  },
+  {
+   "id": "bill-p-brightline-auto-r1",
+   "vendorId": "brightline",
+   "number": "BF-91702",
+   "billDate": "2026-12-22",
+   "dueDate": "2027-01-05",
+   "amount": 64110,
+   "paid": 0,
+   "account": "5090",
+   "voided": false,
+   "entryId": "je-117",
+   "proposalId": "p-brightline-auto",
+   "revision": 1
+  }
+ ],
+ "proposals": [
+  {
+   "id": "p-loom",
+   "vendorId": "loom",
+   "billNumber": "LH-57951",
+   "billDate": "2026-12-23",
+   "dueDate": "2027-01-06",
+   "account": "5010",
+   "summary": "Monthly hosting, same as every month",
+   "rationale": "Same amount and account as the last three bills.",
+   "receivedAt": "2026-12-24T06:02:00Z",
+   "approvals": [],
+   "amount": 28900,
+   "postingDate": "2026-12-24",
+   "bankLast4": "1178",
+   "document": {
+    "name": "LH-57951.pdf",
+    "lines": [
+     {
+      "description": "Hosting, January",
+      "amount": 28900
+     }
+    ]
+   },
+   "status": "AUTO_APPLIED",
+   "revision": 1,
+   "decidedAt": "2026-12-24T06:02:00Z",
+   "billId": "bill-p-loom-r1"
+  },
+  {
+   "id": "p-brightline-auto",
+   "vendorId": "brightline",
+   "billNumber": "BF-91702",
+   "billDate": "2026-12-22",
+   "dueDate": "2027-01-05",
+   "account": "5090",
+   "summary": "Regular wholesale deliveries",
+   "rationale": "Within the usual range for two weeks of deliveries.",
+   "receivedAt": "2026-12-24T07:15:00Z",
+   "addedBy": "tom",
+   "approvals": [],
+   "amount": 64110,
+   "postingDate": "2026-12-24",
+   "bankLast4": "4402",
+   "document": {
+    "name": "BF-91702.pdf",
+    "lines": [
+     {
+      "description": "Deliveries, Dec 7 to 20",
+      "amount": 58640
+     },
+     {
+      "description": "Fuel surcharge",
+      "amount": 5470
+     }
+    ]
+   },
+   "status": "AUTO_APPLIED",
+   "revision": 1,
+   "decidedAt": "2026-12-24T07:15:00Z",
+   "billId": "bill-p-brightline-auto-r1"
+  },
+  {
+   "id": "p-tidewater-dup",
+   "vendorId": "tidewater",
+   "billNumber": "tp-20418",
+   "billDate": "2026-12-07",
+   "dueDate": "2027-01-06",
+   "account": "5050",
+   "summary": "Same number as a bill already in the books",
+   "rationale": "This came in as a scanned copy by email. The number, date and total match a bill recorded on December 7.",
+   "receivedAt": "2026-12-24T12:48:00Z",
+   "approvals": [],
+   "amount": 229600,
+   "postingDate": "2026-12-24",
+   "bankLast4": "5561",
+   "document": {
+    "name": "tp-20418.pdf",
+    "lines": [
+     {
+      "description": "Kraft bags, 12 oz",
+      "amount": 164600
+     },
+     {
+      "description": "Valve labels",
+      "amount": 65000
+     }
+    ]
+   },
+   "status": "PENDING",
+   "revision": 1
+  },
+  {
+   "id": "p-brightline-bank",
+   "vendorId": "brightline",
+   "billNumber": "BF-91766",
+   "billDate": "2026-12-23",
+   "dueDate": "2027-01-06",
+   "account": "5090",
+   "summary": "Asks for payment to a different bank account",
+   "rationale": "The bill looks normal, but the bank account is new. A changed account is a common sign of invoice fraud.",
+   "receivedAt": "2026-12-24T11:05:00Z",
+   "addedBy": "tom",
+   "approvals": [],
+   "amount": 65520,
+   "postingDate": "2026-12-24",
+   "bankLast4": "7731",
+   "document": {
+    "name": "BF-91766.pdf",
+    "lines": [
+     {
+      "description": "Deliveries, Dec 21 to 23",
+      "amount": 60050
+     },
+     {
+      "description": "Fuel surcharge",
+      "amount": 5470
+     }
+    ]
+   },
+   "status": "PENDING",
+   "revision": 1
+  },
+  {
+   "id": "p-alder-period",
+   "vendorId": "alder",
+   "billNumber": "2026-1031",
+   "billDate": "2026-11-28",
+   "dueDate": "2026-12-28",
+   "account": "5040",
+   "summary": "Dated in November, which is closed",
+   "rationale": "The bill arrived late. November is locked, so it needs a posting date in December.",
+   "receivedAt": "2026-12-23T16:30:00Z",
+   "approvals": [],
+   "amount": 150000,
+   "postingDate": "2026-11-28",
+   "bankLast4": "6390",
+   "document": {
+    "name": "2026-1031.pdf",
+    "lines": [
+     {
+      "description": "Quarterly bookkeeping review",
+      "amount": 150000
+     }
+    ]
+   },
+   "status": "PENDING",
+   "revision": 1
+  },
+  {
+   "id": "p-meridian",
+   "vendorId": "meridian",
+   "billNumber": "3307",
+   "billDate": "2026-12-22",
+   "dueDate": "2027-01-21",
+   "account": "5080",
+   "summary": "First bill from this vendor",
+   "rationale": "The bill describes a burner repair on the 15 kg roaster, so I chose Repairs & Maintenance.",
+   "receivedAt": "2026-12-24T13:42:00Z",
+   "approvals": [],
+   "amount": 128450,
+   "postingDate": "2026-12-24",
+   "bankLast4": "2951",
+   "document": {
+    "name": "3307.pdf",
+    "lines": [
+     {
+      "description": "Burner assembly",
+      "amount": 78450
+     },
+     {
+      "description": "Labor, 4 hours",
+      "amount": 50000
+     }
+    ]
+   },
+   "status": "PENDING",
+   "revision": 1
+  },
+  {
+   "id": "p-northline",
+   "vendorId": "northline",
+   "billNumber": "804-1221",
+   "billDate": "2026-12-21",
+   "dueDate": "2027-01-11",
+   "account": "5060",
+   "summary": "About 40% above the usual bill",
+   "rationale": "Gas use rose from 610 to 1,020 therms. The rate did not change.",
+   "receivedAt": "2026-12-24T09:20:00Z",
+   "approvals": [],
+   "amount": 164218,
+   "postingDate": "2026-12-24",
+   "bankLast4": "9034",
+   "document": {
+    "name": "804-1221.pdf",
+    "lines": [
+     {
+      "description": "Gas, 1,020 therms",
+      "amount": 121400
+     },
+     {
+      "description": "Electricity, 1,930 kWh",
+      "amount": 42818
+     }
+    ]
+   },
+   "status": "PENDING",
+   "revision": 1
+  },
+  {
+   "id": "p-vesper",
+   "vendorId": "vesper",
+   "billNumber": "VR-2208",
+   "billDate": "2026-12-18",
+   "dueDate": "2027-01-17",
+   "account": "1510",
+   "purchaseOrder": {
+    "number": "PO-118",
+    "amount": 1840000
+   },
+   "summary": "Sample roaster, matches PO-118",
+   "rationale": "The total matches the purchase order. It will last several years, so I recorded it as equipment, not an expense.",
+   "receivedAt": "2026-12-23T10:12:00Z",
+   "approvals": [
+    {
+     "by": "tom",
+     "at": "2026-12-23T15:40:00Z"
+    }
+   ],
+   "amount": 1840000,
+   "postingDate": "2026-12-24",
+   "bankLast4": "0483",
+   "document": {
+    "name": "VR-2208.pdf",
+    "lines": [
+     {
+      "description": "Sample roaster, 3 barrel",
+      "amount": 1715000
+     },
+     {
+      "description": "Delivery and setup",
+      "amount": 125000
+     }
+    ]
+   },
+   "status": "PENDING",
+   "revision": 1
+  },
+  {
+   "id": "p-cascadia",
+   "vendorId": "cascadia",
+   "billNumber": "CG-3590",
+   "billDate": "2026-12-22",
+   "dueDate": "2027-01-21",
+   "account": "1040",
+   "purchaseOrder": {
+    "number": "PO-121",
+    "amount": 1265000
+   },
+   "summary": "Larger holiday order, matches PO-121",
+   "rationale": "Bigger than usual, but it matches the purchase order for the January restock.",
+   "receivedAt": "2026-12-23T09:30:00Z",
+   "approvals": [],
+   "amount": 1265000,
+   "postingDate": "2026-12-24",
+   "bankLast4": "8810",
+   "document": {
+    "name": "CG-3590.pdf",
+    "lines": [
+     {
+      "description": "Ethiopia Guji, 20 bags",
+      "amount": 742000
+     },
+     {
+      "description": "Colombia Huila, 16 bags",
+      "amount": 523000
+     }
+    ]
+   },
+   "status": "PENDING",
+   "revision": 1
+  },
+  {
+   "id": "p-tidewater",
+   "vendorId": "tidewater",
+   "billNumber": "TP-20655",
+   "billDate": "2026-12-21",
+   "dueDate": "2027-01-20",
+   "account": "5050",
+   "summary": "Regular order, above the automatic limit",
+   "rationale": "Everything matches earlier orders. It only needs you because it is over 1,000.00.",
+   "receivedAt": "2026-12-22T14:05:00Z",
+   "approvals": [],
+   "amount": 231250,
+   "postingDate": "2026-12-24",
+   "bankLast4": "5561",
+   "document": {
+    "name": "TP-20655.pdf",
+    "lines": [
+     {
+      "description": "Kraft bags, 12 oz",
+      "amount": 166000
+     },
+     {
+      "description": "Valve labels",
+      "amount": 65250
+     }
+    ]
+   },
+   "status": "PENDING",
+   "revision": 1
+  },
+  {
+   "id": "p-quill",
+   "vendorId": "quill",
+   "billNumber": "Q-8010",
+   "billDate": "2026-12-19",
+   "dueDate": "2027-01-18",
+   "account": "5050",
+   "summary": "The lines do not add up to the total",
+   "rationale": "The bill says 151.40, but its lines add up to 142.40. Two digits may be swapped.",
+   "receivedAt": "2026-12-22T08:50:00Z",
+   "approvals": [],
+   "amount": 15140,
+   "postingDate": "2026-12-24",
+   "bankLast4": "",
+   "document": {
+    "name": "Q-8010.pdf",
+    "lines": [
+     {
+      "description": "Receipt rolls",
+      "amount": 8640
+     },
+     {
+      "description": "Shipping labels",
+      "amount": 5600
+     }
+    ]
+   },
+   "status": "PENDING",
+   "revision": 1
+  }
+ ],
+ "customers": [
+  {
+   "id": "juniper",
+   "name": "Juniper Hotels",
+   "termsDays": 30
+  },
+  {
+   "id": "parallel",
+   "name": "Parallel Cafe",
+   "termsDays": 30
+  },
+  {
+   "id": "oakline",
+   "name": "Oakline Grocers",
+   "termsDays": 30
+  },
+  {
+   "id": "bluebird",
+   "name": "Bluebird Market",
+   "termsDays": 14
+  },
+  {
+   "id": "halcyon",
+   "name": "Halcyon Offices",
+   "termsDays": 14
+  }
+ ],
+ "invoices": [
+  {
+   "customerId": "juniper",
+   "issueDate": "2026-10-06",
+   "dueDate": "2026-11-05",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "House blend, 5 lb bag",
+     "quantity": 60,
+     "unitPrice": 6200
+    },
+    {
+     "description": "Decaf, 5 lb bag",
+     "quantity": 18,
+     "unitPrice": 6000
+    }
+   ],
+   "id": "inv-juniper-2026-10-06",
+   "number": 1001,
+   "state": "ISSUED",
+   "preparedBy": "tom",
+   "payments": [
+    {
+     "id": "payment:inv-juniper-2026-10-06:1",
+     "on": "2026-10-28",
+     "amount": 518400,
+     "entryId": "je-28",
+     "bankLineId": "line-9"
+    }
+   ],
+   "credits": [],
+   "revision": 3,
+   "entryId": "je-10"
+  },
+  {
+   "customerId": "parallel",
+   "issueDate": "2026-10-21",
+   "dueDate": "2026-11-20",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "Espresso blend, 5 lb bag",
+     "quantity": 30,
+     "unitPrice": 6500
+    },
+    {
+     "description": "Paper filters, case",
+     "quantity": 5,
+     "unitPrice": 3900
+    }
+   ],
+   "id": "inv-parallel-2026-10-21",
+   "number": 1002,
+   "state": "ISSUED",
+   "preparedBy": "tom",
+   "payments": [
+    {
+     "id": "payment:inv-parallel-2026-10-21:1",
+     "on": "2026-11-12",
+     "amount": 231660,
+     "entryId": "je-55",
+     "bankLineId": "line-19"
+    }
+   ],
+   "credits": [],
+   "revision": 3,
+   "entryId": "je-23"
+  },
+  {
+   "customerId": "juniper",
+   "issueDate": "2026-11-05",
+   "dueDate": "2026-12-05",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "House blend, 5 lb bag",
+     "quantity": 62,
+     "unitPrice": 6200
+    },
+    {
+     "description": "Decaf, 5 lb bag",
+     "quantity": 20,
+     "unitPrice": 6000
+    }
+   ],
+   "id": "inv-juniper-2026-11-05",
+   "number": 1003,
+   "state": "ISSUED",
+   "preparedBy": "tom",
+   "payments": [
+    {
+     "id": "payment:inv-juniper-2026-11-05:1",
+     "on": "2026-11-27",
+     "amount": 544752,
+     "entryId": "je-72",
+     "bankLineId": "line-25"
+    }
+   ],
+   "credits": [],
+   "revision": 3,
+   "entryId": "je-45"
+  },
+  {
+   "customerId": "oakline",
+   "issueDate": "2026-11-19",
+   "dueDate": "2026-12-19",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "Retail bags, 12 oz",
+     "quantity": 600,
+     "unitPrice": 1230
+    }
+   ],
+   "id": "inv-oakline-2026-11-19",
+   "number": 1004,
+   "state": "ISSUED",
+   "preparedBy": "tom",
+   "payments": [
+    {
+     "id": "payment:inv-oakline-2026-11-19:1",
+     "on": "2026-12-14",
+     "amount": 797040,
+     "entryId": "je-104",
+     "bankLineId": "line-36"
+    }
+   ],
+   "credits": [],
+   "revision": 3,
+   "entryId": "je-64"
+  },
+  {
+   "customerId": "bluebird",
+   "issueDate": "2026-11-20",
+   "dueDate": "2026-12-04",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "Retail bags, 12 oz",
+     "quantity": 160,
+     "unitPrice": 1230
+    }
+   ],
+   "id": "inv-bluebird-2026-11-20",
+   "number": 1005,
+   "state": "ISSUED",
+   "preparedBy": "tom",
+   "payments": [],
+   "credits": [],
+   "revision": 1,
+   "entryId": "je-66"
+  },
+  {
+   "customerId": "parallel",
+   "issueDate": "2026-12-03",
+   "dueDate": "2027-01-02",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "Espresso blend, 5 lb bag",
+     "quantity": 31,
+     "unitPrice": 6500
+    },
+    {
+     "description": "Paper filters, case",
+     "quantity": 5,
+     "unitPrice": 3900
+    }
+   ],
+   "id": "inv-parallel-2026-12-03",
+   "number": 1006,
+   "state": "ISSUED",
+   "preparedBy": "tom",
+   "payments": [],
+   "credits": [],
+   "revision": 1,
+   "entryId": "je-84"
+  },
+  {
+   "customerId": "juniper",
+   "issueDate": "2026-12-08",
+   "dueDate": "2027-01-07",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "House blend, 5 lb bag",
+     "quantity": 64,
+     "unitPrice": 6200
+    },
+    {
+     "description": "Decaf, 5 lb bag",
+     "quantity": 20,
+     "unitPrice": 6000
+    }
+   ],
+   "id": "inv-juniper-2026-12-08",
+   "number": 1007,
+   "state": "ISSUED",
+   "preparedBy": "tom",
+   "payments": [],
+   "credits": [],
+   "revision": 1,
+   "entryId": "je-94"
+  },
+  {
+   "customerId": "oakline",
+   "issueDate": "2026-12-15",
+   "dueDate": "2027-01-14",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "Holiday gift box",
+     "quantity": 240,
+     "unitPrice": 2850
+    }
+   ],
+   "id": "inv-oakline-2026-12-15",
+   "number": 1008,
+   "state": "ISSUED",
+   "preparedBy": "tom",
+   "payments": [
+    {
+     "id": "payment:inv-oakline-2026-12-15:1",
+     "on": "2026-12-18",
+     "amount": 300000,
+     "entryId": "je-112",
+     "bankLineId": "line-38"
+    }
+   ],
+   "credits": [],
+   "revision": 3,
+   "entryId": "je-106"
+  },
+  {
+   "customerId": "parallel",
+   "issueDate": "2026-12-16",
+   "dueDate": "2027-01-15",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "Cold brew concentrate, case",
+     "quantity": 24,
+     "unitPrice": 4200
+    }
+   ],
+   "id": "inv-parallel-2026-12-16",
+   "number": 1009,
+   "state": "ISSUED",
+   "preparedBy": "tom",
+   "payments": [],
+   "credits": [],
+   "revision": 1,
+   "entryId": "je-107"
+  },
+  {
+   "customerId": "halcyon",
+   "issueDate": "2026-12-17",
+   "dueDate": "2026-12-31",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "Tasting for 30",
+     "quantity": 1,
+     "unitPrice": 45000
+    }
+   ],
+   "id": "inv-halcyon-2026-12-17",
+   "number": 1010,
+   "state": "ISSUED",
+   "preparedBy": "tom",
+   "payments": [
+    {
+     "id": "payment:inv-halcyon-2026-12-17:1",
+     "on": "2026-12-21",
+     "amount": 48600,
+     "entryId": "je-115"
+    }
+   ],
+   "credits": [],
+   "revision": 2,
+   "entryId": "je-109"
+  },
+  {
+   "customerId": "halcyon",
+   "issueDate": "2026-12-24",
+   "dueDate": "2027-01-07",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "Office coffee plan, January",
+     "quantity": 1,
+     "unitPrice": 68000
+    },
+    {
+     "description": "Grinder rental, January",
+     "quantity": 2,
+     "unitPrice": 4500
+    }
+   ],
+   "id": "inv-halcyon",
+   "number": null,
+   "state": "DRAFT",
+   "preparedBy": "agent-billing",
+   "payments": [],
+   "credits": [],
+   "revision": 1,
+   "note": "Halcyon signed the monthly plan on December 21. This is the first month, priced from the signed order."
+  },
+  {
+   "customerId": "parallel",
+   "issueDate": "2026-12-24",
+   "dueDate": "2027-01-23",
+   "taxBps": 800,
+   "items": [
+    {
+     "description": "Espresso blend, 5 lb bag",
+     "quantity": 28,
+     "unitPrice": 6500
+    }
+   ],
+   "id": "inv-parallel",
+   "number": null,
+   "state": "DRAFT",
+   "preparedBy": "tom",
+   "payments": [],
+   "credits": [],
+   "revision": 1
+  }
+ ],
+ "lastInvoice": 1010,
+ "bankBalance": 18770932,
+ "bankLines": [
+  {
+   "id": "line-1",
+   "on": "2026-10-02",
+   "description": "HARBOR POINT PROPERTIES HP-1009",
+   "amount": -620000,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-HP-1009"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-10-02T10:00:00Z",
+    "entryIds": [
+     "je-6"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-2",
+   "on": "2026-10-05",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1153411,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-1"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-10-05T10:00:00Z",
+    "entryIds": [
+     "je-8"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-3",
+   "on": "2026-10-10",
+   "description": "LOOM HOSTING LH-55120",
+   "amount": -28900,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-LH-55120"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-10-10T10:00:00Z",
+    "entryIds": [
+     "je-14"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-4",
+   "on": "2026-10-12",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1194854,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-2"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-10-12T10:00:00Z",
+    "entryIds": [
+     "je-15"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-5",
+   "on": "2026-10-17",
+   "description": "BRIGHTLINE FREIGHT BF-90112",
+   "amount": -63180,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-BF-90112"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-10-17T10:00:00Z",
+    "entryIds": [
+     "je-20"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-6",
+   "on": "2026-10-19",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1129645,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-3"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-10-19T10:00:00Z",
+    "entryIds": [
+     "je-21"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-7",
+   "on": "2026-10-23",
+   "description": "MONTHLY SERVICE FEE",
+   "amount": -1800,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "account",
+     "account": "5100"
+    },
+    "by": "tom",
+    "at": "2026-10-23T10:00:00Z",
+    "entryIds": [
+     "je-24"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-8",
+   "on": "2026-10-26",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1267564,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-4"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-10-26T10:00:00Z",
+    "entryIds": [
+     "je-26"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-9",
+   "on": "2026-10-29",
+   "description": "ACH JUNIPER HOTELS",
+   "amount": 518400,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment:inv-juniper-2026-10-06:1"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-10-29T10:00:00Z",
+    "entryIds": [
+     "je-30"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-10",
+   "on": "2026-10-30",
+   "description": "CASCADIA GREEN IMPORTERS CG-3391",
+   "amount": -836000,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-CG-3391"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-10-30T10:00:00Z",
+    "entryIds": [
+     "je-33"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-11",
+   "on": "2026-10-31",
+   "description": "NORTHLINE POWER & GAS 804-1021",
+   "amount": -116230,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-804-1021"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-10-31T10:00:00Z",
+    "entryIds": [
+     "je-36"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-12",
+   "on": "2026-10-31",
+   "description": "BRIGHTLINE FREIGHT BF-90388",
+   "amount": -64720,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-BF-90388"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-10-31T10:00:00Z",
+    "entryIds": [
+     "je-37"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-13",
+   "on": "2026-11-02",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1245113,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-5"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-02T10:00:00Z",
+    "entryIds": [
+     "je-39"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-14",
+   "on": "2026-11-03",
+   "description": "HARBOR POINT PROPERTIES HP-1010",
+   "amount": -620000,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-HP-1010"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-03T10:00:00Z",
+    "entryIds": [
+     "je-41"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-15",
+   "on": "2026-11-05",
+   "description": "TIDEWATER PACKAGING TP-19877",
+   "amount": -226450,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-TP-19877"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-05T10:00:00Z",
+    "entryIds": [
+     "je-46"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-16",
+   "on": "2026-11-09",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1307985,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-6"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-09T10:00:00Z",
+    "entryIds": [
+     "je-49"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-17",
+   "on": "2026-11-11",
+   "description": "QUILL OFFICE SUPPLY Q-7702",
+   "amount": -13415,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-Q-7702"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-11T10:00:00Z",
+    "entryIds": [
+     "je-52"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-18",
+   "on": "2026-11-11",
+   "description": "LOOM HOSTING LH-56044",
+   "amount": -28900,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-LH-56044"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-11T10:00:00Z",
+    "entryIds": [
+     "je-53"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-19",
+   "on": "2026-11-13",
+   "description": "ACH PARALLEL CAFE",
+   "amount": 231660,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment:inv-parallel-2026-10-21:1"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-13T10:00:00Z",
+    "entryIds": [
+     "je-58"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-20",
+   "on": "2026-11-16",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1262401,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-7"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-16T10:00:00Z",
+    "entryIds": [
+     "je-60"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-21",
+   "on": "2026-11-18",
+   "description": "BRIGHTLINE FREIGHT BF-90741",
+   "amount": -65510,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-BF-90741"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-18T10:00:00Z",
+    "entryIds": [
+     "je-62"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-22",
+   "on": "2026-11-21",
+   "description": "ALDER & MOSS LLP 2026-0917",
+   "amount": -150000,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-2026-0917"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-21T10:00:00Z",
+    "entryIds": [
+     "je-68"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-23",
+   "on": "2026-11-23",
+   "description": "MONTHLY SERVICE FEE",
+   "amount": -1800,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "account",
+     "account": "5100"
+    },
+    "by": "tom",
+    "at": "2026-11-23T10:00:00Z",
+    "entryIds": [
+     "je-69"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-24",
+   "on": "2026-11-23",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1352350,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-8"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-23T10:00:00Z",
+    "entryIds": [
+     "je-70"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-25",
+   "on": "2026-11-28",
+   "description": "ACH JUNIPER HOTELS",
+   "amount": 544752,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment:inv-juniper-2026-11-05:1"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-28T10:00:00Z",
+    "entryIds": [
+     "je-73"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-26",
+   "on": "2026-11-30",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1380450,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-9"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-11-30T10:00:00Z",
+    "entryIds": [
+     "je-75"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-27",
+   "on": "2026-12-02",
+   "description": "CASCADIA GREEN IMPORTERS CG-3458",
+   "amount": -851200,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-CG-3458"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-02T10:00:00Z",
+    "entryIds": [
+     "je-79"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-28",
+   "on": "2026-12-02",
+   "description": "BRIGHTLINE FREIGHT BF-91020",
+   "amount": -63940,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-BF-91020"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-02T10:00:00Z",
+    "entryIds": [
+     "je-81"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-29",
+   "on": "2026-12-03",
+   "description": "NORTHLINE POWER & GAS 804-1121",
+   "amount": -119875,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-804-1121"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-03T10:00:00Z",
+    "entryIds": [
+     "je-85"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-30",
+   "on": "2026-12-03",
+   "description": "HARBOR POINT PROPERTIES HP-1011",
+   "amount": -620000,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-HP-1011"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-03T10:00:00Z",
+    "entryIds": [
+     "je-86"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-31",
+   "on": "2026-12-05",
+   "description": "TIDEWATER PACKAGING TP-20102",
+   "amount": -231800,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-TP-20102"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-05T10:00:00Z",
+    "entryIds": [
+     "je-91"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-32",
+   "on": "2026-12-07",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1329705,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-10"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-07T10:00:00Z",
+    "entryIds": [
+     "je-92"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-33",
+   "on": "2026-12-09",
+   "description": "QUILL OFFICE SUPPLY Q-7815",
+   "amount": -14090,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-Q-7815"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-09T10:00:00Z",
+    "entryIds": [
+     "je-97"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-34",
+   "on": "2026-12-12",
+   "description": "LOOM HOSTING LH-57003",
+   "amount": -28900,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-LH-57003"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-12T10:00:00Z",
+    "entryIds": [
+     "je-102"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-35",
+   "on": "2026-12-14",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1415027,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-11"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-14T10:00:00Z",
+    "entryIds": [
+     "je-103"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-36",
+   "on": "2026-12-15",
+   "description": "ACH OAKLINE GROCERS",
+   "amount": 797040,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment:inv-oakline-2026-11-19:1"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-15T10:00:00Z",
+    "entryIds": [
+     "je-105"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-37",
+   "on": "2026-12-17",
+   "description": "BRIGHTLINE FREIGHT BF-91388",
+   "amount": -64285,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment-bill-BF-91388"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-17T10:00:00Z",
+    "entryIds": [
+     "je-110"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-38",
+   "on": "2026-12-19",
+   "description": "ACH OAKLINE GROCERS",
+   "amount": 300000,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "payment:inv-oakline-2026-12-15:1"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-19T10:00:00Z",
+    "entryIds": [
+     "je-113"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-39",
+   "on": "2026-12-21",
+   "description": "CARD PROCESSOR PAYOUT",
+   "amount": 1459636,
+   "revision": 2,
+   "match": {
+    "how": {
+     "kind": "clearing",
+     "itemIds": [
+      "cards-12"
+     ],
+     "acceptFee": false
+    },
+    "by": "agent-bank",
+    "at": "2026-12-21T10:00:00Z",
+    "entryIds": [
+     "je-114"
+    ],
+    "createdPayments": []
+   }
+  },
+  {
+   "id": "line-40",
+   "on": "2026-12-21",
+   "description": "TRANSFER REF 88213",
+   "amount": 64000,
+   "revision": 1
+  },
+  {
+   "id": "line-41",
+   "on": "2026-12-22",
+   "description": "ACH PARALLEL CAFE INV 1006 1009",
+   "amount": 347544,
+   "revision": 1
+  },
+  {
+   "id": "line-42",
+   "on": "2026-12-23",
+   "description": "CARD PAYMENT HALCYON",
+   "amount": 47190,
+   "revision": 1
+  },
+  {
+   "id": "line-43",
+   "on": "2026-12-23",
+   "description": "WIRE IN OAKLINE GROCERS INV 1008",
+   "amount": 430000,
+   "revision": 1
+  },
+  {
+   "id": "line-44",
+   "on": "2026-12-23",
+   "description": "MONTHLY SERVICE FEE",
+   "amount": -1800,
+   "revision": 1
+  }
+ ],
+ "cardBatches": [
+  {
+   "id": "cards-1",
+   "on": "2026-10-02",
+   "amount": 1184200,
+   "fee": 30789,
+   "entryId": "je-5",
+   "bankLineId": "line-2"
+  },
+  {
+   "id": "cards-2",
+   "on": "2026-10-09",
+   "amount": 1226750,
+   "fee": 31896,
+   "entryId": "je-12",
+   "bankLineId": "line-4"
+  },
+  {
+   "id": "cards-3",
+   "on": "2026-10-16",
+   "amount": 1159800,
+   "fee": 30155,
+   "entryId": "je-18",
+   "bankLineId": "line-6"
+  },
+  {
+   "id": "cards-4",
+   "on": "2026-10-23",
+   "amount": 1301400,
+   "fee": 33836,
+   "entryId": "je-25",
+   "bankLineId": "line-8"
+  },
+  {
+   "id": "cards-5",
+   "on": "2026-10-30",
+   "amount": 1278350,
+   "fee": 33237,
+   "entryId": "je-32",
+   "bankLineId": "line-13"
+  },
+  {
+   "id": "cards-6",
+   "on": "2026-11-06",
+   "amount": 1342900,
+   "fee": 34915,
+   "entryId": "je-47",
+   "bankLineId": "line-16"
+  },
+  {
+   "id": "cards-7",
+   "on": "2026-11-13",
+   "amount": 1296100,
+   "fee": 33699,
+   "entryId": "je-57",
+   "bankLineId": "line-20"
+  },
+  {
+   "id": "cards-8",
+   "on": "2026-11-20",
+   "amount": 1388450,
+   "fee": 36100,
+   "entryId": "je-65",
+   "bankLineId": "line-24"
+  },
+  {
+   "id": "cards-9",
+   "on": "2026-11-27",
+   "amount": 1417300,
+   "fee": 36850,
+   "entryId": "je-71",
+   "bankLineId": "line-26"
+  },
+  {
+   "id": "cards-10",
+   "on": "2026-12-04",
+   "amount": 1365200,
+   "fee": 35495,
+   "entryId": "je-88",
+   "bankLineId": "line-32"
+  },
+  {
+   "id": "cards-11",
+   "on": "2026-12-11",
+   "amount": 1452800,
+   "fee": 37773,
+   "entryId": "je-100",
+   "bankLineId": "line-35"
+  },
+  {
+   "id": "cards-12",
+   "on": "2026-12-18",
+   "amount": 1498600,
+   "fee": 38964,
+   "entryId": "je-111",
+   "bankLineId": "line-39"
+  }
+ ],
+ "billPayments": [
+  {
+   "id": "payment-bill-HP-1009",
+   "billId": "bill-HP-1009",
+   "on": "2026-10-01",
+   "amount": 620000,
+   "entryId": "je-4",
+   "bankLineId": "line-1"
+  },
+  {
+   "id": "payment-bill-LH-55120",
+   "billId": "bill-LH-55120",
+   "on": "2026-10-09",
+   "amount": 28900,
+   "entryId": "je-13",
+   "bankLineId": "line-3"
+  },
+  {
+   "id": "payment-bill-BF-90112",
+   "billId": "bill-BF-90112",
+   "on": "2026-10-16",
+   "amount": 63180,
+   "entryId": "je-19",
+   "bankLineId": "line-5"
+  },
+  {
+   "id": "payment-bill-CG-3391",
+   "billId": "bill-CG-3391",
+   "on": "2026-10-29",
+   "amount": 836000,
+   "entryId": "je-31",
+   "bankLineId": "line-10"
+  },
+  {
+   "id": "payment-bill-804-1021",
+   "billId": "bill-804-1021",
+   "on": "2026-10-30",
+   "amount": 116230,
+   "entryId": "je-34",
+   "bankLineId": "line-11"
+  },
+  {
+   "id": "payment-bill-BF-90388",
+   "billId": "bill-BF-90388",
+   "on": "2026-10-30",
+   "amount": 64720,
+   "entryId": "je-35",
+   "bankLineId": "line-12"
+  },
+  {
+   "id": "payment-bill-HP-1010",
+   "billId": "bill-HP-1010",
+   "on": "2026-11-02",
+   "amount": 620000,
+   "entryId": "je-40",
+   "bankLineId": "line-14"
+  },
+  {
+   "id": "payment-bill-TP-19877",
+   "billId": "bill-TP-19877",
+   "on": "2026-11-04",
+   "amount": 226450,
+   "entryId": "je-43",
+   "bankLineId": "line-15"
+  },
+  {
+   "id": "payment-bill-Q-7702",
+   "billId": "bill-Q-7702",
+   "on": "2026-11-10",
+   "amount": 13415,
+   "entryId": "je-50",
+   "bankLineId": "line-17"
+  },
+  {
+   "id": "payment-bill-LH-56044",
+   "billId": "bill-LH-56044",
+   "on": "2026-11-10",
+   "amount": 28900,
+   "entryId": "je-51",
+   "bankLineId": "line-18"
+  },
+  {
+   "id": "payment-bill-BF-90741",
+   "billId": "bill-BF-90741",
+   "on": "2026-11-17",
+   "amount": 65510,
+   "entryId": "je-61",
+   "bankLineId": "line-21"
+  },
+  {
+   "id": "payment-bill-2026-0917",
+   "billId": "bill-2026-0917",
+   "on": "2026-11-20",
+   "amount": 150000,
+   "entryId": "je-67",
+   "bankLineId": "line-22"
+  },
+  {
+   "id": "payment-bill-CG-3458",
+   "billId": "bill-CG-3458",
+   "on": "2026-12-01",
+   "amount": 851200,
+   "entryId": "je-77",
+   "bankLineId": "line-27"
+  },
+  {
+   "id": "payment-bill-BF-91020",
+   "billId": "bill-BF-91020",
+   "on": "2026-12-01",
+   "amount": 63940,
+   "entryId": "je-78",
+   "bankLineId": "line-28"
+  },
+  {
+   "id": "payment-bill-804-1121",
+   "billId": "bill-804-1121",
+   "on": "2026-12-02",
+   "amount": 119875,
+   "entryId": "je-80",
+   "bankLineId": "line-29"
+  },
+  {
+   "id": "payment-bill-HP-1011",
+   "billId": "bill-HP-1011",
+   "on": "2026-12-02",
+   "amount": 620000,
+   "entryId": "je-82",
+   "bankLineId": "line-30"
+  },
+  {
+   "id": "payment-bill-TP-20102",
+   "billId": "bill-TP-20102",
+   "on": "2026-12-04",
+   "amount": 231800,
+   "entryId": "je-89",
+   "bankLineId": "line-31"
+  },
+  {
+   "id": "payment-bill-Q-7815",
+   "billId": "bill-Q-7815",
+   "on": "2026-12-08",
+   "amount": 14090,
+   "entryId": "je-95",
+   "bankLineId": "line-33"
+  },
+  {
+   "id": "payment-bill-SB-212",
+   "billId": "bill-SB-212",
+   "on": "2026-12-10",
+   "amount": 95000,
+   "entryId": "je-99"
+  },
+  {
+   "id": "payment-bill-LH-57003",
+   "billId": "bill-LH-57003",
+   "on": "2026-12-11",
+   "amount": 28900,
+   "entryId": "je-101",
+   "bankLineId": "line-34"
+  },
+  {
+   "id": "payment-bill-BF-91388",
+   "billId": "bill-BF-91388",
+   "on": "2026-12-16",
+   "amount": 64285,
+   "entryId": "je-108",
+   "bankLineId": "line-37"
+  }
+ ]
+}

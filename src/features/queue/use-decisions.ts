@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import { useLedger } from "@/data/use-ledger";
 import { type Proposal, type ProposalTerms, vendorName } from "@/ledger/books";
 import type { Outcome } from "@/ledger/commands";
@@ -17,28 +17,23 @@ export interface ApprovalExtras {
 export function useDecisions() {
   const { books, run } = useLedger();
   const { show } = useToasts();
-  // A toast outlives the render that made it, and its Undo must act on the books as they are by then.
-  const latestRun = useRef(run);
-  useEffect(() => {
-    latestRun.current = run;
-  }, [run]);
 
   const refuse = useCallback((message: string) => show({ text: message, tone: "problem" }), [show]);
 
   const undo = useCallback(
     (proposal: Proposal) => {
-      const result = latestRun.current({ type: "undo", proposalId: proposal.id, revision: proposal.revision });
+      const result = run({ type: "undo", proposalId: proposal.id, revision: proposal.revision });
       if (!result.ok) return refuse(result.error.message);
       const { value } = result;
       const reversed = value.kind === "reopened" && value.reversal;
       show({ text: reversed ? `Back in the queue. Entry ${reversed.number} reverses the posting.` : "Back in the queue." });
     },
-    [refuse, show],
+    [refuse, run, show],
   );
 
   const announce = useCallback(
     (outcome: Outcome) => {
-      if (outcome.kind === "reversed" || outcome.kind === "reopened") return;
+      if (outcome.kind !== "posted" && outcome.kind !== "awaiting_second" && outcome.kind !== "rejected") return;
       const { proposal } = outcome;
       const name = books ? vendorName(books, proposal.vendorId) : "Bill";
       const text = {

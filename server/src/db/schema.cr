@@ -1,0 +1,331 @@
+require "azu/cql"
+
+module Northstar
+  # `northstar migrate` works as the owner of the tables. Everything else has a role of its own that owns none of them.
+  def self.database_url : String
+    owner = Azu::Env.fetch?("MIGRATION_DATABASE_URL") if ARGV.first? == "migrate"
+    owner || Azu::Env.fetch("DATABASE_URL", "postgres://northstar@127.0.0.1:5432/northstar_development")
+  end
+
+  # The tables as queries see them. Constraints and triggers live in the migrations.
+  DATABASE = Azu::CQL.schema :northstar, database_url do
+    table :organizations do
+      primary :id, Int64
+      text :name
+      bigint :auto_limit_cents
+      integer :min_confidence
+      bigint :dual_approval_above_cents
+      integer :sales_tax_bps
+      bigint :bank_opening_cents
+      bigint :bank_balance_cents
+      integer :invoices_before
+      timestamptz :fixed_now, null: true
+      boolean :auto_post
+      boolean :auto_match
+      boolean :send_reminders
+    end
+
+    table :people do
+      bigint :org_id
+      text :id
+      text :name
+      text :role
+      text :kind
+      text :access, null: true
+      text :email, null: true
+      timestamptz :left_at, null: true
+      timestamptz :joined_at, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :logins do
+      bigint :org_id
+      text :person_id
+      text :password_digest
+      text :totp_secret, null: true
+      bigint :totp_step
+      primary_key [:org_id, :person_id]
+    end
+
+    table :recovery_codes do
+      bigint :org_id
+      text :person_id
+      text :digest
+      primary_key [:org_id, :person_id, :digest]
+    end
+
+    table :links do
+      bigint :org_id
+      text :person_id
+      text :kind
+      text :digest
+      timestamptz :expires_at
+      primary_key [:org_id, :person_id]
+    end
+
+    table :access_tokens do
+      primary :digest, String, auto_increment: false
+      bigint :org_id
+      text :person_id
+      timestamptz :expires_at
+    end
+
+    table :accounts do
+      bigint :org_id
+      text :code
+      text :name
+      text :category
+      text :normal_side
+      primary_key [:org_id, :code]
+    end
+
+    table :accounting_periods do
+      bigint :org_id
+      date :start_date
+      date :end_date
+      text :status
+      primary_key [:org_id, :start_date]
+    end
+
+    table :vendors do
+      bigint :org_id
+      text :id
+      text :name
+      text :bank_last4
+      json :bank_changes, default: "[]"
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :customers do
+      bigint :org_id
+      text :id
+      text :name
+      integer :terms_days
+      text :email, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :journal_entries do
+      bigint :org_id
+      text :id
+      bigint :number
+      date :posting_date
+      text :source_type
+      text :source_id
+      text :description
+      text :actor_id
+      text :idempotency_key
+      text :reverses_id, null: true
+      timestamptz :posted_at
+      integer :line_count
+      bigint :total_cents
+      primary_key [:org_id, :id]
+    end
+
+    table :journal_lines do
+      bigint :org_id
+      text :entry_id
+      integer :line
+      text :account
+      bigint :debit_cents
+      bigint :credit_cents
+      date :posting_date, null: true
+      bigint :entry_number, null: true
+      primary_key [:org_id, :entry_id, :line]
+    end
+
+    table :account_balances do
+      bigint :org_id
+      text :account
+      bigint :balance_cents
+      primary_key [:org_id, :account]
+    end
+
+    table :bills do
+      bigint :org_id
+      text :id
+      text :vendor_id
+      text :number
+      date :bill_date
+      date :due_date
+      bigint :amount_cents
+      bigint :paid_cents
+      text :account
+      boolean :voided
+      text :entry_id
+      text :proposal_id, null: true
+      integer :revision
+      boolean :opening, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :proposals do
+      bigint :org_id
+      text :id
+      text :vendor_id
+      text :bill_number
+      date :bill_date
+      bigint :amount_cents
+      text :account
+      date :posting_date
+      date :due_date
+      text :summary
+      text :rationale
+      timestamptz :received_at
+      json :document
+      text :bank_last4
+      json :purchase_order, null: true
+      text :status
+      text :bank_verified_by, null: true
+      json :rejection, null: true
+      timestamptz :decided_at, null: true
+      text :bill_id, null: true
+      integer :revision
+      text :added_by, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :proposal_approvals do
+      bigint :org_id
+      text :proposal_id
+      text :person_id
+      timestamptz :approved_at
+      bigint :position, null: true
+      primary_key [:org_id, :proposal_id, :person_id]
+    end
+
+    table :bank_lines do
+      bigint :org_id
+      text :id
+      date :on_date
+      bigint :amount_cents
+      text :description
+      json :match, null: true
+      integer :revision
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :card_batches do
+      bigint :org_id
+      text :id
+      date :on_date
+      bigint :amount_cents
+      bigint :fee_cents
+      text :entry_id
+      text :bank_line_id, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :bill_payments do
+      bigint :org_id
+      text :id
+      text :bill_id
+      date :on_date
+      bigint :amount_cents
+      text :entry_id
+      text :bank_line_id, null: true
+      text :reversal_id, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :invoices do
+      bigint :org_id
+      text :id
+      integer :number, null: true
+      text :reference, null: true
+      text :state
+      text :customer_id
+      date :issue_date
+      date :due_date
+      json :items
+      integer :tax_bps
+      text :prepared_by
+      text :note, null: true
+      text :entry_id, null: true
+      bigint :total_cents
+      bigint :paid_cents
+      bigint :credited_cents
+      integer :revision
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :invoice_payments do
+      bigint :org_id
+      text :id
+      text :invoice_id
+      date :on_date
+      bigint :amount_cents
+      text :entry_id
+      text :bank_line_id, null: true
+      text :reversal_id, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :credit_notes do
+      bigint :org_id
+      text :id
+      text :invoice_id
+      date :on_date
+      bigint :amount_cents
+      text :reason
+      text :entry_id
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :documents do
+      bigint :org_id
+      text :id
+      text :name
+      text :media_type
+      blob :content
+      text :digest
+      text :status
+      text :problem, null: true
+      json :bill, null: true
+      text :run_id, null: true
+      text :proposal_id, null: true
+      text :added_by
+      timestamptz :added_at
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :job_outbox do
+      primary :id, Int64
+      bigint :org_id
+      text :kind
+      text :key
+      json :input
+      integer :attempts, null: true
+      timestamptz :added_at, null: true
+      timestamptz :hand_over_at, null: true
+      timestamptz :done_at, null: true
+    end
+
+    table :commands do
+      bigint :org_id
+      text :key
+      text :actor_id
+      json :command
+      json :outcome
+      timestamptz :done_at
+      bigint :position, null: true
+      primary_key [:org_id, :key]
+    end
+  end
+
+  def self.migrator : CQL::Migrator
+    DATABASE.migrator(CQL::MigratorConfig.new(auto_sync: false))
+  end
+end

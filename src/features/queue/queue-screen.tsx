@@ -4,7 +4,8 @@ import { ChevronRight } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { useSampleSession } from "@/data/sample-session";
+import { useSession } from "@/data/session";
+import { useLedger } from "@/data/use-ledger";
 import { type Books, vendorName } from "@/ledger/books";
 import { type Action, useActions } from "@/features/command/actions";
 import { CollapsingRow } from "@/features/shared/collapsing-row";
@@ -14,17 +15,33 @@ import { useRowFocus } from "@/features/shared/use-row-focus";
 import { cx } from "@/ui/cx";
 import { SETTLE } from "@/ui/motion";
 import { EmptyState } from "@/ui/states";
-import { type QueueItem, groupQueue } from "./groups";
+import { type QueueItem, groupQueue, needsALook } from "./groups";
+import { AddBill, IncomingBills } from "./incoming-bills";
 import { type DrawerIntent, ProposalDrawer } from "./proposal-drawer";
 import { QueueRow } from "./queue-row";
 import { useDecisions } from "./use-decisions";
+import { useIncomingBills } from "./use-incoming-bills";
+
+const BUTTON_LINK = "inline-flex h-9 items-center rounded-lg border border-line-strong bg-surface px-3 font-medium transition hover:bg-selected";
 
 export function QueueScreen() {
-  return <Page title="Queue">{(books) => <Queue books={books} />}</Page>;
+  const incoming = useIncomingBills();
+  return (
+    <Page title="Queue" aside={incoming && <AddBill onAdd={incoming.add} />}>
+      {(books) => (
+        <>
+          {incoming && <IncomingBills sending={incoming.sending} documents={books.documents} onDecide={(document, what) => void incoming.decide(document, what)} />}
+          <Queue books={books} isExpecting={(incoming?.sending.length ?? 0) + books.documents.length > 0} />
+        </>
+      )}
+    </Page>
+  );
 }
 
-function Queue({ books }: { readonly books: Books }) {
-  const { actor } = useSampleSession();
+function Queue({ books, isExpecting }: { readonly books: Books; readonly isExpecting: boolean }) {
+  const { actor, client } = useSession();
+  const mayBringBalances = actor.access === "OWNER" && client.work !== undefined;
+  const { mayChange } = useLedger();
   const { approve, refuse } = useDecisions();
   const { id: openId, open, close } = useOpenItem("proposal");
   const [intent, setIntent] = useState<DrawerIntent>("read");
@@ -59,7 +76,7 @@ function Queue({ books }: { readonly books: Books }) {
     };
     if (items.length === 0) return [];
     // An open drawer offers its own decisions, about the bill it shows.
-    if (openId) return moves;
+    if (openId || !mayChange) return moves;
     const isReady = () => focused() !== undefined;
     return [
       ...moves,
@@ -69,7 +86,7 @@ function Queue({ books }: { readonly books: Books }) {
           const item = here();
           if (!item) return;
           // Anything that needs a judgement is opened, not approved from a distance.
-          if (item.assessment.tier === 3 || item.approvedByMe) return openAs(item.proposal.id, "read");
+          if (needsALook(item)) return openAs(item.proposal.id, "read");
           const result = approve(item.proposal);
           if (!result.ok) return refuse(result.error.message);
           requestAnimationFrame(() => requestAnimationFrame(restore));
@@ -78,18 +95,18 @@ function Queue({ books }: { readonly books: Books }) {
       { id: "edit", label: "Edit", shortcut: "E", group: "Here", isReady, run: withRow("edit") },
       { id: "reject", label: "Reject", shortcut: "R", group: "Here", isReady, run: withRow("reject") },
     ];
-  }, [items, openId, moves, focused, openAs, approve, refuse, restore]);
+  }, [items, openId, mayChange, moves, focused, openAs, approve, refuse, restore]);
   useActions(actions);
 
-  const row = ({ proposal, assessment }: QueueItem) => (
+  const row = ({ proposal, assessment, secondPerson }: QueueItem) => (
     <CollapsingRow key={proposal.id}>
       <QueueRow
         ref={register(proposal.id)}
         vendor={vendorName(books, proposal.vendorId)}
         proposal={proposal}
         amount={proposal.amount}
-        isStopped={assessment.tier === 3}
-        approvals={assessment.approvalsRequired === 2 ? proposal.approvals.length : undefined}
+        stop={assessment.stops[0]}
+        approvals={secondPerson || proposal.approvals.length > 0 ? proposal.approvals.length : undefined}
         isOpen={openId === proposal.id}
         onOpen={() => openAs(proposal.id, "read")}
         onFocus={() => remember(proposal.id)}
@@ -99,18 +116,22 @@ function Queue({ books }: { readonly books: Books }) {
 
   return (
     <>
-      {stopped.length + yours.length === 0 && (
+      {stopped.length + yours.length === 0 && !isExpecting && (books.lastEntry === 0 && mayBringBalances ? (
+        <EmptyState title="Your books are empty" action={<Link href="/opening" className={BUTTON_LINK}>Bring opening balances</Link>}>
+          Start with what the company has and owes. Or add a bill, and it appears here.
+        </EmptyState>
+      ) : (
         <EmptyState
           title="All caught up"
           action={
-            <Link href="/ledger" className="inline-flex h-9 items-center rounded-lg border border-line-strong bg-surface px-3 font-medium transition hover:bg-selected">
+            <Link href="/ledger" className={BUTTON_LINK}>
               See what was posted
             </Link>
           }
         >
           Nothing needs a decision. New bills appear here when the agent is not sure enough to post them.
         </EmptyState>
-      )}
+      ))}
       <Group title="Stopped" items={stopped} row={row} />
       <Group title="Needs your decision" items={yours} row={row} />
       <Group title="Waiting for someone else" items={waiting} row={row} />

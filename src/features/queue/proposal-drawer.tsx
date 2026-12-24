@@ -3,24 +3,26 @@
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { TODAY } from "@/data/clock";
-import { useSampleSession } from "@/data/sample-session";
+import { today } from "@/data/clock";
+import { useSession } from "@/data/session";
+import { useLedger, useOpened } from "@/data/use-ledger";
 import { type Books, type Proposal, findById, personName, vendorName } from "@/ledger/books";
 import { ZERO, formatMoney } from "@/ledger/money";
-import { assess, billLines, findStops } from "@/ledger/policy";
+import { type SecondPerson, assess, bankChangeOf, billLines, findStops } from "@/ledger/policy";
 import { type Action, useActions } from "@/features/command/actions";
 import { Facts, Section } from "@/features/shared/facts";
 import { dateTime, dueLabel, shortDate } from "@/features/shared/format";
 import { JournalPreview } from "@/features/shared/journal-preview";
+import { Missing } from "@/features/shared/missing";
 import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { SETTLE } from "@/ui/motion";
 import { Drawer, DrawerLayout } from "@/ui/sheet";
-import { EmptyState } from "@/ui/states";
 import { EditForm } from "./edit-form";
 import { Evidence } from "./evidence";
-import { StopNotice } from "./stop-notice";
+import { whyNotAlone } from "./groups";
+import { BankNote, DoubtNotice, StopNotice } from "./stop-notice";
 import { useDecisions } from "./use-decisions";
 import { useDraft } from "./use-draft";
 
@@ -35,13 +37,12 @@ interface ProposalDrawerProps {
 }
 
 export function ProposalDrawer({ books, id, intent, onClose, onClosed }: ProposalDrawerProps) {
+  const state = useOpened("proposals", id);
   const proposal = id ? findById(books.proposals, id) : undefined;
   return (
     <Drawer open={id !== null} onClose={onClose} onClosed={onClosed}>
       {!proposal ? (
-        <DrawerLayout title="Not found">
-          <EmptyState title="This proposal does not exist">The link may come from other sample data.</EmptyState>
-        </DrawerLayout>
+        <Missing state={state} title="This proposal does not exist" />
       ) : proposal.status === "PENDING" ? (
         // A new version is a new review: whatever was typed against the old one is dropped.
         <Review key={`${proposal.id}-${proposal.revision}`} books={books} proposal={proposal} intent={intent} onDone={onClose} />
@@ -62,7 +63,8 @@ interface ReviewProps {
 }
 
 function Review({ books, proposal, intent, onDone }: ReviewProps) {
-  const { actor } = useSampleSession();
+  const { actor } = useSession();
+  const { mayChange } = useLedger();
   const { approve, reject, undo, refuse } = useDecisions();
   const [mode, setMode] = useState<DrawerIntent>(intent);
   const [bankConfirmed, setBankConfirmed] = useState(false);
@@ -71,13 +73,17 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
   const isDone = useRef(false);
 
   const vendor = vendorName(books, proposal.vendorId);
+  const vendorOnFile = findById(books.vendors, proposal.vendorId);
   const live: Proposal = { ...proposal, ...draft.terms };
   const assessment = assess(books, live);
   const duplicate = assessment.stops.find((stop) => stop.kind === "duplicate");
-  const isBlocked = !draft.terms || findStops(books, bankConfirmed ? { ...live, bankVerifiedBy: actor.id } : live).length > 0;
+  const isBlocked = !draft.terms || draft.errors.postingDate !== undefined || findStops(books, bankConfirmed ? { ...live, bankVerifiedBy: actor.id } : live).length > 0;
   const approvals = draft.changed ? [] : proposal.approvals;
   const approvedByMe = proposal.approvals.some((approval) => approval.by === actor.id);
-  const needsAnother = approvals.length + 1 < assessment.approvalsRequired;
+  // What this person's own approval would still lack.
+  const secondPerson = whyNotAlone(books, live, actor.id);
+  const needsAnother = approvals.length === 0 && secondPerson !== null;
+  const bankChange = proposal.bankVerifiedBy && bankChangeOf(books, live);
 
   const finish = () => {
     isDone.current = true;
@@ -108,7 +114,7 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
     finish();
   };
 
-  const canDecide = !approvedByMe;
+  const canDecide = mayChange && !approvedByMe;
   const isDuplicate = duplicate !== undefined;
   const latestApprove = useRef(onApprove);
   useEffect(() => {
@@ -135,14 +141,12 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
     <RejectForm initial={duplicate ? `Duplicate of ${duplicate.bill.number}` : ""} onCancel={() => setMode("read")} onReject={onReject} />
   ) : (
     <>
-      {assessment.approvalsRequired === 2 && (
-        <p className="mb-3 text-muted">
-          {approvals[0]
-            ? `${personName(books, approvals[0].by)} approved ${shortDate(approvals[0].at)}. Your approval posts it.`
-            : `Over ${formatMoney(books.policy.dualApprovalAbove)}, so two people must approve.`}
-        </p>
+      {approvals[0] ? (
+        <p className="mb-3 text-pretty text-muted">{personName(books, approvals[0].by)} approved {shortDate(approvals[0].at)}. Your approval posts it.</p>
+      ) : (
+        secondPerson && !duplicate && <p className="mb-3 text-pretty text-muted">{whyTwo(secondPerson, vendor, formatMoney(books.policy.dualApprovalAbove))}</p>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {!duplicate && (
           <>
             <Button variant="primary" shortcut="A" disabled={isBlocked} onClick={onApprove} className="flex-1">
@@ -161,7 +165,7 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
   );
 
   return (
-    <DrawerLayout title={vendor} subtitle={billSubtitle(proposal)} footer={footer}>
+    <DrawerLayout title={vendor} subtitle={billSubtitle(proposal)} footer={mayChange ? footer : undefined}>
       <div className="mt-2 mb-6">
         <Money amount={live.amount} className="text-figure font-medium" />
         <p className="mt-1 text-muted">{dueLabel(live.dueDate)}</p>
@@ -174,9 +178,12 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
           vendor={vendor}
           bankConfirmed={bankConfirmed}
           onConfirmBank={setBankConfirmed}
-          onUseToday={() => draft.set("postingDate", TODAY)}
+          onUseToday={() => draft.set("postingDate", today())}
         />
       ))}
+
+      {bankChange && <BankNote change={bankChange} vendor={vendor} confirmedBy={personName(books, proposal.bankVerifiedBy ?? "")} />}
+      {vendorOnFile && assessment.doubts.map((doubt) => <DoubtNotice key={doubt.kind} doubt={doubt} vendor={vendorOnFile} />)}
 
       <p className="text-pretty">{proposal.rationale}</p>
 
@@ -204,6 +211,17 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
       <Evidence proposal={live} assessment={assessment} />
     </DrawerLayout>
   );
+}
+
+function whyTwo(reason: SecondPerson, vendor: string, limit: string): string {
+  switch (reason) {
+    case "amount":
+      return `Over ${limit}, so two people must approve.`;
+    case "bank":
+      return "The bank account is not the one confirmed before, so two people must approve.";
+    case "own":
+      return `What you added from ${vendor} within 30 days comes to more than ${limit}, so somebody else must approve too.`;
+  }
 }
 
 interface RejectFormProps {
@@ -242,6 +260,7 @@ function Decided({ books, proposal, onDone }: Omit<ReviewProps, "intent">) {
   const bill = proposal.billId ? findById(books.bills, proposal.billId) : undefined;
   const entry = bill && findById(books.journal, bill.entryId);
   const isAutomatic = proposal.status === "AUTO_APPLIED";
+  const bankChange = entry && bankChangeOf(books, proposal);
   const people = proposal.approvals.map((approval) => personName(books, approval.by)).join(" and ");
 
   return (
@@ -265,12 +284,14 @@ function Decided({ books, proposal, onDone }: Omit<ReviewProps, "intent">) {
       <div className="mt-2 mb-6">
         <Money amount={proposal.amount} className="text-figure font-medium" />
       </div>
+      {bankChange && <BankNote change={bankChange} vendor={vendorName(books, proposal.vendorId)} confirmedBy={personName(books, proposal.bankVerifiedBy ?? "")} />}
       <Facts
         items={[
           ["Decision", isAutomatic ? "Posted automatically" : proposal.status === "REJECTED" ? "Rejected" : `Approved by ${people}`],
           ...(proposal.rejection
             ? ([["By", personName(books, proposal.rejection.by)], ["Reason", proposal.rejection.reason]] as const)
             : []),
+          ...(proposal.addedBy ? ([["Added by", personName(books, proposal.addedBy)]] as const) : []),
           ["When", dateTime(proposal.decidedAt ?? proposal.receivedAt)],
           ...(entry
             ? ([["Entry", <Link key="entry" href={`/ledger?entry=${entry.id}`} className="figures underline decoration-line-strong underline-offset-4 hover:decoration-current">{entry.number}</Link>]] as const)

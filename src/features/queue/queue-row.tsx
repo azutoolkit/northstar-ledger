@@ -2,16 +2,29 @@ import { OctagonAlert } from "lucide-react";
 import type { Ref } from "react";
 import type { Proposal } from "@/ledger/books";
 import type { Cents } from "@/ledger/money";
+import type { HardStop } from "@/ledger/policy";
 import { age, dateTime } from "@/features/shared/format";
 import { Money } from "@/features/shared/money";
 import { cx } from "@/ui/cx";
+
+function reasonFor(stop: HardStop): string {
+  switch (stop.kind) {
+    case "duplicate":
+      return "Same number as a bill already in the books";
+    case "bank":
+      return stop.onFile ? "Asks for payment to a different bank account" : "New vendor, bank account not confirmed";
+    case "period":
+      return "Dated in a closed month";
+  }
+}
 
 interface QueueRowProps {
   readonly ref?: Ref<HTMLButtonElement>;
   readonly vendor: string;
   readonly proposal: Proposal;
   readonly amount: Cents;
-  readonly isStopped?: boolean;
+  /** Why it is stopped, if it is. */
+  readonly stop?: HardStop | undefined;
   /** Set when two people must approve: how many have. */
   readonly approvals?: number | undefined;
   readonly isOpen: boolean;
@@ -19,7 +32,7 @@ interface QueueRowProps {
   readonly onFocus: () => void;
 }
 
-export function QueueRow({ ref, vendor, proposal, amount, isStopped = false, approvals, isOpen, onOpen, onFocus }: QueueRowProps) {
+export function QueueRow({ ref, vendor, proposal, amount, stop, approvals, isOpen, onOpen, onFocus }: QueueRowProps) {
   return (
     <button
       ref={ref}
@@ -36,9 +49,9 @@ export function QueueRow({ ref, vendor, proposal, amount, isStopped = false, app
           <span className="truncate font-medium">{vendor}</span>
           {approvals !== undefined && <span className="shrink-0 rounded-full border border-line-strong px-2 text-xs text-muted">{approvals} of 2</span>}
         </span>
-        <span className={cx("mt-0.5 flex items-center gap-1.5", isStopped ? "text-stop" : "text-muted")}>
-          {isStopped && <OctagonAlert aria-label="Stopped" className="size-3.5 shrink-0" />}
-          <span className="truncate">{proposal.summary}</span>
+        <span className={cx("mt-0.5 flex items-center gap-1.5", stop ? "text-stop" : "text-muted")}>
+          {stop && <OctagonAlert aria-label="Stopped" className="size-3.5 shrink-0" />}
+          <span className="truncate">{stop ? reasonFor(stop) : proposal.summary}</span>
         </span>
       </span>
       <Money amount={amount} className="text-base font-medium" />

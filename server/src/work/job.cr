@@ -1,0 +1,41 @@
+require "azu/joobq"
+require "./bank_matching"
+require "./bill_intake"
+require "./daily"
+
+module Northstar::Work
+  # The one kind of job on the queue. It carries the number of an outbox row; what to do is in the row.
+  struct Job
+    include JoobQ::Job
+    include Azu::Jobs::Traced
+
+    QUEUE = "northstar"
+
+    getter work_id : Int64
+
+    def initialize(@work_id : Int64)
+      @queue = QUEUE
+    end
+
+    def perform
+      Outbox.perform(work_id) { |item| Work.perform(item) }
+    end
+  end
+
+  def self.perform(item : Item) : Nil
+    case item.kind
+    when "decision"         then tell_run(item)
+    when Daily::KIND        then Daily.perform(item)
+    when Mailing::KIND      then Mailing.perform(item)
+    when BankMatching::KIND then BankMatching.perform(item)
+    else                         raise "Unknown work: #{item.kind}"
+    end
+  end
+
+  # A run Redis has forgotten, or that has ended, has nothing left to do.
+  private def self.tell_run(item : Item) : Nil
+    Azu::Runs.client.signal(item.input["runId"].as_s, "decision", item.input["status"])
+  rescue JoobQPro::Workflows::WorkflowNotFound
+    nil
+  end
+end

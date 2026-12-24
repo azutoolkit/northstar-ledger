@@ -2,24 +2,30 @@
 
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
-import { useLedger } from "@/data/use-ledger";
+import { useLedger, useOpened } from "@/data/use-ledger";
 import { type Books, findById, personName } from "@/ledger/books";
 import { reversibleBill } from "@/ledger/commands";
+import { invoiceNumber } from "@/ledger/invoices";
 import { type JournalEntry, type SourceType, findReversal, totalDebit } from "@/ledger/journal";
 import { Facts, Section } from "@/features/shared/facts";
 import { dateTime, longDate } from "@/features/shared/format";
 import { JournalPreview } from "@/features/shared/journal-preview";
+import { linkStyle } from "@/features/shared/link-style";
+import { Missing } from "@/features/shared/missing";
 import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
 import { Drawer, DrawerLayout } from "@/ui/sheet";
-import { EmptyState } from "@/ui/states";
 import { useToasts } from "@/ui/toast";
 
 export const SOURCE_LABELS: Readonly<Record<SourceType, string>> = {
   OPENING: "Opening balance",
   INVOICE: "Invoice",
   CUSTOMER_PAYMENT: "Customer payment",
-  PAYOUT: "Card sales",
+  SETTLEMENT: "Bank match",
+  CREDIT_NOTE: "Credit note",
+  WRITE_OFF: "Write-off",
+  CARD_SALES: "Card sales",
+  BANK: "Bank line",
   BILL: "Vendor bill",
   BILL_PAYMENT: "Bill payment",
   REVERSAL: "Reversal",
@@ -34,26 +40,25 @@ interface EntryDrawerProps {
 }
 
 export function EntryDrawer({ books, id, onOpen, onClose, onClosed }: EntryDrawerProps) {
+  const state = useOpened("journal", id);
   const entry = id ? findById(books.journal, id) : undefined;
   return (
     <Drawer open={id !== null} onClose={onClose} onClosed={onClosed}>
       {entry ? (
         <Entry key={entry.id} books={books} entry={entry} onOpen={onOpen} />
       ) : (
-        <DrawerLayout title="Not found">
-          <EmptyState title="This entry does not exist">The link may come from other sample data.</EmptyState>
-        </DrawerLayout>
+        <Missing state={state} title="This entry does not exist" />
       )}
     </Drawer>
   );
 }
 
-const linkStyle = "underline decoration-line-strong underline-offset-4 hover:decoration-current";
-
 function Entry({ books, entry, onOpen }: { readonly books: Books; readonly entry: JournalEntry; readonly onOpen: (id: string) => void }) {
   const original = entry.reversesId ? findById(books.journal, entry.reversesId) : undefined;
   const reversal = findReversal(books.journal, entry.id);
   const bill = findById(books.bills, entry.source.id);
+  const invoice = findById(books.invoices, entry.source.id);
+  const line = findById(books.bankLines, entry.source.id);
   const entryLink = (target: JournalEntry): ReactNode => (
     <button type="button" className={`figures ${linkStyle}`} onClick={() => onOpen(target.id)}>
       {target.number}
@@ -66,6 +71,8 @@ function Entry({ books, entry, onOpen }: { readonly books: Books; readonly entry
     ["Recorded", dateTime(entry.postedAt)],
   ];
   if (bill) facts.push(["Bill", <Link key="bill" href={`/bills?bill=${bill.id}`} className={linkStyle}>{bill.number}</Link>]);
+  if (invoice) facts.push(["Invoice", <Link key="invoice" href={`/invoices?invoice=${invoice.id}`} className={linkStyle}>{invoiceNumber(invoice)}</Link>]);
+  if (line) facts.push(["Bank line", <Link key="line" href={`/bank?line=${line.id}`} className={linkStyle}>{line.description}</Link>]);
   if (original) facts.push(["Reverses", entryLink(original)]);
   if (reversal) facts.push(["Reversed by", entryLink(reversal)]);
 
@@ -89,7 +96,7 @@ interface ReverseProps {
 }
 
 function Reverse({ books, entry, onReversed }: ReverseProps) {
-  const { run } = useLedger();
+  const { run, mayChange } = useLedger();
   const { show } = useToasts();
   const [asking, setAsking] = useState(false);
   const reversible = reversibleBill(books, entry);
@@ -118,7 +125,7 @@ function Reverse({ books, entry, onReversed }: ReverseProps) {
   ) : (
     <div className="flex items-center justify-between gap-4">
       <p className="text-muted">Posted entries cannot be changed.</p>
-      <Button onClick={() => setAsking(true)}>Reverse</Button>
+      {mayChange && <Button onClick={() => setAsking(true)}>Reverse</Button>}
     </div>
   );
 }

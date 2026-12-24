@@ -1,0 +1,185 @@
+require "./books"
+
+module Northstar
+  # Which rows to send. Books that go back years are far too much to send, so this picks the work that is open, or one
+  # page of history, with whatever the rules and the drawers look at. `src/ledger/working-set.ts` in the interface has
+  # the same rules, and the walks hold both sides to the same rows.
+  class Selection
+    enum List
+      Journal
+      Bills
+      Proposals
+      Invoices
+      BankLines
+      CardBatches
+      BillPayments
+    end
+
+    TABLES = {
+      List::Journal => "journal_entries", List::Bills => "bills", List::Proposals => "proposals", List::Invoices => "invoices",
+      List::BankLines => "bank_lines", List::CardBatches => "card_batches", List::BillPayments => "bill_payments",
+    }
+
+    # How long what was posted without a person stays at hand.
+    AT_HAND = 48.hours
+
+    NEWEST_BILL = %(bill_date DESC, id COLLATE "C" DESC)
+    WAITING     = "bank_line_id IS NULL"
+    # Of a payment: it was not taken back.
+    STANDS = "reversal_id IS NULL"
+
+    getter chosen : Hash(List, Set(String)) = List.values.to_h { |list| {list, Set(String).new} }
+
+    def initialize(@org_id : Int64)
+    end
+
+    # The part of the books that matters now.
+    def add_open_work(now : Time, closing : Period?) : Nil
+      lines = found(List::BankLines, "match IS NULL")
+      add_proposals found(List::Proposals, "status = 'PENDING' OR (status = 'AUTO_APPLIED' AND decided_at >= $2)", now - AT_HAND)
+      add_bills found(List::Bills, "NOT voided AND paid_cents < amount_cents")
+      add_invoices found(List::Invoices, <<-SQL)
+        state = 'DRAFT' OR (state = 'ISSUED' AND paid_cents + credited_cents < total_cents) OR
+          id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND #{WAITING} AND #{STANDS})
+        SQL
+      add_bank_lines lines
+      add_habits lines
+      add List::CardBatches, WAITING
+      add_paid_bills "#{WAITING} AND #{STANDS}"
+      add_bills_around(closing) if closing
+    end
+
+    # Documents, with everything their drawers show and everything a command on them needs.
+    def add_in_full(list : List, ids : Array(String)) : Nil
+      case list
+      when .journal?    then add_entries(ids)
+      when .bills?      then add_bills(ids)
+      when .invoices?   then add_invoices(ids)
+      when .bank_lines? then add_bank_lines(ids)
+      when .proposals?  then add_proposals(ids)
+      else                   raise ArgumentError.new("#{list} have no drawer")
+      end
+    end
+
+    # Rows and nothing else.
+    def add(list : List, condition : String, *args) : Nil
+      chosen[list].concat found(list, condition, *args)
+    end
+
+    # With what they came from, and the entries they reverse or are reversed by.
+    private def add_entries(ids : Array(String)) : Nil
+      add List::Journal, "id = ANY($2) OR reverses_id = ANY($2)", ids
+      add List::Journal, "id IN (SELECT reverses_id FROM journal_entries WHERE org_id = $1 AND id = ANY($2))", ids
+      sources = "id IN (SELECT source_id FROM journal_entries WHERE org_id = $1 AND id = ANY($2))"
+      bills = found(List::Bills, sources, ids)
+      chosen[List::Bills].concat bills
+      add List::Proposals, "id IN (SELECT proposal_id FROM bills WHERE org_id = $1 AND id = ANY($2))", bills
+      add List::Invoices, sources, ids
+      add List::BankLines, sources, ids
+    end
+
+    private def add_bills(ids : Array(String)) : Nil
+      add List::Bills, "id = ANY($2)", ids
+      add List::BillPayments, "bill_id = ANY($2) AND #{STANDS}", ids
+      add_posted ids
+      add List::Journal, "id IN (SELECT entry_id FROM bills WHERE org_id = $1 AND id = ANY($2))", ids
+    end
+
+    private def add_invoices(ids : Array(String)) : Nil
+      add List::Invoices, "id = ANY($2)", ids
+      add_posted ids
+      add List::Journal, "id IN (SELECT entry_id FROM invoices WHERE org_id = $1 AND id = ANY($2))", ids
+    end
+
+    # With what they settled.
+    private def add_bank_lines(ids : Array(String)) : Nil
+      add List::BankLines, "id = ANY($2)", ids
+      add_posted ids
+      add List::Journal, <<-SQL, ids
+        id IN (SELECT jsonb_array_elements_text(match -> 'entryIds') FROM bank_lines WHERE org_id = $1 AND id = ANY($2) AND match IS NOT NULL)
+        SQL
+      add List::Invoices, "id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND bank_line_id = ANY($2) AND #{STANDS})", ids
+      add List::CardBatches, "bank_line_id = ANY($2)", ids
+      add_paid_bills "bank_line_id = ANY($2) AND #{STANDS}", ids
+    end
+
+    # With the bills they are judged by, and what they became.
+    private def add_proposals(ids : Array(String)) : Nil
+      add List::Proposals, "id = ANY($2)", ids
+      became = found(List::Bills, "id IN (SELECT bill_id FROM proposals WHERE org_id = $1 AND id = ANY($2))", ids)
+      chosen[List::Bills].concat became
+      add_posted became
+      chosen[List::Bills].concat ids_from(<<-SQL, ids)
+        SELECT recent.id FROM (SELECT DISTINCT vendor_id FROM proposals WHERE org_id = $1 AND id = ANY($2)) AS judged
+        CROSS JOIN LATERAL (
+          SELECT id FROM bills WHERE org_id = $1 AND vendor_id = judged.vendor_id AND NOT voided AND opening IS NULL ORDER BY #{NEWEST_BILL} LIMIT #{Books::RECENT_BILLS}
+        ) AS recent
+        SQL
+      chosen[List::Bills].concat ids_from(<<-SQL, ids)
+        SELECT bill.id FROM proposals proposal
+        JOIN bills bill ON bill.org_id = proposal.org_id AND bill.vendor_id = proposal.vendor_id AND NOT bill.voided
+          AND lower(bill.number) = lower(proposal.bill_number) AND bill.proposal_id IS DISTINCT FROM proposal.id
+        WHERE proposal.org_id = $1 AND proposal.id = ANY($2)
+        SQL
+      add_similar ids
+    end
+
+    # What may be the same bill again, and what the same person brought in alongside.
+    private def add_similar(ids : Array(String)) : Nil
+      chosen[List::Bills].concat ids_from(<<-SQL, ids)
+        SELECT other.id FROM proposals one
+        JOIN bills other ON other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND NOT other.voided
+          AND other.proposal_id IS DISTINCT FROM one.id AND #{Books.similar("one", "other", "number")}
+        WHERE one.org_id = $1 AND one.id = ANY($2)
+        SQL
+      chosen[List::Proposals].concat ids_from(<<-SQL, ids)
+        SELECT other.id FROM proposals one
+        JOIN proposals other ON other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND other.id <> one.id
+          AND other.status IN ('PENDING', 'REJECTED') AND #{Books.similar("one", "other", "bill_number")}
+        WHERE one.org_id = $1 AND one.id = ANY($2)
+        SQL
+      chosen[List::Proposals].concat ids_from(<<-SQL, ids)
+        SELECT other.id FROM proposals one JOIN proposals other ON #{Books::ALONGSIDE} WHERE one.org_id = $1 AND one.id = ANY($2)
+        SQL
+    end
+
+    private def add_paid_bills(condition : String, *args) : Nil
+      payments = found(List::BillPayments, condition, *args)
+      chosen[List::BillPayments].concat payments
+      add List::Bills, "id IN (SELECT bill_id FROM bill_payments WHERE org_id = $1 AND id = ANY($2))", payments
+    end
+
+    # Every entry these documents have posted.
+    private def add_posted(ids : Array(String)) : Nil
+      add List::Journal, "source_id = ANY($2)", ids
+    end
+
+    # The newest line like each of these that went straight to an account.
+    private def add_habits(ids : Array(String)) : Nil
+      chosen[List::BankLines].concat ids_from(<<-SQL, ids)
+        SELECT habit.id FROM (
+          SELECT DISTINCT plain_words(description) AS words, amount_cents > 0 AS inward FROM bank_lines WHERE org_id = $1 AND id = ANY($2)
+        ) AS line
+        CROSS JOIN LATERAL (#{Books.habit("line.words", "line.inward")}) AS habit
+        SQL
+    end
+
+    # One bill per vendor and month, around the month to close: enough to see whose bill is missing.
+    private def add_bills_around(closing : Period) : Nil
+      chosen[List::Bills].concat ids_from(<<-SQL, closing.start.shift(months: -2), closing.end)
+        SELECT DISTINCT ON (vendor_id, date_trunc('month', bill_date)) id FROM bills
+        WHERE org_id = $1 AND NOT voided AND bill_date BETWEEN $2::date AND $3::date
+        ORDER BY vendor_id, date_trunc('month', bill_date), #{NEWEST_BILL}
+        SQL
+    end
+
+    private def found(list : List, condition : String, *args) : Array(String)
+      ids_from("SELECT id FROM #{TABLES[list]} WHERE org_id = $1 AND (#{condition})", *args)
+    end
+
+    # Statements are written here in full, and values only ever go in as arguments.
+    private def ids_from(sql : String, *args) : Array(String)
+      DATABASE.with_connection(&.query_all(sql, @org_id, *args, as: String))
+    end
+  end
+end

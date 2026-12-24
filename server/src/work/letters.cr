@@ -1,0 +1,140 @@
+require "azu/mail"
+require "../db/accounts"
+require "./reminders"
+
+module Northstar::Work
+  # The mails, in plain text. Each is written from the books as they are now, or not at all when it no longer applies.
+  class Letters
+    # Where the interface is, for links.
+    class_getter address : String { Azu::Env.fetch("NORTHSTAR_URL", "http://localhost:3000").rstrip('/') }
+
+    MAX_NAME = 80
+
+    def initialize(@books : Books)
+    end
+
+    def write(input : JSON::Any) : Azu::Mail::Message?
+      case letter = input["letter"].as_s
+      when "overdue"      then overdue(input["invoiceId"].as_s, input["step"].as_i)
+      when "waiting"      then waiting(input["personId"].as_s)
+      when "link"         then link(input["personId"].as_s)
+      when "disagreement" then disagreement(input["personId"].as_s, input["problems"].as_a.map(&.as_s))
+      else                     raise "Unknown letter: #{letter}"
+      end
+    end
+
+    private def company : String
+      @books.organization.name
+    end
+
+    # A later step says the same with the newer date, so an earlier one that is still unsent is dropped.
+    private def overdue(invoice_id : String, step : Int32) : Azu::Mail::Message?
+      return unless @books.policy.send_reminders
+      return unless invoice = @books.invoice(invoice_id)
+      return unless Reminders.overdue_step(invoice, Dates.of(@books.now)) == step
+      customer = @books.customer(invoice.customer_id)
+      return unless customer && (email = customer.email)
+      late = (Dates.of(@books.now) - invoice.due_date).days
+      reply_to = answers_for(invoice).try(&.email)
+      message email, "Invoice #{invoice.called} from #{company} is #{late} days late", <<-TEXT, reply_to
+        Hello #{customer.name},
+
+        Invoice #{invoice.called} was due on #{long(invoice.due_date)}. #{Money.format(invoice.due)} US dollars are still open.
+
+        If you have paid in the last few days, thank you, and please ignore this. If something about the invoice is not
+        right, reply to this email.
+
+        #{company}
+        TEXT
+    end
+
+    # Whoever prepared the invoice, or an owner once they have left.
+    private def answers_for(invoice : Invoice) : Person?
+      here = @books.people.select { |person| person.kind == "human" && person.left_at.nil? }
+      here.find { |person| person.id == invoice.prepared_by } || here.find(&.owner?)
+    end
+
+    private def waiting(person_id : String) : Azu::Mail::Message?
+      return unless @books.policy.send_reminders
+      person = person(person_id) || return
+      email = person.email
+      return unless email && person.approver?
+      waiting = Reminders.waiting_for(person, @books.pending_proposals, @books.now)
+      return if waiting.empty?
+      names = @books.vendors.to_h { |vendor| {vendor.id, vendor.name} }
+      list = waiting.first(10).map { |proposal| "- #{named(names[proposal.vendor_id]?)}, #{Money.format(proposal.amount)}, since #{long(proposal.received_at)}" }
+      list << "- and #{waiting.size - 10} more" if waiting.size > 10
+      message email, waiting.size == 1 ? "A bill is waiting for you" : "#{waiting.size} bills are waiting for you", <<-TEXT
+        Hello #{person.name},
+
+        These have waited more than two days at #{company}:
+
+        #{list.join('\n')}
+
+        #{Letters.address}/
+        TEXT
+    end
+
+    # A vendor's name is whatever its bill says. In a mail of ours, one with a link in it would be somebody else's message.
+    private def named(vendor : String?) : String
+      Names.clean(vendor || "", MAX_NAME) || "a vendor whose name is not shown here"
+    end
+
+    private def disagreement(person_id : String, problems : Array(String)) : Azu::Mail::Message?
+      person = person(person_id) || return
+      email = person.email
+      return unless email && person.owner?
+      message email, "The ledger and the documents of #{company} disagree", <<-TEXT
+        Hello #{person.name},
+
+        The daily check found this:
+
+        #{problems.join('\n') { |problem| "- #{problem}" }}
+
+        No month can be locked until it is resolved. This should not happen, so please pass it on to whoever runs
+        Northstar for you.
+        TEXT
+    end
+
+    # The part of an address after `#` stays in the browser, out of every log on the way.
+    private def link(person_id : String) : Azu::Mail::Message?
+      person = Access.person(@books.org_id, person_id) || return
+      email = person.email || return
+      kind, token = Links.issue(@books.org_id, person_id)
+      return invitation(person, email, token) if kind.invitation?
+      message email, "Choose a new password", <<-TEXT
+        Hello #{person.name},
+
+        Somebody asked for a new password for your Northstar account at #{company}. Choose one here within an hour:
+
+        #{Letters.address}/choose-password##{token}
+
+        If it was not you, ignore this email. Your password stays as it is.
+        TEXT
+    end
+
+    private def invitation(person : Person, email : String, token : String) : Azu::Mail::Message
+      message email, "Join #{company} on Northstar", <<-TEXT
+        Hello #{person.name},
+
+        You have been invited to keep the books of #{company} on Northstar. Choose a password to begin:
+
+        #{Letters.address}/choose-password##{token}
+
+        The link works once, within seven days.
+        TEXT
+    end
+
+    private def person(id : String) : Person?
+      @books.people.find { |person| person.id == id }
+    end
+
+    private def long(day : Time) : String
+      day.to_s("%B %-d, %Y")
+    end
+
+    private def message(to : String, subject : String, text : String, reply_to : String? = nil) : Azu::Mail::Message
+      Azu::Mail::Message.new(to: to, subject: subject, text: text, reply_to: reply_to)
+    end
+  end
+end
