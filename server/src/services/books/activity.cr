@@ -1,10 +1,6 @@
-require "../ledger/accounts"
-require "../ledger/values"
-require "./schema"
-
 module Northstar
   # What came in and what was spent, month by month. `src/ledger/activity.ts` in the interface adds up the same.
-  module Activity
+  module Books::Activity
     extend self
 
     MONTHS = 6

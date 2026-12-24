@@ -1,4 +1,3 @@
-require "../db/ledger_check"
 require "../ledger/commands"
 
 module Northstar::Work
@@ -15,7 +14,7 @@ module Northstar::Work
     end
 
     def plan : Nil
-      disagreements = LedgerCheck.problems(@books.org_id)
+      disagreements = Books::CheckService.problems(@books.org_id)
       Outbox::Log.error { "Organization #{@books.org_id}: #{disagreements.join("; ")}" } unless disagreements.empty?
       # This is no reminder, so it does not wait for reminders to be turned on.
       warn_owners(disagreements) unless disagreements.empty?

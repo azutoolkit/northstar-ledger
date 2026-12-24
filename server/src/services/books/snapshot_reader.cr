@@ -1,15 +1,10 @@
-require "./activity"
-require "./history"
-require "./search"
-require "./totals"
-
 module Northstar
-  value LineRow, entry_id : String, account : String, debit : Cents, credit : Cents
-  value CreditRow, id : String, invoice_id : String, on : Day, amount : Cents, reason : String, entry_id : String
-  value BalanceRow, account : String, balance : Cents
+  value Books::LineRow, entry_id : String, account : String, debit : Cents, credit : Cents
+  value Books::CreditRow, id : String, invoice_id : String, on : Day, amount : Cents, reason : String, entry_id : String
+  value Books::BalanceRow, account : String, balance : Cents
 
   # Reads one organization's books for the interface, each time as of one moment.
-  module SnapshotReader
+  module Books::SnapshotReader
     extend self
 
     # The part that matters now.
@@ -37,7 +32,7 @@ module Northstar
     def page(org_id : Int64, history : History, after : Place?) : HistoryPage
       consistently do
         places = history.places(org_id, after)
-        page = places.first(History::PAGE_SIZE)
+        page = places.first(Books::History::PAGE_SIZE)
         selection = Selection.new(org_id)
         selection.add_in_full(history.list, page.map(&.id))
         HistoryPage.new(rows: slice(org_id, selection), next: places.size > page.size ? page.last.to_s : nil)

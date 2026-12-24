@@ -1,8 +1,6 @@
-require "./schema"
-
 module Northstar
   # Compares the journal with the documents behind it. Each query names what it found wrong; no rows means all is well.
-  module LedgerCheck
+  module Books::CheckService
     extend self
 
     # What an account's balance must equal: the documents still open.

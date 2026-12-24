@@ -85,7 +85,7 @@ module Northstar::Specs
           company.send("/v1/proposals/p-meridian/approve", {revision: proposal["revision"]}).status_code.should eq(200)
           company.send("/v1/customers", {id: "c-1", name: "Harbor Inn", termsDays: 14}).status_code.should eq(200)
           Books.change(company.org_id, &.open_months_ahead)
-          LedgerCheck.problems(company.org_id).should be_empty
+          Books::CheckService.problems(company.org_id).should be_empty
         end
       end
 

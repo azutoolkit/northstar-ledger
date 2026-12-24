@@ -1,8 +1,6 @@
-require "./selection"
-
 module Northstar
   # The newest few of everything that mentions a text. The same as `src/ledger/search.ts` in the interface.
-  module Search
+  module Books::Search
     extend self
 
     SHORTEST      =   2

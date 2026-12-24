@@ -24,7 +24,7 @@ module Northstar::Specs
   end
 
   private def self.judgements(org_id : Int64) : NamedTuple(proposals: Array(JSON::Any), bankLines: Array(JSON::Any))
-    snapshot = SnapshotReader.read_all(org_id)
+    snapshot = Books::SnapshotReader.read_all(org_id)
     Books.change(org_id) do |books|
       assessor, waiting = Assessor.new(books), books.waiting_items
       proposals = snapshot.proposals.map do |proposal|
@@ -118,7 +118,7 @@ module Northstar::Specs
           {list, books[list]}.should eq({list, items})
         end
         compare_reading(company, walk["reading"])
-        LedgerCheck.problems(company.org_id).should be_empty
+        Books::CheckService.problems(company.org_id).should be_empty
       end
     end
   end

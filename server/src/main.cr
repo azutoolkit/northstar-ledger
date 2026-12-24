@@ -81,8 +81,8 @@ module Northstar::Main
   end
 
   private def self.check : Int32
-    organizations = LedgerCheck.organizations
-    problems = organizations.flat_map { |id| LedgerCheck.problems(id).map { |problem| "Organization #{id}: #{problem}" } }
+    organizations = Books::CheckService.organizations
+    problems = organizations.flat_map { |id| Books::CheckService.problems(id).map { |problem| "Organization #{id}: #{problem}" } }
     problems.each { |problem| STDERR.puts problem }
     puts "#{organizations.size} organizations checked, #{problems.size} problems"
     problems.empty? ? 0 : 1

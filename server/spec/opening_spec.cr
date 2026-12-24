@@ -29,7 +29,7 @@ module Northstar::Specs
   end
 
   private def self.books(office : Office) : JSON::Any
-    JSON.parse(SnapshotReader.read_all(office.org_id).to_json)
+    JSON.parse(Books::SnapshotReader.read_all(office.org_id).to_json)
   end
 
   private def self.message(answer : {Int32, JSON::Any}) : String
@@ -49,7 +49,7 @@ module Northstar::Specs
       now["balances"].should eq(JSON.parse({"1010" => 5_000_00, "1020" => 1_200_00, "1510" => 2_000_00, "1520" => -500_00, "2010" => -700_00, "3010" => -7_000_00}.to_json))
       {now["bankBalance"], now["periods"][0]["start"], now["lastInvoice"]}.should eq({5_000_00, first_day(3), 500})
       {now["invoices"][0]["reference"], now["invoices"][0]["number"], now["bills"][0]["opening"]}.should eq({"A-499", nil, true})
-      LedgerCheck.problems(office.org_id).should be_empty
+      Books::CheckService.problems(office.org_id).should be_empty
     end
 
     it "goes on from there: payments, credit, numbers and closing" do
@@ -68,7 +68,7 @@ module Northstar::Specs
       terms = {customerId: customer, issueDate: day(0), dueDate: day(0), items: [{description: "Beans", quantity: 1, unitPrice: 100}], taxBps: 0}
       owner.command("/v1/invoices/first/finalize", {revision: 0, terms: terms})[1]["invoice"]["number"].should eq 501
       owner.command("/v1/periods/#{first_day(1)}/lock").first.should eq 200
-      LedgerCheck.problems(office.org_id).should be_empty
+      Books::CheckService.problems(office.org_id).should be_empty
     end
 
     it "is taken back whole, and can be done again" do
@@ -81,14 +81,14 @@ module Northstar::Specs
       now = books(office)
       {now["bankBalance"], now["balances"].as_h.values.map(&.as_i64).uniq!}.should eq({0, [0]})
       {now["invoices"][0]["state"], now["bills"][0]["voided"], now["journal"][1]["postingDate"]}.should eq({"VOID", true, first_day})
-      LedgerCheck.problems(office.org_id).should be_empty
+      Books::CheckService.problems(office.org_id).should be_empty
       message(owner.command("/v1/opening/take-back")).should eq "There are no opening balances to take back."
       # An earlier month, a later one, and the same customer.
       post(owner, opening(first_day(2), invoices: [] of String, bills: [] of String, balances: [{account: "3010", amount: 5_000_00}])).first.should eq 200
       owner.command("/v1/opening/take-back").first.should eq 200
       post(owner, opening).first.should eq 200
       books(office)["customers"].size.should eq 1
-      LedgerCheck.problems(office.org_id).should be_empty
+      Books::CheckService.problems(office.org_id).should be_empty
     end
 
     it "stays once its month is locked" do

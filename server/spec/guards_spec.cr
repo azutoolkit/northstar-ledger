@@ -152,7 +152,7 @@ module Northstar::Specs
       paid = JSON.parse(company.send("/v1/bills/#{bill["id"]}/payments", {revision: bill["revision"], amount: 100, on: "2026-12-24"}).body)
       {paid["bill"]["paid"], paid["bill"]["revision"]}.should eq({100, 2})
       payment = paid["payment"]["id"].as_s
-      LedgerCheck.problems(company.org_id).should be_empty
+      Books::CheckService.problems(company.org_id).should be_empty
       line = company.books["bankLines"].as_a.first["id"].as_s
       back = JSON.parse(company.send("/v1/bills/#{bill["id"]}/payments/#{payment}/reverse", {revision: 2}).body)
       back["entry"]["reversesId"].should eq paid["entry"]["id"]
@@ -160,7 +160,7 @@ module Northstar::Specs
       again = company.send("/v1/bills/#{bill["id"]}/payments/#{payment}/reverse", {revision: 3})
       JSON.parse(again.body)["error"]["code"].should eq "not_found"
       company.books["bills"].as_a.find!(&.["id"].== bill["id"])["paid"].should eq 0
-      LedgerCheck.problems(company.org_id).should be_empty
+      Books::CheckService.problems(company.org_id).should be_empty
     end
 
     it "changes nothing else on the bill" do
@@ -169,18 +169,18 @@ module Northstar::Specs
     end
   end
 
-  describe LedgerCheck do
+  describe Books::CheckService do
     it "notices when a bill no longer agrees with its payments" do
       org = Company.new.org_id
       Specs.sql("UPDATE bill_payments SET reversal_id = entry_id WHERE org_id = $1 AND bank_line_id IS NULL", org)
-      LedgerCheck.problems(org).any?(&.starts_with?("Bill ")).should be_true
+      Books::CheckService.problems(org).any?(&.starts_with?("Bill ")).should be_true
     end
 
     it "notices when a document no longer agrees with the journal" do
       org = Company.new.org_id
-      LedgerCheck.problems(org).should be_empty
+      Books::CheckService.problems(org).should be_empty
       Specs.sql("UPDATE bills SET paid_cents = amount_cents WHERE org_id = $1 AND paid_cents = 0 AND NOT voided", org)
-      LedgerCheck.problems(org).first.should start_with("Accounts Payable is ")
+      Books::CheckService.problems(org).first.should start_with("Accounts Payable is ")
     end
   end
 end

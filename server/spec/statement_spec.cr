@@ -52,7 +52,7 @@ module Northstar::Specs
       JSON.parse(import(company, twice).body).should eq(JSON.parse(%({"kind": "statement", "added": 2, "known": 0})))
       JSON.parse(import(company, twice + "2026-12-24,SPEC TAXI,-9.00\n").body).should eq(JSON.parse(%({"kind": "statement", "added": 1, "known": 2})))
       company.books["bankLines"].as_a.count { |line| line["description"] == "SPEC PARKING" }.should eq(2)
-      LedgerCheck.problems(company.org_id).should be_empty
+      Books::CheckService.problems(company.org_id).should be_empty
     end
 
     it "refuses a file that does not say for certain which way money went" do
@@ -91,7 +91,7 @@ module Northstar::Specs
       again = company.send("/v1/bank-lines/#{line["id"]}/match", {revision: line["revision"].as_i + 1, how: line["match"]["how"]})
       {again.status_code, again.body[0, 200]}.should eq({200, again.body[0, 200]})
       JSON.parse(again.body)["entries"].as_a.map(&.["postingDate"]).uniq!.should eq(["2026-12-24"])
-      LedgerCheck.problems(company.org_id).should be_empty
+      Books::CheckService.problems(company.org_id).should be_empty
     end
 
     it "knows a line that was there before the first import" do
@@ -135,7 +135,7 @@ module Northstar::Specs
       matched = company.books["bankLines"].as_a.select { |line| line["match"]? && open.any? { |was| was["id"] == line["id"] } }
       matched.map(&.["description"]).should eq(["SPEC EXACT"])
       matched.first["match"]["by"].should eq("agent-bank")
-      LedgerCheck.problems(company.org_id).should be_empty
+      Books::CheckService.problems(company.org_id).should be_empty
 
       line = matched.first
       company.send("/v1/bank-lines/#{line["id"]}/unmatch", {revision: line["revision"]}).status_code.should eq(200)

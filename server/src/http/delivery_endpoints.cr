@@ -1,6 +1,5 @@
 require "../db/deliveries"
 require "../work/invoice_pdf"
-require "./reading_endpoints"
 require "./session_endpoints"
 
 module Northstar

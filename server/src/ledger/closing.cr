@@ -1,4 +1,3 @@
-require "../db/ledger_check"
 require "./outcomes"
 require "./refusal"
 
@@ -17,7 +16,7 @@ module Northstar
       earlier = periods.find(&.status.open?)
       Northstar.refuse("wrong_state", "Lock #{earlier.name} first.") if earlier && earlier.start < period.start
       Northstar.refuse("wrong_state", "#{period.name} is not over yet.") if Dates.of(@now) <= period.end
-      unless LedgerCheck.problems(@books.org_id).empty?
+      unless Books::CheckService.problems(@books.org_id).empty?
         Northstar.refuse("books_disagree", "The ledger and the documents disagree, so nothing can be locked.")
       end
       @books.lock_period(period)

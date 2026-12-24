@@ -1,11 +1,7 @@
-require "../ledger/accounts"
-require "../ledger/values"
-require "./schema"
-
 module Northstar
   # What went through every account in a span of days. `src/ledger/statements.ts` in the interface adds up the same, and
   # makes the income statement, the balance sheet and the cash flow of it.
-  module Totals
+  module Books::Totals
     extend self
 
     # Opening balances, and what took them back, were there before the first morning, whatever day they are dated.

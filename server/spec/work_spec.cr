@@ -219,7 +219,7 @@ module Northstar::Specs
         proposal.approvals.should be_empty
         entry = there(Books.change(company.org_id) { |books| books.entry(there(books.bill(there(proposal.bill_id))).entry_id) })
         entry.actor_id.should eq("agent-payables")
-        LedgerCheck.problems(company.org_id).should be_empty
+        Books::CheckService.problems(company.org_id).should be_empty
         company.send("/v1/proposals/#{proposal.id}/undo", {revision: proposal.revision}).status_code.should eq(200)
       end
 
@@ -319,7 +319,7 @@ module Northstar::Specs
         document = settled(company, id)
         document.status.should eq(DocumentStatus::PROPOSED)
         company.books["proposals"].as_a.count { |proposal| proposal["document"]["fileId"]? == id }.should eq(1)
-        LedgerCheck.problems(company.org_id).should be_empty
+        Books::CheckService.problems(company.org_id).should be_empty
       end
     end
 

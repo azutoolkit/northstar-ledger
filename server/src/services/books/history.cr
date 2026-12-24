@@ -1,9 +1,7 @@
-require "./selection"
-
 module Northstar
   # Where something stands in a list with the newest first. No two things share a place, so a list can be cut anywhere,
   # and what is posted meanwhile neither hides a row nor shows one twice.
-  record Place, on : String, number : Int64, id : String do
+  record Books::Place, on : String, number : Int64, id : String do
     def self.parse(text : String) : Place
       on, number, id = text.split('~', 3)
       exact = on == Time.parse_utc(on, "%F").to_s("%F") && number.matches?(/\A[0-9]{1,18}\z/)
@@ -19,7 +17,7 @@ module Northstar
   end
 
   # A list that goes back to the first day. `src/ledger/history.ts` in the interface cuts the same pages.
-  struct History
+  struct Books::History
     PAGE_SIZE = 50
 
     getter list : Selection::List
