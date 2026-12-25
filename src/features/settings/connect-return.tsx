@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AccountRefused, SignedOut, accounts } from "@/data/accounts";
-import { connectionsOf, isBank } from "@/data/connections";
+import { connectionsOf, isAccounting, isBank } from "@/data/connections";
 import { Intro, QuietLink } from "@/features/account/parts";
 
 const SETTINGS = "/settings#connections";
@@ -30,8 +30,10 @@ export function ConnectReturn() {
     const finish = async () => {
       if (!state || answer.has("error")) return setProblem("Nothing was connected, because access was not allowed.");
       const { person } = await accounts.session();
-      const { service } = await connectionsOf(person.id).finish(state, code);
-      location.replace(isBank(service) ? "/settings#bank" : SETTINGS);
+      const { service, status } = await connectionsOf(person.id).finish(state, code, answer.get("realmId") ?? undefined);
+      // The accounts come next, unless a company has to be chosen first.
+      const next = status === "CHOOSING" ? "/settings#accounting" : "/export";
+      location.replace(isAccounting(service) ? next : isBank(service) ? "/settings#bank" : SETTINGS);
     };
     finish().catch((error: unknown) => setProblem(problemIn(error)));
   }, []);

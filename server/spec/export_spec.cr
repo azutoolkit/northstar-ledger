@@ -14,7 +14,11 @@ module Northstar::Specs
         shop = Exporting.new(ledger).connect
         shop.work.should eq [2.minutes]
         ledger.journal.should be_empty
+        sql "UPDATE job_outbox SET hand_over_at = now() + interval '2 minutes' WHERE org_id = $1", shop.office.org_id
         shop.start[0].should eq 200
+        # Somebody is watching, so it does not wait for its turn.
+        wait = DATABASE.with_connection(&.query_one("SELECT hand_over_at <= now() FROM job_outbox WHERE org_id = $1 AND kind = 'export'", shop.office.org_id, as: Bool))
+        wait.should be_true
         shop.pay
         shop.work.should eq [2.minutes]
         {ledger.balances, ledger.journal.map(&.on).uniq!}.should eq({shop.ours, [Dates::WIRE.format(shop.today)]})

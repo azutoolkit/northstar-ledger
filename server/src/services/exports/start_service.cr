@@ -13,6 +13,7 @@ module Northstar
       check_opening(found, first_day, opening)
       started = found.copy_with(first_day: first_day, opening: opening)
       started = started.copy_with(started_by: @actor_id, started_at: @now) unless found.started_at
+      Outbox.hurry(@books.org_id, EntryExport::KIND)
       save(started)
     end
 

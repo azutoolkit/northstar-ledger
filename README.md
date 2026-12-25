@@ -49,6 +49,10 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
   Mercury with a token that can only read. Its lines then come in by themselves, and those the books already have are
   recognized. If the bank takes a line back, an opposite one comes in, and nothing is ever removed. **Bank** shows what the bank says
   it holds beside its lines here. Statements cannot be imported meanwhile. This needs the server.
+- **Accounting export** (from **Reports** or **Settings**) sends every posted entry to QuickBooks Online, Xero or NetSuite within
+  minutes, once, unchanged and with its own date. An owner chooses the first month and which account belongs to which. What the
+  other side refuses, such as an entry in a month closed there, waits with its reason until somebody tries again. Nothing comes
+  back from there. This needs the server. The journal can always be downloaded as CSV.
 - A payout is matched to one bank line with everything in it: payments, refunds and fees. Refunds, disputes, payments no invoice
   was waiting for and sales from the company's own shop are in no account until a person says what they were. The overview,
   **Close** and **Bank** list them.
@@ -123,5 +127,5 @@ npm run build && npm run e2e
 The browser tests run against whichever client was built. For the server, build with
 `NEXT_PUBLIC_BOOKS=server`, set `NORTHSTAR_API_URL` for the tests, where `tests/front-door.mjs` stands in for Caddy, and leave the server and its worker running with `TRIES_PER_ADDRESS=2000`, `MAIL_FROM=books@northstar.example`, `ANTHROPIC_API_KEY=any` and
 `ANTHROPIC_BASE_URL=http://127.0.0.1:4180`, where `node tests/stand-in-reader.mjs` answers instead of Claude. `node tests/stand-in-payments.mjs` stands in for Square,
-PayPal, Plaid and Mercury, and says at its top which variables it needs. Give the server and the worker the same `NORTHSTAR_SECRET`. The server's
+PayPal, Plaid and Mercury, `node tests/stand-in-ledgers.mjs` for QuickBooks, Xero and NetSuite, and each says at its top which variables it needs. Give the server and the worker the same `NORTHSTAR_SECRET`. The server's
 own checks are in its README.

@@ -5,12 +5,15 @@ import { type Method, ask } from "./server";
 
 /** Where a bank's lines come from. */
 export type BankService = "plaid" | "mercury";
-export type Connectable = Service | BankService;
+/** Where entries go. */
+export type AccountingService = "quickbooks" | "xero" | "netsuite";
+export type Connectable = Service | BankService | AccountingService;
 
 /** As in the middle of a sentence. */
-export const CALLED: Readonly<Record<Connectable, string>> = { ...SERVICE_NAMES, plaid: "your bank", mercury: "Mercury" };
+export const CALLED: Readonly<Record<Connectable, string>> = { ...SERVICE_NAMES, plaid: "your bank", mercury: "Mercury", quickbooks: "QuickBooks", xero: "Xero", netsuite: "NetSuite" };
 
 export const isBank = (service: Connectable): service is BankService => service === "plaid" || service === "mercury";
+export const isAccounting = (service: Connectable): service is AccountingService => service === "quickbooks" || service === "xero" || service === "netsuite";
 
 export interface Place {
   readonly id: string;
@@ -49,9 +52,13 @@ export const connectionsOf = (personId: string) => {
     /** The address where somebody allows access. */
     begin: async (service: Connectable) => (await answer<{ readonly address: string }>("POST", `/${service}/begin`, {})).address,
     /** Nobody brings a code back from a bank. The server asks what came of it. */
-    finish: (state: string, code?: string) => answer<Connection>("POST", "/finish", { state, code }),
+    /** `realmId` is the company, which only Intuit names. */
+    finish: (state: string, code?: string, realmId?: string) => answer<Connection>("POST", "/finish", { state, code, realmId }),
     connectPayPal: (clientId: string, secret: string) => answer<Connection>("POST", "/paypal", { clientId, secret }),
     connectMercury: (token: string) => answer<Connection>("POST", "/mercury", { token }),
+    /** What somebody uploads in NetSuite. The key that belongs to it stays on the server. */
+    netSuiteCertificate: () => answer<{ readonly certificate: string; readonly endsOn: IsoDate }>("POST", "/netsuite/certificate", {}),
+    connectNetSuite: (keys: { readonly address: string; readonly clientId: string; readonly certificateId: string }) => answer<Connection>("POST", "/netsuite", keys),
     choosePlace: ({ service, revision }: Connection, placeId: string, from?: IsoDate) => answer<Connection>("POST", `/${service}/place`, { placeId, revision, from }),
     refresh: (service: Connectable) => answer<Connection>("POST", `/${service}/refresh`, {}),
     disconnect: (service: Connectable) =>

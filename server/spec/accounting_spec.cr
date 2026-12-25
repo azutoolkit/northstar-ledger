@@ -349,6 +349,12 @@ module Northstar::Specs
   end
 
   describe "The journal as a file", tags: "part3" do
+    it "is the one the interface writes" do
+      company = Company.new
+      response = company.get("/v1/entries/file?from=2026-10-01&to=2026-12-31")
+      response.body.should eq File.read("#{__DIR__}/fixtures/journal.csv")
+    end
+
     it "has every line of a span, for a spreadsheet that runs nothing" do
       shop = Billing.new
       shop.visitor.command("/v1/customers", {id: "c2", name: "=HYPERLINK(\"x\")", termsDays: 30, email: nil})

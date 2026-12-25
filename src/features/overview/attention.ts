@@ -1,3 +1,4 @@
+import { CALLED } from "@/data/connections";
 import { groupQueue } from "@/features/queue/groups";
 import { longDate, plural } from "@/features/shared/format";
 import { sizeOf, takenBackLater, unmatchedLines } from "@/ledger/bank";
@@ -50,6 +51,18 @@ function takenBackConcerns(books: Books): readonly Concern[] {
   return [{ title, names: unique(found.map(({ taken }) => taken.description)), href: found.length === 1 ? `/bank?line=${first.line.id}` : "/bank", isStop: true }];
 }
 
+/** Entries the accounting software does not have, and what will keep them from it. */
+function exportConcerns({ exportTrouble }: Books): readonly Concern[] {
+  if (!exportTrouble) return [];
+  const { service, refused, broken, endsOn } = exportTrouble;
+  const name = CALLED[service];
+  return [
+    ...(broken ? [{ title: `${name} has to be connected again`, names: ["No entries go there until then"], href: "/settings#accounting", isStop: true }] : []),
+    ...(refused > 0 ? [{ title: `${name} refused ${plural(refused, "entry", "entries")}`, names: [], href: "/export", isStop: true }] : []),
+    ...(endsOn ? [{ title: `The certificate for ${name} ends on ${longDate(endsOn)}`, names: ["No entries go there after that"], href: "/settings#accounting" }] : []),
+  ];
+}
+
 /** What should not wait, the most serious first. Empty when all is well. */
 export function concernsOf(books: Books, ahead: CashAhead, actorId: string, today: IsoDate): readonly Concern[] {
   const wrong = disagreements(books);
@@ -65,6 +78,7 @@ export function concernsOf(books: Books, ahead: CashAhead, actorId: string, toda
     wrong.length > 0 && { title: "The ledger and the documents disagree", names: wrong.map(({ account }) => account), href: "/close", isStop: true },
     out && { title: `Cash could run out on ${longDate(out.on)}`, names: ["If everybody pays on time and late invoices stay unpaid"], href: "/bills", isStop: true },
     ...takenBackConcerns(books),
+    ...exportConcerns(books),
     stopped.length > 0 && { title: `${plural(stopped.length, "bill was", "bills were")} stopped`, names: vendors(stopped), href: "/", isStop: true },
     yours.length > 0 && { title: `${plural(yours.length, "bill waits", "bills wait")} for a decision`, names: vendors(yours), href: "/" },
     waiting.length > 0 && { title: `${plural(waiting.length, "bill waits", "bills wait")} for a second person`, names: vendors(waiting), href: "/" },

@@ -94,6 +94,8 @@ export interface LedgerClient {
   activity(readerId: string): Promise<readonly MonthActivity[]>;
   /** What went through every account in a span of days, for the statements. */
   totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals>;
+  /** Every line of the journal in a span of days, as the text of a CSV file. */
+  journalFile(readerId: string, from: IsoDate, to: IsoDate): Promise<string>;
   /** The newest few of everything that mentions a text. */
   search(readerId: string, text: string): Promise<Slice>;
   execute(request: Request): Promise<Outcome>;

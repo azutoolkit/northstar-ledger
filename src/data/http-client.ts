@@ -198,6 +198,12 @@ export class HttpLedgerClient implements LedgerClient {
     return (await this.read(readerId, `/v1/totals?${new URLSearchParams({ from, to })}`)) as SpanTotals;
   }
 
+  async journalFile(readerId: string, from: IsoDate, to: IsoDate): Promise<string> {
+    const response = await this.send(readerId, "GET", `/v1/entries/file?${new URLSearchParams({ from, to })}`);
+    if (!response.ok) throw await refusalIn(response);
+    return response.text();
+  }
+
   async search(readerId: string, text: string): Promise<Slice> {
     // In the body, because addresses end up in logs. It changes nothing, so its key means nothing.
     return (await (await this.command(readerId, crypto.randomUUID(), "POST", "/v1/search", { q: text })).json()) as Slice;

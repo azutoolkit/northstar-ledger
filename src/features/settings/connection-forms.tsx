@@ -20,7 +20,7 @@ interface PlacesProps {
 export function Places({ connection: { service, places = [], from }, busy, onChoose }: PlacesProps) {
   const [chosen, setChosen] = useState(places.length === 1 ? (places[0]?.id ?? "") : "");
   const [day, setDay] = useState("");
-  const thing = isBank(service) ? "account" : "location";
+  const thing = isBank(service) ? "account" : service === "xero" ? "company" : service === "netsuite" ? "subsidiary" : "location";
   const asksDay = isBank(service) && !from;
   const submit = (event: FormEvent) => {
     event.preventDefault();

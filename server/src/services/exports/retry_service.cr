@@ -10,6 +10,7 @@ module Northstar
       found = export
       again = @books.ask_again(found, entry_id)
       Northstar.refuse("wrong_state", "This was tried again already.") if again == 0
+      Outbox.hurry(@books.org_id, EntryExport::KIND)
       Exports::ChangeResponse.new(revision: found.revision)
     end
   end
