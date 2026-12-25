@@ -59,7 +59,7 @@ export function Standing({ state, firstDay, isOwner, exports, changed }: Standin
         </p>
         {!live && (
           <p className="mt-3 max-w-2xl text-pretty text-stop">
-            {trouble ?? `No company in ${name} is chosen.`} Nothing goes out until then. <Link href="/settings#accounting" className={`text-ink ${linkStyle}`}>Go to settings</Link>
+            {trouble ?? `No company in ${name} is chosen.`} Nothing goes out until then. <Link href="/settings/connections#accounting" className={`text-ink ${linkStyle}`}>Go to settings</Link>
           </p>
         )}
         {unmatched.length > 0 && (

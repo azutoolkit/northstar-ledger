@@ -5,7 +5,7 @@ import { AccountRefused, SignedOut, accounts } from "@/data/accounts";
 import { connectionsOf, isAccounting, isBank } from "@/data/connections";
 import { Intro, QuietLink } from "@/features/account/parts";
 
-const SETTINGS = "/settings#connections";
+const SETTINGS = "/settings/connections#connections";
 
 /** What to say when somebody comes back without a connection. */
 const problemIn = (error: unknown): string =>
@@ -32,8 +32,8 @@ export function ConnectReturn() {
       const { person } = await accounts.session();
       const { service, status } = await connectionsOf(person.id).finish(state, code, answer.get("realmId") ?? undefined);
       // The accounts come next, unless a company has to be chosen first.
-      const next = status === "CHOOSING" ? "/settings#accounting" : "/export";
-      location.replace(isAccounting(service) ? next : isBank(service) ? "/settings#bank" : SETTINGS);
+      const next = status === "CHOOSING" ? "/settings/connections#accounting" : "/export";
+      location.replace(isAccounting(service) ? next : isBank(service) ? "/settings/connections#bank" : SETTINGS);
     };
     finish().catch((error: unknown) => setProblem(problemIn(error)));
   }, []);

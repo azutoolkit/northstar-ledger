@@ -1,0 +1,8 @@
+import type { Metadata } from "next";
+import { AccountsScreen } from "@/features/accounts/accounts-screen";
+
+export const metadata: Metadata = { title: "Accounts" };
+
+export default function AccountsPage() {
+  return <AccountsScreen />;
+}

@@ -109,6 +109,7 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
       )}
       <Facts
         items={[
+          ["Customer", <Link key="customer" href={`/customers/${encodeURIComponent(invoice.customerId)}`} className={linkStyle}>{customerName(books, invoice.customerId)}</Link>],
           ["Invoice date", longDate(invoice.issueDate)],
           ["Due date", longDate(invoice.dueDate)],
           ["Prepared by", personName(books, invoice.preparedBy)],

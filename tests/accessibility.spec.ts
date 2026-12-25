@@ -23,8 +23,14 @@ const VIEWS: readonly { readonly name: string; readonly path: string; readonly k
   { name: "invoice being paid", path: "/invoices?invoice=inv-oakline-2026-12-15", keys: "p" },
   { name: "invoice being credited", path: "/invoices?invoice=inv-oakline-2026-12-15", keys: "c" },
   { name: "invoice being sent", path: "/invoices?invoice=inv-bluebird-2026-11-20", keys: "s" },
-  { name: "settings", path: "/settings" },
-  { name: "accounts", path: "/settings/accounts" },
+  { name: "accounts", path: "/accounts" },
+  { name: "vendors", path: "/vendors" },
+  { name: "vendor", path: "/vendors/tidewater" },
+  { name: "vendor with a bill", path: "/vendors/tidewater?credit=vc-tidewater" },
+  { name: "missing vendor", path: "/vendors/nobody" },
+  { name: "customers", path: "/customers" },
+  { name: "customer", path: "/customers/bluebird" },
+  { name: "new invoice for a customer", path: "/customers/bluebird", keys: "n" },
   { name: "bank", path: "/bank" },
   { name: "deposit for two invoices", path: "/bank?line=line-41" },
   { name: "unexplained bank line", path: "/bank?line=line-40" },
@@ -57,7 +63,8 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 const NARROW = {
-  pages: ["/", "/overview", "/ledger", "/bills", "/payments", "/invoices", "/bank", "/settings", "/settings/accounts"],
+  pages: ["/", "/overview", "/ledger", "/bills", "/payments", "/invoices", "/bank"],
+  "pages of settings and people": ["/settings", "/settings/invoices", "/settings/connections", "/settings/people", "/settings/account", "/accounts", "/vendors", "/vendors/tidewater", "/customers", "/customers/bluebird"],
   drawers: ["/bank?line=line-41", "/?proposal=p-cascadia", "/bills?pay=bills", "/bills?credit=vc-tidewater", "/bills?credit=new", "/invoices?invoice=new", "/invoices?invoice=inv-bluebird-2026-11-20"],
 } as const;
 

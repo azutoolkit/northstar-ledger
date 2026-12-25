@@ -86,6 +86,7 @@ export function BillDetails({ books, bill }: { readonly books: Books; readonly b
       )}
       <Facts
         items={[
+          ["Vendor", <Link key="vendor" href={`/vendors/${encodeURIComponent(bill.vendorId)}`} className={linkStyle}>{vendorName(books, bill.vendorId)}</Link>],
           ["Bill date", longDate(bill.billDate)],
           ["Due date", longDate(bill.dueDate)],
           [bill.split ? "Accounts" : "Account", bill.opening ? "In the opening balances" : partsOf(bill).map(({ account }) => accountName(books.accounts, account)).join(", ")],

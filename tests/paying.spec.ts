@@ -73,7 +73,7 @@ test("a person says what was given back, and what the shop sold", async ({ page,
   // The seller gives a part back at Square, and is paid out. Connecting again makes Northstar ask at once.
   const seller = (await page.context().cookies("http://127.0.0.1:4181")).find(({ name }) => name === "seller")?.value ?? "";
   await page.goto(`http://127.0.0.1:4181/give-back?seller=${seller}`);
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   await page.getByRole("button", { name: "Disconnect Square" }).click();
   await page.getByRole("button", { name: "Disconnect Square" }).last().click();
   await expect(page.getByText("Square is disconnected")).toBeVisible();

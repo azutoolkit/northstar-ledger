@@ -51,7 +51,7 @@ export async function finalizeInvoice(page: Page): Promise<void> {
 
 /** Connects a PayPal account through an app of its own. */
 export async function connectPayPal(page: Page): Promise<void> {
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name: "PayPal" }) });
   await card.getByRole("button", { name: "Connect", exact: false }).first().click();
   await card.getByLabel("Client ID").fill("an-app");
@@ -62,7 +62,7 @@ export async function connectPayPal(page: Page): Promise<void> {
 
 /** Connects a Square account, for one of its locations. */
 export async function connectSquare(page: Page): Promise<void> {
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name: "Square" }) });
   await card.getByRole("button", { name: "Connect Square", exact: true }).click();
   await page.getByRole("link", { name: "Allow" }).click();

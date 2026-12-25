@@ -26,13 +26,15 @@ import { type InvoiceDraft, typedItemTotal, useInvoiceDraft } from "./use-invoic
 interface InvoiceEditorProps {
   readonly books: Books;
   readonly invoice: Invoice | undefined;
+  /** Who a new one is for, where that is known. */
+  readonly customerId?: string | undefined;
   readonly onDone: () => void;
   readonly onOpenFile: (documentId: string) => void;
 }
 
-export function InvoiceEditor({ books, invoice, onDone, onOpenFile }: InvoiceEditorProps) {
+export function InvoiceEditor({ books, invoice, customerId, onDone, onOpenFile }: InvoiceEditorProps) {
   const { mayChange } = useLedger();
-  const draft = useInvoiceDraft(books, invoice);
+  const draft = useInvoiceDraft(books, invoice, customerId);
   const { send, refuse } = useInvoiceCommands();
   // Errors wait for the first attempt: nobody wants red on a form they have just opened.
   const [tried, setTried] = useState(false);

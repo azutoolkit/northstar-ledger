@@ -125,7 +125,7 @@ module Northstar
 
         #{name} does not let Northstar in any more. Until somebody connects it again, #{missing} Nothing is lost.
 
-        #{Letters.address}/settings#connections
+        #{Letters.address}/settings/connections#connections
         TEXT
     end
 
@@ -163,7 +163,7 @@ module Northstar
         Northstar shows NetSuite who it is with a certificate, and it ends on #{long(ends_on)}. After that, no entries of
         #{company} go there until there is a new one. Making it takes a few minutes:
 
-        #{Letters.address}/settings#connections
+        #{Letters.address}/settings/connections#connections
         TEXT
     end
 

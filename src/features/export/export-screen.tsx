@@ -50,7 +50,7 @@ function Sending() {
         <p className="max-w-2xl text-pretty text-muted">
           Connect QuickBooks, Xero or NetSuite, and every entry goes there within minutes of being posted. Nothing comes back from there into these books.
         </p>
-        {isOwner ? <Link href="/settings#accounting" className={`mt-5 ${BUTTON_LINK}`}>Connect accounting software</Link> : <p className="mt-3 text-muted">An owner can do that under Settings.</p>}
+        {isOwner ? <Link href="/settings/connections#accounting" className={`mt-5 ${BUTTON_LINK}`}>Connect accounting software</Link> : <p className="mt-3 text-muted">An owner can do that under Settings.</p>}
       </div>
     );
   }
@@ -64,7 +64,7 @@ function Beginning({ state, isOwner, ...exporting }: Exporting & { readonly stat
   if (!live) {
     return (
       <p className="max-w-2xl px-3 text-pretty text-muted">
-        {trouble ?? `Choose first which company in ${name} these books are for.`} <Link href="/settings#accounting" className={`text-ink ${linkStyle}`}>Go to settings</Link>
+        {trouble ?? `Choose first which company in ${name} these books are for.`} <Link href="/settings/connections#accounting" className={`text-ink ${linkStyle}`}>Go to settings</Link>
       </p>
     );
   }
