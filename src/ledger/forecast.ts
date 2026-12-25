@@ -1,5 +1,5 @@
 import { cashBalance, moneyAtPlaid, netOf, waitingItems } from "./bank";
-import { type Books, amountDue, vendorName, customerName } from "./books";
+import { type Books, amountDue, isCredit, vendorName, customerName } from "./books";
 import { type IsoDate, addDays, daysBetween } from "./calendar";
 import { invoiceDue } from "./invoices";
 import { comingFromServices } from "./payouts";
@@ -62,6 +62,6 @@ export function cashAhead(books: Books, today: IsoDate): CashAhead {
     last,
     lowest: days.reduce((low, day) => (day.balance < low.balance ? day : low)),
     late: sumBy(invoices.filter(({ dueDate }) => daysBetween(dueDate, today) > 0), invoiceDue),
-    undecided: sumBy(books.proposals.filter(({ status }) => status === "PENDING"), ({ amount }) => amount),
+    undecided: sumBy(books.proposals.filter((proposal) => proposal.status === "PENDING" && !isCredit(proposal)), ({ amount }) => amount),
   };
 }

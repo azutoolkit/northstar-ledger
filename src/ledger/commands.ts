@@ -1,5 +1,4 @@
-import { accountOf, isBillable } from "./accounts";
-import { type Bill, type Books, type Proposal, type ProposalTerms, type Vendor, findById, vendorName } from "./books";
+import { type Bill, type Books, type Proposal, type ProposalTerms, type Vendor, findById, isCredit, vendorName } from "./books";
 import { dateOf } from "./calendar";
 import { type CloseCommand, type CloseOutcome, lockMonth } from "./closing";
 import { type CompanyCommand, type CompanyOutcome, applyCompanyCommand } from "./company";
@@ -9,10 +8,12 @@ import { type MovementCommand, type MovementOutcome, applyMovementCommand } from
 import { MOST, ZERO } from "./money";
 import { reservedIn, whyReserved } from "./payment-runs";
 import { type BillCommand, type BillOutcome, applyBillCommand } from "./paying";
-import { bankChangeOf, billLines, findStops, whySecondPerson } from "./policy";
+import { bankChangeOf, findStops, whySecondPerson } from "./policy";
 import { type PaymentCommand, type PaymentOutcome, applyPaymentCommand } from "./releasing";
 import { type BankCommand, type BankOutcome, applyBankCommand } from "./reconciling";
 import { type Result, fail, ok } from "./result";
+import { billLines, sameCharge, settledCharge } from "./splitting";
+import { type VendorCredit, type VendorCreditCommand, type VendorCreditOutcome, applyVendorCreditCommand, postCredit, removableCredit } from "./vendor-credits";
 import type { Ref } from "./working-set";
 
 export type Command =
@@ -28,6 +29,7 @@ export type Command =
   | { readonly type: "reverse"; readonly entryId: string }
   | InvoiceCommand
   | BillCommand
+  | VendorCreditCommand
   | PaymentCommand
   | BankCommand
   | MovementCommand
@@ -42,6 +44,7 @@ export type Outcome =
   | { readonly kind: "reversed"; readonly reversal: JournalEntry }
   | InvoiceOutcome
   | BillOutcome
+  | VendorCreditOutcome
   | PaymentOutcome
   | BankOutcome
   | MovementOutcome
@@ -52,6 +55,8 @@ export type Outcome =
 export function subjectOf(command: Command): Ref | null {
   if ("proposalId" in command) return { list: "proposals", id: command.proposalId };
   if ("entryId" in command) return { list: "journal", id: command.entryId };
+  // Before the bill it is used on, which comes along with it.
+  if ("creditId" in command) return { list: "vendorCredits", id: command.creditId };
   if ("billId" in command) return { list: "bills", id: command.billId };
   if ("invoiceId" in command) return { list: "invoices", id: command.invoiceId };
   if ("lineId" in command) return { list: "bankLines", id: command.lineId };
@@ -85,7 +90,7 @@ function pendingProposal(books: Books, id: string, revision: number): Result<Pro
 }
 
 const sameTerms = (a: ProposalTerms, b: ProposalTerms): boolean =>
-  a.amount === b.amount && a.account === b.account && a.postingDate === b.postingDate && a.dueDate === b.dueDate;
+  sameCharge(a, b) && a.postingDate === b.postingDate && a.dueDate === b.dueDate;
 
 /** Posts the bill's entry and records the bill. Shared by a person's approval and the automatic tier. */
 export function postBill(books: Books, proposal: Proposal, context: Context): Result<{ books: Books; bill: Bill; entry: JournalEntry }> {
@@ -113,6 +118,7 @@ export function postBill(books: Books, proposal: Proposal, context: Context): Re
     amount: proposal.amount,
     paid: ZERO,
     account: proposal.account,
+    ...(proposal.split ? { split: proposal.split } : {}),
     voided: false,
     entryId: entry.id,
     proposalId: proposal.id,
@@ -121,22 +127,43 @@ export function postBill(books: Books, proposal: Proposal, context: Context): Re
   return ok({ books: { ...books, ...ledger, bills: [...books.bills, bill] }, bill, entry });
 }
 
+interface Became {
+  readonly books: Books;
+  readonly entry: JournalEntry;
+  readonly as: { readonly billId: string } | { readonly creditId: string };
+}
+
+/** Posts what a proposal is for. */
+function postProposal(books: Books, proposal: Proposal, context: Context): Result<Became> {
+  if (!isCredit(proposal)) {
+    const posted = postBill(books, proposal, context);
+    return posted.ok ? ok({ books: posted.value.books, entry: posted.value.entry, as: { billId: posted.value.bill.id } }) : posted;
+  }
+  const { vendorId, billNumber: number, billDate: on, amount, account, split, postingDate, summary: reason } = proposal;
+  const id = `credit-${proposal.id}-r${proposal.revision}`;
+  const posted = postCredit(books, { id, vendorId, number, on, amount, account, ...(split ? { split } : {}), postingDate, reason, proposalId: proposal.id }, context);
+  return posted.ok ? ok({ books: posted.value.books, entry: posted.value.entry, as: { creditId: id } }) : posted;
+}
+
 function approve(books: Books, command: Extract<Command, { type: "approve" }>, context: Context): Result<Applied> {
   const found = pendingProposal(books, command.proposalId, command.revision);
   if (!found.ok) return found;
 
   const terms = command.terms ?? found.value;
+  const what = isCredit(found.value) ? "credit" : "bill";
   if (terms.amount <= 0) return fail("invalid_input", "The amount must be above zero.");
-  if (terms.amount > MOST) return fail("invalid_input", "This is more than one bill can be for.");
-  if (!isBillable(terms.account)) return fail("invalid_input", `A bill cannot be charged to ${accountOf(terms.account).name}.`);
-  if (terms.postingDate > dateOf(context.now)) return fail("invalid_input", "A bill cannot be posted in the future.");
-  const edited = !sameTerms(found.value, terms);
+  if (terms.amount > MOST) return fail("invalid_input", `This is more than one ${what} can be for.`);
+  const charge = settledCharge(terms, what);
+  if (!charge.ok) return charge;
+  if (terms.postingDate > dateOf(context.now)) return fail("invalid_input", `A ${what} cannot be posted in the future.`);
+  const { postingDate, dueDate } = terms;
+  const edited = !sameTerms(found.value, { ...charge.value, postingDate, dueDate });
+  const { split: _split, ...rest } = found.value;
   const proposal: Proposal = {
-    ...found.value,
-    amount: terms.amount,
-    account: terms.account,
-    postingDate: terms.postingDate,
-    dueDate: terms.dueDate,
+    ...rest,
+    ...charge.value,
+    postingDate,
+    dueDate,
     // An earlier approval was given for other terms, so it does not carry over.
     approvals: edited ? [] : found.value.approvals,
     revision: found.value.revision + 1,
@@ -145,6 +172,7 @@ function approve(books: Books, command: Extract<Command, { type: "approve" }>, c
 
   for (const stop of findStops(books, proposal)) {
     if (stop.kind === "duplicate") return fail("duplicate_bill", `Bill ${stop.bill.number} is already in the books.`);
+    if (stop.kind === "duplicate_credit") return fail("duplicate_bill", `Credit ${stop.credit.number} is already in the books.`);
     if (stop.kind === "bank") return fail("bank_unverified", "Confirm the new bank details with the vendor first.");
     if (stop.kind === "period") return fail("period_closed", "The posting date is in a closed period.");
   }
@@ -158,14 +186,14 @@ function approve(books: Books, command: Extract<Command, { type: "approve" }>, c
     return ok({ books: withProposal(books, waiting), outcome: { kind: "awaiting_second", proposal: waiting } });
   }
 
-  const posted = postBill(books, proposal, context);
+  const posted = postProposal(books, proposal, context);
   if (!posted.ok) return posted;
   const decided: Proposal = {
     ...proposal,
     approvals,
     status: "APPROVED",
     decidedAt: context.now,
-    billId: posted.value.bill.id,
+    ...posted.value.as,
   };
   return ok({
     books: { ...withProposal(posted.value.books, decided), vendors: withBankOf(books, proposal) },
@@ -211,32 +239,39 @@ function reject(books: Books, command: Extract<Command, { type: "reject" }>, con
 
 const FROM_INVOICES: ReadonlySet<SourceType> = new Set(["INVOICE", "CUSTOMER_PAYMENT", "CREDIT_NOTE", "WRITE_OFF"]);
 
-/** Whether an entry can be reversed here, and if not, why. */
-export function reversibleBill(books: Books, entry: JournalEntry): Result<Bill> {
+type Removable = { readonly bill: Bill } | { readonly credit: VendorCredit };
+
+/** What an entry brought into the books, if that can be reversed here, and otherwise why not. */
+export function reversible(books: Books, entry: JournalEntry): Result<Removable> {
   if (FROM_INVOICES.has(entry.source.type)) return fail("not_reversible", "Correct this from its invoice.");
   if (entry.source.type === "SETTLEMENT" || entry.source.type === "BANK") return fail("not_reversible", "Undo this match under Bank.");
   if (entry.source.type === "OPENING") return fail("not_reversible", "Opening balances are taken back as a whole, under Settings.");
   if (entry.source.type === "BILL_PAYMENT") return fail("not_reversible", "Take this payment back from its bill.");
   if (entry.source.type === "SWEEP") return fail("not_reversible", "This is taken back when Plaid says that the money did not move.");
   if (entry.source.type === "MOVEMENT") return fail("not_reversible", "Take this back under Bank.");
-  if (entry.source.type !== "BILL") return fail("not_reversible", "Only vendor bills are reversed here.");
+  if (entry.source.type !== "BILL" && entry.source.type !== "VENDOR_CREDIT") return fail("not_reversible", "Only vendor bills are reversed here.");
   if (findReversal(books.journal, entry.id)) return fail("not_reversible", "This entry was already reversed.");
+  if (entry.source.type === "VENDOR_CREDIT") {
+    const credit = removableCredit(books, entry.source.id);
+    return credit.ok ? ok({ credit: credit.value }) : credit;
+  }
   const bill = findById(books.bills, entry.source.id);
   if (!bill) return fail("not_found", "The bill behind this entry is missing.");
   const reserved = reservedIn(books, bill.id);
   if (reserved) return fail("not_reversible", whyReserved(reserved));
   if (bill.paid > 0) return fail("not_reversible", "This bill has been paid. Take the payment back first.");
-  return ok(bill);
+  if (bill.credited) return fail("not_reversible", "A credit is used on this bill. Take that back first.");
+  return ok({ bill });
 }
 
-function reverseBill(books: Books, entry: JournalEntry, context: Context): Result<{ books: Books; reversal: JournalEntry }> {
-  const bill = reversibleBill(books, entry);
-  if (!bill.ok) return bill;
+function reverseEntry(books: Books, entry: JournalEntry, context: Context): Result<{ books: Books; reversal: JournalEntry }> {
+  const found = reversible(books, entry);
+  if (!found.ok) return found;
   const posted = post(
     books,
     {
       postingDate: dateOf(context.now),
-      source: { type: "REVERSAL", id: bill.value.id },
+      source: { type: "REVERSAL", id: entry.source.id },
       description: `Reversal of ${entry.description}`,
       lines: reversedLines(entry.lines),
       actorId: context.actorId,
@@ -246,17 +281,18 @@ function reverseBill(books: Books, entry: JournalEntry, context: Context): Resul
     context.now,
   );
   if (!posted.ok) return posted;
-  const next: Books = {
-    ...books,
-    ...posted.value.ledger,
-    bills: replace(books.bills, { ...bill.value, voided: true, revision: bill.value.revision + 1 }),
-  };
+  const after: Books = { ...books, ...posted.value.ledger };
+  const removed = found.value;
+  const next: Books =
+    "bill" in removed
+      ? { ...after, bills: replace(books.bills, { ...removed.bill, voided: true, revision: removed.bill.revision + 1 }) }
+      : { ...after, vendorCredits: replace(books.vendorCredits, { ...removed.credit, voided: true, revision: removed.credit.revision + 1 }) };
   return ok({ books: next, reversal: posted.value.entry });
 }
 
 /** Back to the queue as it arrived, minus who decided what. The journal keeps the full story. */
 function reopen(books: Books, proposal: Proposal): { readonly books: Books; readonly proposal: Proposal } {
-  const { bankVerifiedBy: _bankVerifiedBy, rejection: _rejection, decidedAt: _decidedAt, billId: _billId, ...rest } = proposal;
+  const { bankVerifiedBy: _bankVerifiedBy, rejection: _rejection, decidedAt: _decidedAt, billId: _billId, creditId: _creditId, ...rest } = proposal;
   const reopened: Proposal = { ...rest, status: "PENDING", approvals: [], revision: proposal.revision + 1 };
   return { books: { ...withProposal(books, reopened), vendors: withoutBankOf(books, proposal) }, proposal: reopened };
 }
@@ -282,10 +318,10 @@ function undo(books: Books, command: Extract<Command, { type: "undo" }>, context
     const reopened = reopen(books, proposal);
     return ok({ books: reopened.books, outcome: { kind: "reopened", proposal: reopened.proposal } });
   }
-  const bill = proposal.billId ? findById(books.bills, proposal.billId) : undefined;
-  const entry = bill && findById(books.journal, bill.entryId);
+  const became = findById(books.bills, proposal.billId ?? "") ?? findById(books.vendorCredits, proposal.creditId ?? "");
+  const entry = became && findById(books.journal, became.entryId);
   if (!entry) return fail("not_found", "The entry behind this proposal is missing.");
-  const reversed = reverseBill(books, entry, context);
+  const reversed = reverseEntry(books, entry, context);
   if (!reversed.ok) return reversed;
   const reopened = reopen(reversed.value.books, proposal);
   return ok({
@@ -297,9 +333,9 @@ function undo(books: Books, command: Extract<Command, { type: "undo" }>, context
 function reverse(books: Books, command: Extract<Command, { type: "reverse" }>, context: Context): Result<Applied> {
   const entry = findById(books.journal, command.entryId);
   if (!entry) return fail("not_found", "This entry does not exist.");
-  const reversed = reverseBill(books, entry, context);
+  const reversed = reverseEntry(books, entry, context);
   if (!reversed.ok) return reversed;
-  const proposal = books.proposals.find((candidate) => candidate.billId === entry.source.id);
+  const proposal = books.proposals.find(({ billId, creditId }) => (billId ?? creditId) === entry.source.id);
   const next = proposal ? reopen(reversed.value.books, proposal).books : reversed.value.books;
   return ok({ books: next, outcome: { kind: "reversed", reversal: reversed.value.reversal } });
 }
@@ -332,6 +368,10 @@ export function applyCommand(books: Books, command: Command, context: Context): 
     case "record_bill_payment":
     case "reverse_bill_payment":
       return applyBillCommand(books, command, context);
+    case "record_vendor_credit":
+    case "use_vendor_credit":
+    case "take_back_credit_use":
+      return applyVendorCreditCommand(books, command, context);
     case "prepare_payments":
     case "release_payments":
     case "cancel_payments":

@@ -3,6 +3,7 @@ import type { BankLine } from "./bank";
 import type { IsoDate } from "./calendar";
 import type { Invoice } from "./invoices";
 import type { JournalEntry } from "./journal";
+import type { VendorCredit } from "./vendor-credits";
 
 /** Where something stands in a list with the newest first. No two things share a place, so a list can be cut anywhere. */
 export type Place = readonly [on: IsoDate, number: number, id: string];
@@ -15,6 +16,8 @@ export const placeOfBill = ({ billDate, id }: Bill): Place => [billDate, 0, id];
 export const placeOfProposal = ({ billDate, id }: Proposal): Place => [billDate, 0, id];
 export const placeOfInvoice = ({ issueDate, number, id }: Invoice): Place => [issueDate, number ?? NO_NUMBER, id];
 export const placeOfLine = ({ on, id }: BankLine): Place => [on, 0, id];
+
+export const placeOfCredit = ({ on, id }: VendorCredit): Place => [on, 0, id];
 
 /** Below zero when `a` comes first. Ids are compared by their characters, as PostgreSQL does with `COLLATE "C"`. */
 export function comparePlaces(a: Place, b: Place): number {

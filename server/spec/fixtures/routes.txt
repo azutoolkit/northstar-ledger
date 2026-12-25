@@ -3,6 +3,7 @@ DELETE /v1/people/:id owner forbidden 65536
 DELETE /v1/session viewer  16384
 DELETE /v1/vendors/:id/account/:account bookkeeper forbidden 16384
 GET /v1/activity viewer forbidden
+GET /v1/aging viewer forbidden
 GET /v1/bank-file owner forbidden 16384
 GET /v1/bank-lines viewer forbidden
 GET /v1/bank-lines/:id viewer forbidden
@@ -30,6 +31,8 @@ GET /v1/sales-documents/:id viewer forbidden
 GET /v1/sales-documents/:id/file viewer forbidden
 GET /v1/session viewer forbidden 16384
 GET /v1/totals viewer forbidden
+GET /v1/vendor-credits viewer forbidden
+GET /v1/vendor-credits/:id viewer forbidden
 POST /v1/bank-lines/:id/match bookkeeper forbidden 65536
 POST /v1/bank-lines/:id/unmatch bookkeeper forbidden 65536
 POST /v1/bank-lines/import bookkeeper forbidden 4194304
@@ -95,6 +98,9 @@ POST /v1/shared-invoices/pdf public  16384
 POST /v1/two-step viewer forbidden 16384
 POST /v1/two-step/off viewer forbidden 16384
 POST /v1/two-step/secret viewer forbidden 16384
+POST /v1/vendor-credits bookkeeper forbidden 65536
+POST /v1/vendor-credits/:id/uses bookkeeper forbidden 65536
+POST /v1/vendor-credits/:id/uses/:use_id/take-back bookkeeper forbidden 65536
 POST /v1/vendors/:id/account bookkeeper forbidden 16384
 POST /v1/vendors/:id/account/confirm bookkeeper forbidden 16384
 PUT /v1/bank-file owner forbidden 16384

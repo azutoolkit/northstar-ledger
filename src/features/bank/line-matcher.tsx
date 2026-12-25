@@ -45,6 +45,7 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
     { value: "clearing", label: isIn ? "Expected" : "On its way" },
     ...(draft.payouts.length > 0 ? [{ value: "payout", label: "Payouts" } as const] : []),
     ...(draft.returns.length > 0 ? [{ value: "returned", label: "Came back" } as const] : []),
+    ...(draft.credits.length > 0 ? [{ value: "refunded", label: "Credits" } as const] : []),
     { value: "documents", label: isIn ? "Invoices" : "Bills" },
     { value: "account", label: "Other" },
   ];
@@ -130,6 +131,23 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
                   amount={due}
                   checked={draft.documentIds.includes(id)}
                   onToggle={() => draft.toggleDocument(id)}
+                />
+              );
+            })}
+          </Choices>
+        )}
+        {draft.kind === "refunded" && (
+          <Choices label="Credits of vendors" empty="No vendor owed anything on this date.">
+            {draft.credits.map(({ id, party, number, due, on }) => {
+              const paid = draft.refunds.find((refund) => refund.document.id === id)?.amount;
+              return (
+                <Choice
+                  key={id}
+                  title={party}
+                  detail={`Credit ${number}, ${paid !== undefined && paid < due ? `pays out ${formatMoney(paid)} of it` : shortDate(on)}`}
+                  amount={due}
+                  checked={draft.creditIds.includes(id)}
+                  onToggle={() => draft.toggleCredit(id)}
                 />
               );
             })}

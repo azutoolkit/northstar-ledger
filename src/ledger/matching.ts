@@ -6,6 +6,7 @@ import { type Cents, cents, formatMoney, subtract, sumBy } from "./money";
 import { type PaymentRun, reservedIn } from "./payment-runs";
 import { type Payout, SERVICE_NAMES, contentsOf, isReady, waitingPayouts } from "./payouts";
 import { newestFirst, placeOfLine } from "./order";
+import { creditLeft, openCredits } from "./vendor-credits";
 
 export interface Suggestion {
   readonly match: BankMatch;
@@ -140,6 +141,15 @@ export const openDocuments = (books: Books, line: BankLine): readonly OpenDocume
     .filter((document) => document.due > 0 && document.on <= line.on && !reservedIn(books, document.id))
     .toSorted((a, b) => a.dueDate.localeCompare(b.dueDate));
 
+/** Credits a vendor may have paid out with this line, the oldest first. */
+export const openCreditsFor = (books: Books, line: BankLine): readonly OpenDocument[] =>
+  sideOf(line) === "out"
+    ? []
+    : openCredits(books)
+        .filter(({ on }) => on <= line.on)
+        .map((credit) => ({ id: credit.id, party: vendorName(books, credit.vendorId), number: credit.number, on: credit.on, dueDate: credit.on, due: creditLeft(credit) }))
+        .toSorted((a, b) => a.on.localeCompare(b.on));
+
 /** Spreads a bank line over documents in the order given. What is left over stays owed. */
 export function allocate(documents: readonly OpenDocument[], total: Cents): readonly { readonly document: OpenDocument; readonly amount: Cents }[] {
   let left: number = total;
@@ -155,7 +165,22 @@ export const paying = (line: BankLine, paid: ReturnType<typeof allocate>): BankM
     ? { kind: "invoices", allocations: paid.map(({ document, amount }) => ({ invoiceId: document.id, amount })) }
     : { kind: "bills", allocations: paid.map(({ document, amount }) => ({ billId: document.id, amount })) };
 
+export const refunding = (paid: ReturnType<typeof allocate>): BankMatch => ({ kind: "refunded", allocations: paid.map(({ document, amount }) => ({ creditId: document.id, amount })) });
+
 const numberIn = (line: BankLine, { number }: OpenDocument): boolean => plain(number) !== "" && ` ${plain(line.description)} `.includes(` ${plain(number)} `);
+
+/** A vendor sent back exactly what is left of a credit, or of all it gave. */
+function fromCredits(books: Books, line: BankLine): Suggestion | null {
+  const size = sizeOf(line);
+  const open = openCreditsFor(books, line).filter((credit) => mentions(line, credit.party) || numberIn(line, credit));
+  const one = open.find((credit) => credit.due === size);
+  const all = open.every(({ party }) => party === open[0]?.party) && sumBy(open, ({ due }) => due) === size ? open : [];
+  const paid = allocate(one ? [one] : all, size);
+  const [first] = paid;
+  if (!first) return null;
+  const label = `${paid.length === 1 ? "credit" : "credits"} ${listed(paid.map(({ document }) => document.number))}`;
+  return { match: refunding(paid), reason: `${first.document.party} paid out ${label}`, isExact: false };
+}
 
 function fromDocuments(books: Books, line: BankLine): Suggestion | null {
   const size = sizeOf(line);
@@ -217,5 +242,5 @@ function fromMarks(books: Books, line: BankLine): Suggestion | null {
 function fromBooks(books: Books, line: BankLine): Suggestion | null {
   const settled = fromMarks(books, line) ?? fromPayouts(books, line) ?? fromRuns(books, line) ?? fromClearing(books, line);
   if (settled?.isExact) return settled;
-  return fromReturns(books, line) ?? settled ?? fromDocuments(books, line) ?? fromHabit(books, line);
+  return fromReturns(books, line) ?? settled ?? fromCredits(books, line) ?? fromDocuments(books, line) ?? fromHabit(books, line);
 }

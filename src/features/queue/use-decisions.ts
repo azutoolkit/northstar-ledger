@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo } from "react";
 import { useLedger } from "@/data/use-ledger";
-import { type Proposal, type ProposalTerms, vendorName } from "@/ledger/books";
+import { type Proposal, type ProposalTerms, isCredit, vendorName } from "@/ledger/books";
 import type { Outcome } from "@/ledger/commands";
 import { formatMoney } from "@/ledger/money";
 import type { Result } from "@/ledger/result";
@@ -37,7 +37,7 @@ export function useDecisions() {
       const { proposal } = outcome;
       const name = books ? vendorName(books, proposal.vendorId) : "Bill";
       const text = {
-        posted: `Posted ${formatMoney(proposal.amount)} to ${name}`,
+        posted: `Posted ${isCredit(proposal) ? "a credit of " : ""}${formatMoney(proposal.amount)} ${isCredit(proposal) ? "from" : "to"} ${name}`,
         awaiting_second: `Approved. ${name} needs one more person.`,
         rejected: `Rejected ${name}`,
       }[outcome.kind];

@@ -30,6 +30,13 @@ export function StopNotice({ stop, vendor, bankConfirmed, onConfirmBank, onUseTo
           </Link>
         </Notice>
       );
+    case "duplicate_credit":
+      return (
+        <Notice title={`Credit ${stop.credit.number} is already in the books`}>
+          <p>It was recorded for {longDate(stop.credit.on)}. Using it twice would leave a bill of {vendor} short, so this one can only be rejected.</p>
+          <Link href={`/bills?credit=${stop.credit.id}`} className={NOTICE_LINK}>See the recorded credit</Link>
+        </Notice>
+      );
     case "bank":
       if (!stop.onFile) return <FirstAccount account={stop.onBill} vendor={vendor} confirmed={bankConfirmed} onConfirm={onConfirmBank} />;
       return (
@@ -94,6 +101,13 @@ export function DoubtNotice({ doubt, vendor }: { readonly doubt: Doubt; readonly
           <Link href={`/bills?bill=${doubt.bill.id}`} className={NOTICE_LINK}>See the recorded bill</Link>
         </Notice>
       );
+    case "similar_credit":
+      return (
+        <Notice tone="look" title={`This may be credit ${doubt.credit.number} again`}>
+          <p>That one is dated {longDate(doubt.credit.on)} and comes to {formatMoney(doubt.credit.amount)}.</p>
+          <Link href={`/bills?credit=${doubt.credit.id}`} className={NOTICE_LINK}>See the recorded credit</Link>
+        </Notice>
+      );
     case "similar_proposal":
       return (
         <Notice tone="look" title={doubt.proposal.status === "REJECTED" ? "One like this was rejected" : "Another like this is waiting"}>
@@ -104,6 +118,12 @@ export function DoubtNotice({ doubt, vendor }: { readonly doubt: Doubt; readonly
       return (
         <Notice tone="look" title={`We also know ${doubt.vendor.name}`}>
           <p>Only the kind of company differs. Check that this bill is really from {vendor.name}.</p>
+        </Notice>
+      );
+    case "split":
+      return (
+        <Notice tone="look" title="Split over several accounts">
+          <p>Look at the entry below. Edit the bill to change what each account takes.</p>
         </Notice>
       );
   }

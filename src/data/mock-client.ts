@@ -1,3 +1,4 @@
+import { type Aging, type AgingSide, agingOf } from "@/ledger/aging";
 import { type MonthActivity, activityOf } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
@@ -13,7 +14,7 @@ import { sampleFile } from "./sample-file";
 import { sampleBooks } from "./seed";
 
 /** The number goes up when the shape of the books changes, so an older save is left alone instead of misread. */
-export const STORAGE_KEY = "northstar:books:10";
+export const STORAGE_KEY = "northstar:books:11";
 
 interface Saved {
   readonly books: Books;
@@ -22,7 +23,7 @@ interface Saved {
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-const LISTS = ["people", "vendors", "vendorAccounts", "periods", "journal", "bills", "proposals", "customers", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "ways", "paymentRuns", "payouts", "movements"] as const;
+const LISTS = ["people", "vendors", "vendorAccounts", "periods", "journal", "bills", "proposals", "customers", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "ways", "paymentRuns", "payouts", "movements", "vendorCredits"] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
@@ -69,6 +70,11 @@ export class MockLedgerClient implements SampleClient {
   async totals(_readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals> {
     await this.arrive();
     return totalsOf(this.read().books.journal, from, to);
+  }
+
+  async aging(_readerId: string, side: AgingSide, on: IsoDate): Promise<Aging> {
+    await this.arrive();
+    return agingOf(this.read().books, side, on);
   }
 
   async journalFile(_readerId: string, from: IsoDate, to: IsoDate): Promise<string> {

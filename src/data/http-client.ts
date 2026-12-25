@@ -1,3 +1,4 @@
+import type { Aging, AgingSide } from "@/ledger/aging";
 import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
@@ -55,6 +56,14 @@ export function callFor(command: Command): Call {
       return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments`, body: { revision: command.revision, amount: command.amount, on: command.on } };
     case "reverse_bill_payment":
       return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments/${segment(command.paymentId)}/reverse`, body: { revision: command.revision } };
+    case "record_vendor_credit": {
+      const { creditId: id, vendorId, number, on, amount, account, reason } = command;
+      return { method: "POST", path: "/v1/vendor-credits", body: { id, vendorId, number, on, amount, account, reason } };
+    }
+    case "use_vendor_credit":
+      return { method: "POST", path: `/v1/vendor-credits/${segment(command.creditId)}/uses`, body: { revision: command.revision, billId: command.billId, amount: command.amount } };
+    case "take_back_credit_use":
+      return { method: "POST", path: `/v1/vendor-credits/${segment(command.creditId)}/uses/${segment(command.useId)}/take-back`, body: { revision: command.revision } };
     case "prepare_payments":
       return { method: "POST", path: "/v1/payment-runs", body: { id: command.runId, way: command.way, payments: command.payments } };
     case "release_payments":
@@ -68,10 +77,11 @@ export function callFor(command: Command): Call {
   }
 }
 
-/** Callers may pass a whole proposal as its own terms. Only the four that can be corrected are sent. */
-const termsOf = ({ amount, account, postingDate, dueDate }: NonNullable<Extract<Command, { type: "approve" }>["terms"]>) => ({
+/** Callers may pass a whole proposal as its own terms. Only what can be corrected is sent. */
+const termsOf = ({ amount, account, split, postingDate, dueDate }: NonNullable<Extract<Command, { type: "approve" }>["terms"]>) => ({
   amount,
   account,
+  ...(split ? { split } : {}),
   postingDate,
   dueDate,
 });
@@ -99,7 +109,7 @@ function invoiceCall(command: InvoiceCommand): Call {
   }
 }
 
-const PATHS = { journal: "entries", bills: "bills", invoices: "invoices", bankLines: "bank-lines", proposals: "proposals" } as const satisfies Record<Ref["list"], string>;
+const PATHS = { journal: "entries", bills: "bills", invoices: "invoices", bankLines: "bank-lines", proposals: "proposals", vendorCredits: "vendor-credits" } as const satisfies Record<Ref["list"], string>;
 
 export const pathTo = ({ list, id }: Ref): string => `/v1/${PATHS[list]}/${segment(id)}`;
 
@@ -109,7 +119,7 @@ export function pathOf(history: History, after?: string): string {
     ...(history.list === "bills" ? { show: history.show } : {}),
     ...(after === undefined ? {} : { after }),
   });
-  const path = `/v1/${history.list === "bankLines" ? "bank-lines" : history.list}`;
+  const path = `/v1/${history.list === "entries" ? "entries" : PATHS[history.list]}`;
   return query.size > 0 ? `${path}?${query}` : path;
 }
 
@@ -219,6 +229,10 @@ export class HttpLedgerClient implements LedgerClient {
 
   async totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals> {
     return (await this.read(readerId, `/v1/totals?${new URLSearchParams({ from, to })}`)) as SpanTotals;
+  }
+
+  async aging(readerId: string, side: AgingSide, on: IsoDate): Promise<Aging> {
+    return (await this.read(readerId, `/v1/aging?${new URLSearchParams({ side, on })}`)) as Aging;
   }
 
   async journalFile(readerId: string, from: IsoDate, to: IsoDate): Promise<string> {

@@ -5,9 +5,11 @@ import type { Customer, Invoice } from "./invoices";
 import type { Ledger } from "./journal";
 import type { Letterhead } from "./letterhead";
 import type { Movement, Payout } from "./payouts";
-import { type Cents, ZERO, subtract } from "./money";
+import { type Cents, ZERO, add, subtract } from "./money";
 import type { PaymentRun, Way } from "./payment-runs";
+import type { Charge } from "./splitting";
 import type { VendorAccount } from "./vendor-accounts";
+import type { VendorCredit } from "./vendor-credits";
 
 export interface Person {
   readonly id: string;
@@ -39,15 +41,15 @@ export interface BankChange {
   readonly proposalId: string;
 }
 
-export interface Bill {
+export interface Bill extends Charge {
   readonly id: string;
   readonly vendorId: string;
   readonly number: string;
   readonly billDate: IsoDate;
   readonly dueDate: IsoDate;
-  readonly amount: Cents;
   readonly paid: Cents;
-  readonly account: AccountCode;
+  /** What credits of the vendor cover. Missing for none. */
+  readonly credited?: Cents;
   readonly voided: boolean;
   readonly entryId: string;
   readonly proposalId?: string;
@@ -57,9 +59,7 @@ export interface Bill {
 }
 
 /** The parts of a proposal a reviewer may correct. */
-export interface ProposalTerms {
-  readonly amount: Cents;
-  readonly account: AccountCode;
+export interface ProposalTerms extends Charge {
   readonly postingDate: IsoDate;
   readonly dueDate: IsoDate;
 }
@@ -72,6 +72,8 @@ export interface Decision {
 export type ProposalStatus = "PENDING" | "APPROVED" | "REJECTED" | "AUTO_APPLIED";
 
 export interface Proposal extends ProposalTerms {
+  /** Set when the paper gives money back instead of asking for it. */
+  readonly kind?: "CREDIT";
   readonly id: string;
   readonly vendorId: string;
   readonly billNumber: string;
@@ -81,7 +83,7 @@ export interface Proposal extends ProposalTerms {
   readonly receivedAt: string;
   readonly document: {
     readonly name: string;
-    readonly lines: readonly { readonly description: string; readonly amount: Cents }[];
+    readonly lines: readonly { readonly description: string; readonly amount: Cents; readonly account?: AccountCode }[];
     /** Set when the original can be opened. */
     readonly fileId?: string;
   };
@@ -96,6 +98,8 @@ export interface Proposal extends ProposalTerms {
   readonly rejection?: Decision & { readonly reason: string };
   readonly decidedAt?: string;
   readonly billId?: string;
+  /** What it became, instead of a bill. */
+  readonly creditId?: string;
   /** Goes up with every change. A decision names the one it was made on, so nobody approves what they did not see. */
   readonly revision: number;
 }
@@ -158,6 +162,7 @@ export interface Books extends Ledger {
   readonly letterhead: Letterhead;
   readonly bills: readonly Bill[];
   readonly proposals: readonly Proposal[];
+  readonly vendorCredits: readonly VendorCredit[];
   readonly customers: readonly Customer[];
   readonly invoices: readonly Invoice[];
   /** The number of the invoice finalized last, or 0. */
@@ -186,19 +191,21 @@ export interface Books extends Ledger {
 }
 
 /** The lists that grow with every day of business. */
-export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "payouts", "movements"] as const;
+export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "payouts", "movements", "vendorCredits"] as const;
 export type Slice = Pick<Books, (typeof GROWING)[number]>;
 
 export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";
 
-export const amountDue = (bill: Bill): Cents => (bill.voided ? ZERO : subtract(bill.amount, bill.paid));
+export const amountDue = (bill: Bill): Cents => (bill.voided ? ZERO : subtract(bill.amount, add(bill.paid, bill.credited ?? ZERO)));
 
 export function billStatus(bill: Bill, today: IsoDate): BillStatus {
   if (bill.voided) return "Void";
   if (amountDue(bill) === 0) return "Paid";
   if (daysBetween(bill.dueDate, today) > 0) return "Overdue";
-  return bill.paid > 0 ? "Partly paid" : "Open";
+  return amountDue(bill) < bill.amount ? "Partly paid" : "Open";
 }
+
+export const isCredit = ({ kind }: Pick<Proposal, "kind">): boolean => kind === "CREDIT";
 
 export const findById = <T extends { readonly id: string }>(items: readonly T[], id: string): T | undefined =>
   items.find((item) => item.id === id);

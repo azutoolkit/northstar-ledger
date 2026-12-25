@@ -3,6 +3,7 @@ import { type BankFile, writeBankFile } from "@/ledger/bank-file";
 import { isBankingDay } from "@/ledger/banking-days";
 import { cents } from "@/ledger/money";
 import { readSpan } from "@/ledger/spans";
+import { agingOf, unexplained } from "@/ledger/aging";
 import { totalsOf } from "@/ledger/statements";
 import { activityOf } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
@@ -64,10 +65,10 @@ const bankFile = (count: number, balanced: boolean): BankFile => ({
   })),
 });
 
-const WALK_COUNT = 18;
-const SERVICE_WALK_COUNT = 9;
+const WALK_COUNT = 24;
+const SERVICE_WALK_COUNT = 12;
 const BANK_WALK_COUNT = 6;
-const PAYMENT_WALK_COUNT = 12;
+const PAYMENT_WALK_COUNT = 15;
 const STEPS = 60;
 const JUDGE_EVERY = 10;
 
@@ -86,7 +87,7 @@ function changes(from: Books, to: Books, rows: readonly Row[]) {
 }
 type Row = keyof Slice;
 /** Without the lists that only a company with a payment service has, which would say the same in every step. */
-const PLAIN = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments"] as const satisfies readonly Row[];
+const PLAIN = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "vendorCredits"] as const satisfies readonly Row[];
 const PAYING = [...PLAIN, "sweeps"] as const satisfies readonly Row[];
 const ONLINE = [...PLAIN, "payouts", "movements"] as const satisfies readonly Row[];
 
@@ -110,14 +111,15 @@ function judge(books: Books) {
 const idsIn = (slice: Slice, rows: readonly Row[]) => Object.fromEntries(rows.map((list) => [list, slice[list].map(({ id }) => id)]));
 
 const HISTORIES: readonly History[] = [
-  { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" },
+  { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" }, { list: "vendorCredits" },
 ];
 const SPANS = ["2026-09", "2026-12", "2026-Q4", "2026", "2027", "2026-10-10_2026-11-17"].flatMap((key) => readSpan(key) ?? []);
+const AGED_DAYS: readonly IsoDate[] = ["2026-10-31", "2026-11-30", "2026-12-15", "2026-12-22", TODAY];
 const SEARCHES = ["a", "INV", "10", " northline ", "card", "18.00", "draft invoice", "reversal of", "%", "gas_", "1,2"];
 
 /** What can be read of the books besides the part that matters now. */
 function reading(books: Books, rows: readonly Row[]) {
-  const lists = ["journal", "bills", "invoices", "bankLines", "proposals"] as const;
+  const lists = ["journal", "bills", "invoices", "bankLines", "proposals", "vendorCredits"] as const;
   return {
     pages: HISTORIES.map((history) => {
       const pages: object[] = [];
@@ -135,6 +137,11 @@ function reading(books: Books, rows: readonly Row[]) {
     ),
     activity: activityOf(books.journal, TODAY),
     totals: SPANS.map(({ from, to }) => totalsOf(books.journal, from, to)),
+    // A match in the bank that was undone leaves the interface's books, so on a day in between only the balance can agree.
+    aging: AGED_DAYS.flatMap((on) => (["receivables", "payables"] as const).map((side) => {
+      const { documents, ...aging } = agingOf(books, side, on);
+      return { ...aging, ...(unexplained({ ...aging, documents }) === 0 ? { documents } : {}) };
+    })),
     searches: SEARCHES.map((text) => ({ text, rows: idsIn(searchBooks(books, text), rows) })),
   };
 }
@@ -172,8 +179,8 @@ describe("what the server is held to", () => {
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
-      "add_customer", "approve", "change_customer", "change_letterhead", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_bill_payment", "record_payment", "reject", "reverse", "reverse_bill_payment", "reverse_payment",
-      "save_invoice", "undo", "unmatch_bank_line", "void_invoice", "write_off_invoice",
+      "add_customer", "approve", "change_customer", "change_letterhead", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_bill_payment", "record_payment", "record_vendor_credit", "reject", "reverse", "reverse_bill_payment", "reverse_payment",
+      "save_invoice", "take_back_credit_use", "undo", "unmatch_bank_line", "use_vendor_credit", "void_invoice", "write_off_invoice",
     ]);
     const codes = new Set(steps.flatMap((step) => ("error" in step ? [step.error.code] : [])));
     expect([...codes].sort()).toEqual([
@@ -183,7 +190,20 @@ describe("what the server is held to", () => {
     const judged = steps.flatMap((step) => ("judged" in step && step.judged ? [step.judged] : []));
     expect(new Set(judged.flatMap(({ proposals }) => proposals.map(({ tier }) => tier)))).toEqual(new Set([1, 2, 3]));
     expect(new Set(judged.flatMap(({ proposals }) => proposals.map(({ secondPerson }) => secondPerson)))).toEqual(new Set([null, "amount", "bank", "own"]));
-    expect(new Set(judged.flatMap(({ proposals }) => proposals.flatMap(({ doubts }) => doubts)))).toEqual(new Set(["no_account"]));
+    expect(new Set(judged.flatMap(({ proposals }) => proposals.flatMap(({ doubts }) => doubts)))).toEqual(new Set(["no_account", "split"]));
+    const posted = steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "posted" && step.outcome.proposal.split ? [step.outcome.entry.lines.length] : []));
+    expect(posted.length).toBeGreaterThan(5);
+    expect(steps.some((step) => "error" in step && step.error.message === "The parts must come to the amount of the bill.")).toBe(true);
+    const outcomes = steps.flatMap((step) => ("outcome" in step ? [step.outcome] : []));
+    expect(outcomes.filter((outcome) => outcome.kind === "posted" && outcome.proposal.creditId).length).toBeGreaterThan(3);
+    expect(outcomes.filter((outcome) => outcome.kind === "bank" && outcome.line.match?.how.kind === "refunded").length).toBeGreaterThan(3);
+    const refusals = new Set(steps.flatMap((step) => ("error" in step ? [step.error.message.replace(/\d[\d,.]*\d|\d/g, "0")] : [])));
+    const wanted = [
+      "This vendor does not exist.", "Say what the credit is for, in up to 0 characters.", "Only 0 is left of this credit.", "Only 0 is still owed.", "This credit is from another vendor.",
+      "A credit is used on this bill. Take that back first.", "This credit is used on a bill. Take that back first.", "The vendor paid this credit out. Undo that match under Bank first.",
+      "This credit was taken back.", "A credit cannot be dated in the future.", "Money going out does not pay a credit out.",
+    ];
+    expect(wanted.filter((told) => ![...refusals].some((refusal) => refusal === told))).toEqual([]);
     expect(judged.some(({ bankLines }) => bankLines.some((line) => "exact" in line))).toBe(true);
     await expect(`${JSON.stringify({ walks })}\n`).toMatchFileSnapshot(WALKS);
   });

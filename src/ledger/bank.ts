@@ -19,6 +19,8 @@ export type BankMatch =
   | { readonly kind: "payout"; readonly payoutId: string }
   /** A payment to a vendor that did not arrive. */
   | { readonly kind: "returned"; readonly paymentId: string }
+  /** A vendor paid credits out instead of having them used. */
+  | { readonly kind: "refunded"; readonly allocations: readonly { readonly creditId: string; readonly amount: Cents }[] }
   /** Something with no document, such as a bank fee. */
   | { readonly kind: "account"; readonly account: AccountCode }
   /** The bank took a line back, and the two undo each other. Both carry this, and nothing is posted. */

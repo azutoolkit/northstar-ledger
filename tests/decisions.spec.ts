@@ -132,7 +132,7 @@ test("a closed period needs another posting date", async ({ page }) => {
 
 test("a large bill needs two different people", async ({ page }) => {
   await visit(page);
-  await openRow(page, "Cascadia Green Importers");
+  await openRow(page, "Cascadia Green Importers", "12,650.00");
   await page.keyboard.press("a");
   await expect(page.getByText("Approved. Cascadia Green Importers needs one more person.")).toBeVisible();
   await openRow(page, "Cascadia Green Importers", "1 of 2");
@@ -141,7 +141,7 @@ test("a large bill needs two different people", async ({ page }) => {
   await expect(drawer(page)).toHaveCount(0);
 
   await actAs(page, "Tom");
-  await openRow(page, "Cascadia Green Importers");
+  await openRow(page, "Cascadia Green Importers", "12,650.00");
   await page.keyboard.press("a");
   await expect(page.getByText("Posted 12,650.00 to Cascadia Green Importers")).toBeVisible();
 });

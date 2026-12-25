@@ -188,7 +188,7 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
       </button>
       <nav aria-label="Main" className="mt-1 space-y-0.5">
         {PLACES.map(({ href, label, icon: Icon }) => {
-          const isHere = pathname === href;
+          const isHere = pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
           const waiting = counts[href] ?? 0;
           return (
             <Link
@@ -231,7 +231,7 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
   );
 }
 
-const tabStyle = "flex flex-1 flex-col items-center gap-1 rounded-lg py-2 text-xs transition active:bg-selected";
+const tabStyle = "relative flex flex-1 flex-col items-center gap-1 rounded-lg py-2 text-xs transition active:bg-selected";
 
 function TabBar() {
   const pathname = usePathname();
@@ -244,10 +244,15 @@ function TabBar() {
         return (
           <Link key={href} href={href} aria-current={isHere ? "page" : undefined} className={cx(tabStyle, isHere ? "font-medium text-ink" : "text-muted")}>
             <Icon aria-hidden className="size-5" />
-            <span>
-              {label}
-              {waiting > 0 && <span className="figures ml-1">{waiting}</span>}
-            </span>
+            <span>{label}</span>
+            {/* Beside the icon: six names just fit on a small phone, with nothing after them. */}
+            {waiting > 0 && (
+              <span className="figures absolute top-1.5 left-1/2 ml-3">
+                <span className="sr-only">, </span>
+                {waiting}
+                <span className="sr-only"> waiting</span>
+              </span>
+            )}
           </Link>
         );
       })}

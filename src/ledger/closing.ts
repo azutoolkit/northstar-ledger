@@ -1,12 +1,13 @@
 import { type AccountCode, accountOf } from "./accounts";
 import { type ClearingItem, unmatchedLines, waitingItems } from "./bank";
-import { type Books, type Proposal, type Vendor, amountDue, findById } from "./books";
+import { type Books, type Proposal, type Vendor, amountDue, findById, isCredit } from "./books";
 import { type IsoDate, type Period, addDays, dateOf, daysBetween, monthName } from "./calendar";
 import { type Invoice, invoiceDue } from "./invoices";
 import { balanceOf } from "./journal";
-import { type Cents, add, sumBy } from "./money";
+import { type Cents, add, subtract, sumBy } from "./money";
 import { type Movement, type Payout, heldAtServices, undecidedMovements, waitingPayouts } from "./payouts";
 import { type Result, fail, ok } from "./result";
+import { creditLeft } from "./vendor-credits";
 
 /** Closes a month for good. What is corrected later goes into a month that is still open. */
 export interface CloseCommand {
@@ -33,7 +34,7 @@ export function disagreements(books: Books): readonly Disagreement[] {
   const expected: readonly (readonly [AccountCode, Cents])[] = [
     ["1020", sumBy(books.invoices, invoiceDue)],
     ["1030", add(onTheWay("in"), heldAtServices(books))],
-    ["2010", sumBy(books.bills, amountDue)],
+    ["2010", subtract(sumBy(books.bills, amountDue), sumBy(books.vendorCredits, creditLeft))],
     ["2020", onTheWay("out")],
   ];
   return expected.flatMap(([code, documents]) => {
@@ -78,7 +79,7 @@ function missingBills(books: Books, start: IsoDate): readonly Vendor[] {
   const usual = [monthOf(before), monthOf(addDays(before, -Number(before.slice(8))))];
   const seen = new Set([
     ...books.bills.filter((bill) => !bill.voided).map((bill) => `${bill.vendorId}/${monthOf(bill.billDate)}`),
-    ...books.proposals.filter((proposal) => proposal.status === "PENDING").map((proposal) => `${proposal.vendorId}/${monthOf(proposal.billDate)}`),
+    ...books.proposals.filter((proposal) => proposal.status === "PENDING" && !isCredit(proposal)).map((proposal) => `${proposal.vendorId}/${monthOf(proposal.billDate)}`),
   ]);
   return books.vendors.filter(({ id }) => usual.every((month) => seen.has(`${id}/${month}`)) && !seen.has(`${id}/${monthOf(start)}`));
 }

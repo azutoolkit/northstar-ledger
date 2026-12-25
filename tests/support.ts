@@ -19,7 +19,7 @@ export const savedBooks = (page: Page): Promise<Books | null> =>
       const response = await fetch("/v1/books");
       return (await response.json()) as Books;
     }
-    const saved = localStorage.getItem("northstar:books:10");
+    const saved = localStorage.getItem("northstar:books:11");
     return saved ? (JSON.parse(saved) as { books: Books }).books : null;
   }, ON_SERVER);
 

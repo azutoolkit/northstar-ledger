@@ -7,7 +7,7 @@ import { useLedger } from "@/data/use-ledger";
 import { useSearch } from "@/data/use-search";
 import { type Books, type Slice, customerName, vendorName } from "@/ledger/books";
 import { invoiceLabel, invoiceTotal } from "@/ledger/invoices";
-import { newestFirst, placeOfBill, placeOfEntry, placeOfInvoice, placeOfLine, placeOfProposal } from "@/ledger/order";
+import { newestFirst, placeOfBill, placeOfCredit, placeOfEntry, placeOfInvoice, placeOfLine, placeOfProposal } from "@/ledger/order";
 import { totalDebit } from "@/ledger/journal";
 import { shortDate } from "@/features/shared/format";
 import { Money } from "@/features/shared/money";
@@ -61,6 +61,10 @@ function hitsIn(found: Slice, books: Books): readonly Hit[] {
     id: bill.id, title: `${vendorName(books, bill.vendorId)}, bill ${bill.number}`,
     detail: <Money amount={bill.amount} />, href: `/bills?bill=${bill.id}`,
   }));
+  const credits = newestFirst(found.vendorCredits, placeOfCredit).map((credit): Hit => ({
+    id: credit.id, title: `${vendorName(books, credit.vendorId)}, credit ${credit.number}`,
+    detail: <Money amount={credit.amount} />, href: `/bills?credit=${credit.id}`,
+  }));
   const invoices = newestFirst(found.invoices, placeOfInvoice).map((invoice): Hit => ({
     id: invoice.id, title: `${customerName(books, invoice.customerId)}, ${invoiceLabel(invoice).toLowerCase()}`,
     detail: <Money amount={invoiceTotal(invoice)} />, href: `/invoices?invoice=${invoice.id}`,
@@ -73,7 +77,7 @@ function hitsIn(found: Slice, books: Books): readonly Hit[] {
     id: entry.id, title: `Entry ${entry.number}, ${entry.description}`,
     detail: <Money amount={totalDebit(entry.lines)} />, href: `/ledger?entry=${entry.id}`,
   }));
-  return [...proposals, ...bills, ...invoices, ...bankLines, ...entries];
+  return [...proposals, ...bills, ...credits, ...invoices, ...bankLines, ...entries];
 }
 
 function Palette({ onChoose }: { readonly onChoose: (run: () => void) => void }) {

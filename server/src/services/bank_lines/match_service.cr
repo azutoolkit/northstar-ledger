@@ -1,5 +1,6 @@
 require "./changing"
 require "./returning"
+require "./refunding"
 
 module Northstar
   # Says what a line of the bank statement was.
@@ -7,6 +8,7 @@ module Northstar
     include CommandService
     include BankLines::Changing
     include BankLines::Returning
+    include BankLines::Refunding
 
     # The most a deposit may fall short and still be called a fee. Beyond it, something else is wrong.
     MAX_FEE_PERCENT = 10
@@ -36,6 +38,7 @@ module Northstar
       in BillsMatch    then pay_bills(line, how.allocations)
       in PayoutMatch   then Explained.new([settle_payout(line, how.payout_id)])
       in ReturnedMatch then Explained.new([bring_back(line, how.payment_id)])
+      in RefundedMatch then Explained.new([take_refund(line, how.allocations)])
       in AccountMatch  then Explained.new([post_direct(line, how.account)])
       in CancelMatch   then cancel(line, how.line_id)
       in BankMatch     then raise "Unknown match #{how.class}"

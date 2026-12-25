@@ -13,6 +13,7 @@ import { reservedIn, whyReserved } from "./payment-runs";
 import { type Payout, SERVICE_NAMES, contentsOf, feesIn, isUndecided, payoutLines } from "./payouts";
 import { noteOnRun } from "./releasing";
 import { type Result, fail, ok } from "./result";
+import { creditLeft, refund, withoutRefunds } from "./vendor-credits";
 
 interface OnLine {
   readonly lineId: string;
@@ -251,6 +252,31 @@ function sendAgain(books: Books, returned: BillPayment): Result<Books> {
   return ok(noteOnRun(owing(books, bill, payment, add(bill.paid, payment.amount)), payment.id, "PAID"));
 }
 
+/** A vendor sent the money of its credits. */
+function takeRefund(books: Books, line: BankLine, allocations: Extract<BankMatch, { kind: "refunded" }>["allocations"], context: Context): Result<Settled> {
+  if (sideOf(line) !== "in") return fail("invalid_input", "Money going out does not pay a credit out.");
+  if (new Set(allocations.map(({ creditId }) => creditId)).size !== allocations.length) return fail("invalid_input", "The same credit is chosen twice.");
+  for (const { creditId, amount } of allocations) {
+    const credit = findById(books.vendorCredits, creditId);
+    if (!credit) return fail("not_found", "One of these credits does not exist.");
+    if (line.on < credit.on) return fail("invalid_input", `Credit ${credit.number} is dated after this money came.`);
+    if (!Number.isInteger(amount) || amount <= 0) return fail("invalid_input", "The amount must be above zero.");
+    if (amount > creditLeft(credit)) return fail("overpaid", `Only ${formatMoney(creditLeft(credit))} is left of credit ${credit.number}.`);
+  }
+  const left = subtract(sizeOf(line), sumBy(allocations, ({ amount }) => amount));
+  if (left > 0) return fail("unbalanced", `${formatMoney(left)} is left to match.`);
+  if (left < 0) return fail("unbalanced", `This is ${formatMoney(cents(-left))} more than the bank received.`);
+  // Without this, credits typed in for several vendors would let anybody put a deposit on any account.
+  const allowed = checkOwnersLimit(books, context.actorId, sumBy(allocations.filter(({ creditId }) => findById(books.vendorCredits, creditId)?.proposalId === undefined), ({ amount }) => amount));
+  if (!allowed.ok) return allowed;
+  const posted = postLine(books, line, "SETTLEMENT", [debit("1010", sizeOf(line)), credit("2010", sizeOf(line))], context);
+  if (!posted.ok) return posted;
+  const { entries } = posted.value;
+  const [entry] = entries;
+  if (!entry) return fail("not_found", "The entry behind this match is missing.");
+  return ok({ books: allocations.reduce((current, { creditId, amount }) => refund(current, creditId, amount, line, entry), posted.value.books), entries });
+}
+
 function postDirect(books: Books, line: BankLine, account: AccountCode, context: Context): Result<Settled> {
   if (!DIRECT_ACCOUNTS.some(({ code }) => code === account)) {
     return fail("invalid_input", `${accountOf(account).name} only changes through its own documents.`);
@@ -288,6 +314,8 @@ function explain(books: Books, line: BankLine, how: BankMatch, context: Context)
       return settlePayout(books, line, how.payoutId, context);
     case "returned":
       return bringBack(books, line, how.paymentId, context);
+    case "refunded":
+      return takeRefund(books, line, how.allocations, context);
     case "account":
       return postDirect(books, line, how.account, context);
     case "cancel":
@@ -344,7 +372,7 @@ function unmatch(books: Books, command: Extract<BankCommand, { type: "unmatch_ba
   if (!posted.ok) return posted;
 
   const settledIds = [...clearingItems(books), ...books.payouts, ...books.movements].filter((item) => item.bankLineId === rest.id).map((item) => item.id);
-  let current = mark({ ...books, ...posted.value.ledger }, settledIds, undefined);
+  let current = withoutRefunds(mark({ ...books, ...posted.value.ledger }, settledIds, undefined), rest.id);
   if (settledPayout) current = passOn(current, settledPayout, false);
   const returned = current.billPayments.find(({ returnedLineId }) => returnedLineId === rest.id);
   if (returned) {

@@ -80,7 +80,7 @@ test.describe("on the server", () => {
     await expect(drawer(page).getByRole("button", { name: "Void" })).toHaveCount(0);
 
     await page.goto("/opening");
-    await expect(page.getByText("Bill 77 has been paid since.")).toBeVisible();
+    await expect(page.getByText("Bill 77 has been paid or credited since.")).toBeVisible();
     await page.goto("/close");
     await page.getByRole("button", { name: /^Lock/ }).first().click();
     await page.getByRole("button", { name: /^Lock/ }).last().click();

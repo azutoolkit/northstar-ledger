@@ -45,6 +45,8 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
   `Invoices::VoidService.new(books, actor, now).call(id, revision)`. Commands answer 200, whatever they create.
 - **Models are values, not `ActiveRecord`.** `save!` would work without the lock, the key and the revision. Write through `Books`.
 - **Posted entries are never changed or removed.** A correction is a new entry. Keys and foreign keys start with `org_id`.
+- **What moves 1020 or 2010 has to be found by the aging report.** `Books::AgingReport` adds up entries by their source. One whose
+  source is not its invoice, bill or credit needs a part of its own there and in `src/ledger/aging.ts`, and a spec.
 - **Work goes through `Outbox.add`, in the transaction of the change.** Never `enqueue` a job from a request.
 - **Connecting a service and paying an invoice are not commands.** A command keeps its request and its answer, and these hold keys
   and addresses to pay at. `ConnectingEndpoint` and `SharedInvoices::PayEndpoint` do without a key.

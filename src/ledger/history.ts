@@ -2,7 +2,7 @@ import type { AccountCode } from "./accounts";
 import { type Books, amountDue } from "./books";
 import { isIsoDate } from "./calendar";
 import { isDiscarded } from "./invoices";
-import { type Place, comparePlaces, newestFirst, placeOfBill, placeOfEntry, placeOfInvoice, placeOfLine } from "./order";
+import { type Place, comparePlaces, newestFirst, placeOfBill, placeOfCredit, placeOfEntry, placeOfInvoice, placeOfLine } from "./order";
 import { type Result, fail, ok } from "./result";
 import { type Roots, type Slice, closureOf } from "./working-set";
 
@@ -13,6 +13,7 @@ export type History =
   | { readonly list: "entries"; readonly account?: AccountCode }
   | { readonly list: "bills"; readonly show: "all" | "paid" }
   | { readonly list: "invoices" }
+  | { readonly list: "vendorCredits" }
   /** The lines that are matched. */
   | { readonly list: "bankLines" };
 
@@ -21,6 +22,7 @@ interface Lists {
   readonly bills: Books["bills"][number];
   readonly invoices: Books["invoices"][number];
   readonly bankLines: Books["bankLines"][number];
+  readonly vendorCredits: Books["vendorCredits"][number];
 }
 
 type Listing = { readonly [List in keyof Lists]: (books: Slice, history: Extract<History, { list: List }>) => readonly Lists[List][] };
@@ -30,6 +32,7 @@ const ROWS: Listing = {
   bills: (books, { show }) => (show === "all" ? books.bills : books.bills.filter((bill) => !bill.voided && amountDue(bill) === 0)),
   invoices: (books) => books.invoices.filter((invoice) => !isDiscarded(invoice)),
   bankLines: (books) => books.bankLines.filter((line) => line.match),
+  vendorCredits: (books) => books.vendorCredits,
 };
 
 const PLACES: { readonly [List in keyof Lists]: (item: Lists[List]) => Place } = {
@@ -37,6 +40,7 @@ const PLACES: { readonly [List in keyof Lists]: (item: Lists[List]) => Place } =
   bills: placeOfBill,
   invoices: placeOfInvoice,
   bankLines: placeOfLine,
+  vendorCredits: placeOfCredit,
 };
 
 /** A place, written so it can go into an address. */
@@ -62,7 +66,7 @@ export interface HistoryPage {
   readonly next?: string;
 }
 
-const ROOTS: { readonly [List in keyof Lists]: keyof Roots } = { entries: "journal", bills: "bills", invoices: "invoices", bankLines: "bankLines" };
+const ROOTS: { readonly [List in keyof Lists]: keyof Roots } = { entries: "journal", bills: "bills", invoices: "invoices", bankLines: "bankLines", vendorCredits: "vendorCredits" };
 
 /** One page, from books that hold everything. */
 export function pageOf(books: Books, history: History, after?: string): Result<HistoryPage> {

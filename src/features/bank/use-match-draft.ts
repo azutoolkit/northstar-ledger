@@ -6,12 +6,12 @@ import { ACCOUNTS, type AccountCode } from "@/ledger/accounts";
 import { type BankLine, type BankMatch, type ClearingItem, counterpartOf, oppositeOf, shortfallOf, sideOf, sizeOf, waitingItems } from "@/ledger/bank";
 import type { Books } from "@/ledger/books";
 import { combinedLines } from "@/ledger/journal";
-import { allocate, isPlausibleFee, openDocuments, paying, returnable, suggestMatch } from "@/ledger/matching";
+import { allocate, isPlausibleFee, openCreditsFor, openDocuments, paying, refunding, returnable, suggestMatch } from "@/ledger/matching";
 import { type Cents, subtract, sumBy } from "@/ledger/money";
 import { waitingPayouts } from "@/ledger/payouts";
 import type { BankCommand } from "@/ledger/reconciling";
 
-export type Kind = "clearing" | "payout" | "documents" | "returned" | "account" | "cancel";
+export type Kind = "clearing" | "payout" | "documents" | "returned" | "refunded" | "account" | "cancel";
 
 const kindOf = ({ kind }: BankMatch): Kind => (kind === "invoices" || kind === "bills" ? "documents" : kind);
 
@@ -49,29 +49,35 @@ export function useMatchDraft(books: Books, line: BankLine) {
   const [payoutId, setPayoutId] = useState(suggested?.kind === "payout" ? suggested.payoutId : "");
   const [returnedId, setReturnedId] = useState(suggested?.kind === "returned" ? suggested.paymentId : "");
   const [documentIds, setDocumentIds] = useState(documentsIn(suggested));
+  const credits = useMemo(() => openCreditsFor(books, line), [books, line]);
+  const [creditIds, setCreditIds] = useState<readonly string[]>(suggested?.kind === "refunded" ? suggested.allocations.map(({ creditId }) => creditId) : []);
   const [account, setAccount] = useState<AccountCode | "">(suggested?.kind === "account" ? suggested.account : "");
   const [acceptFee, setAcceptFee] = useState(suggested?.kind === "clearing" && suggested.acceptFee);
 
   const chosenItems = items.filter((item) => itemIds.includes(item.id));
   const allocations = allocate(documents.filter((document) => documentIds.includes(document.id)), sizeOf(line));
 
+  const refunds = allocate(credits.filter(({ id }) => creditIds.includes(id)), sizeOf(line));
+
   const match: BankMatch | null = {
     clearing: { kind: "clearing", itemIds: chosenItems.map((item) => item.id), acceptFee } as const,
     payout: payoutId === "" ? null : ({ kind: "payout", payoutId } as const),
     documents: paying(line, allocations),
     returned: returnedId === "" ? null : ({ kind: "returned", paymentId: returnedId } as const),
+    refunded: refunding(refunds),
     account: account === "" ? null : ({ kind: "account", account } as const),
     cancel: counterpart ? ({ kind: "cancel", lineId: counterpart.id } as const) : null,
   }[kind];
-  const isEmpty = !match || (match.kind === "clearing" && chosenItems.length === 0) || (kind === "documents" && allocations.length === 0);
+  const isEmpty = !match || (match.kind === "clearing" && chosenItems.length === 0) || (kind === "documents" && allocations.length === 0) || (kind === "refunded" && refunds.length === 0);
   const command: BankCommand | null = isEmpty ? null : { type: "match_bank_line", lineId: line.id, revision: line.revision, match };
   const result = command && preview(command);
   const entries = result?.ok && result.value.kind === "bank" ? result.value.entries : [];
 
   return {
-    kind, setKind, counterpart, items, payouts, payoutId, setPayoutId, returns, returnedId, setReturnedId, documents, allocations, itemIds, documentIds, account, acceptFee, setAcceptFee,
+    kind, setKind, counterpart, items, payouts, payoutId, setPayoutId, returns, returnedId, setReturnedId, documents, allocations, credits, refunds, creditIds, itemIds, documentIds, account, acceptFee, setAcceptFee,
     toggleItem: (id: string) => setItemIds(toggled(itemIds, id)),
     toggleDocument: (id: string) => setDocumentIds(toggled(documentIds, id)),
+    toggleCredit: (id: string) => setCreditIds(toggled(creditIds, id)),
     chooseAccount: (code: string) => setAccount(ACCOUNTS.find((candidate) => candidate.code === code)?.code ?? ""),
     fee: kind === "clearing" ? possibleFee(chosenItems, line) : null,
     reason: suggestion?.reason,

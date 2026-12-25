@@ -15,16 +15,16 @@ module Northstar
     end
 
     def facts(parsed : Documents::ClaudeReader::Answer) : BillFacts
-      raise Documents::BillReader::Unusable.new("This does not look like a bill.") unless parsed.is_bill?
+      raise Documents::BillReader::Unusable.new("This does not look like a bill.") unless parsed.kind.in?("bill", "credit")
       unless parsed.currency.strip.upcase == "USD"
-        raise Documents::BillReader::Unusable.new("This bill is in #{clean(parsed.currency)[0, 10]}. Only US dollars can be booked.")
+        raise Documents::BillReader::Unusable.new("This #{parsed.kind} is in #{clean(parsed.currency)[0, 10]}. Only US dollars can be booked.")
       end
       checked BillFacts.new(
         vendor: clean(parsed.vendor), number: clean(parsed.number), bill_date: day(parsed.bill_date) || unreadable("date"),
         due_date: parsed.due_date.try { |date| day(date) }, amount: cents(parsed.total) || unreadable("total"),
-        lines: parsed.lines.map { |line| DocumentLine.new(description: clean(line.description), amount: cents(line.amount) || unreadable("lines")) },
+        lines: parsed.lines.map { |line| DocumentLine.new(description: clean(line.description), amount: cents(line.amount) || unreadable("lines"), account: line.account) },
         bank_last4: parsed.bank_last4.try { |digits| digits.gsub(/[^0-9]/, "")[-4..]? }, purchase_order: parsed.purchase_order.try { |order| clean(order).presence },
-        account: parsed.account, summary: clean(parsed.summary),
+        account: parsed.account, summary: clean(parsed.summary), kind: parsed.kind == "credit" ? ProposalKind::CREDIT : nil,
       )
     end
 
@@ -45,7 +45,7 @@ module Northstar
     end
 
     private def unreadable(part : String) : NoReturn
-      raise Documents::BillReader::Unusable.new("The bill's #{part} could not be read.")
+      raise Documents::BillReader::Unusable.new("The document's #{part} could not be read.")
     end
 
     private def day(text : String) : Day?

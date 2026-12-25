@@ -21,7 +21,12 @@ import { StatementTable } from "./statement-table";
 /** Which days it is about is in the address, so a link or a bookmark opens the same report. */
 export function ReportsScreen() {
   const span = readSpan(useSearchParams().get("period") ?? "") ?? spanAround("month", today());
-  return <Page title="Reports" aside={<Link href="/export" className={BUTTON_LINK}>Accounting export</Link>}>{(books) => <Reports key={spanKey(span)} books={books} span={span} />}</Page>;
+  return <Page title="Reports" aside={
+    <div className="flex gap-2">
+      <Link href="/reports/aging" className={BUTTON_LINK}>Aging</Link>
+      <Link href="/export" className={BUTTON_LINK}>Accounting export</Link>
+    </div>
+  }>{(books) => <Reports key={spanKey(span)} books={books} span={span} />}</Page>;
 }
 
 function Reports({ books, span }: { readonly books: Books; readonly span: Span }) {

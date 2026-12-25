@@ -1,5 +1,5 @@
 import { Check, Minus } from "lucide-react";
-import type { Proposal } from "@/ledger/books";
+import { type Proposal, isCredit } from "@/ledger/books";
 import type { Assessment } from "@/ledger/policy";
 import { Section } from "@/features/shared/facts";
 import { linkStyle } from "@/features/shared/link-style";
@@ -9,7 +9,7 @@ import { cx } from "@/ui/cx";
 export function Evidence({ proposal, assessment }: { readonly proposal: Proposal; readonly assessment: Assessment }) {
   return (
     <>
-      <Section title="What was checked" aside={assessment.stops.length === 0 && <span className="text-muted tabular-nums">{assessment.confidence} of 100</span>}>
+      <Section title="What was checked" aside={assessment.stops.length === 0 && !isCredit(proposal) && <span className="text-muted tabular-nums">{assessment.confidence} of 100</span>}>
         <ul className="space-y-2.5">
           {assessment.signals.map((signal) => (
             <li key={signal.id} className="flex items-start gap-3">
@@ -24,7 +24,7 @@ export function Evidence({ proposal, assessment }: { readonly proposal: Proposal
           ))}
         </ul>
       </Section>
-      <Section title="On the bill" aside={<Original document={proposal.document} />}>
+      <Section title={isCredit(proposal) ? "On the credit" : "On the bill"} aside={<Original document={proposal.document} />}>
         <ul className="space-y-2.5">
           {proposal.document.lines.map((line) => (
             <li key={line.description} className="flex justify-between gap-4">

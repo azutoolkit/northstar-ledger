@@ -11,6 +11,7 @@ import { entriesOf } from "@/ledger/journal";
 import { formatMoney } from "@/ledger/money";
 import { billPaymentLines } from "@/ledger/paying";
 import { reservedIn } from "@/ledger/payment-runs";
+import { partsOf } from "@/ledger/splitting";
 import { payableAccount } from "@/ledger/vendor-accounts";
 import { type Action, useActions } from "@/features/command/actions";
 import { EntryHistory } from "@/features/shared/entry-history";
@@ -22,6 +23,7 @@ import { Money } from "@/features/shared/money";
 import { PaymentForm, readAmount } from "@/features/shared/payment-form";
 import { Button } from "@/ui/button";
 import { DrawerLayout } from "@/ui/sheet";
+import { CreditsOnBill } from "./use-credit";
 import { useBillCommands } from "./use-bill-commands";
 import { VendorBank } from "./vendor-bank";
 
@@ -86,14 +88,16 @@ export function BillDetails({ books, bill }: { readonly books: Books; readonly b
         items={[
           ["Bill date", longDate(bill.billDate)],
           ["Due date", longDate(bill.dueDate)],
-          ["Account", bill.opening ? "In the opening balances" : accountOf(bill.account).name],
+          [bill.split ? "Accounts" : "Account", bill.opening ? "In the opening balances" : partsOf(bill).map(({ account }) => accountOf(account).name).join(", ")],
           ["Amount", <Money key="amount" amount={bill.amount} />],
           ["Paid", <Money key="paid" amount={bill.paid} />],
+          ...(bill.credited ? ([["Credits", <Money key="credited" amount={bill.credited} />]] as const) : []),
           ...(bill.proposalId && !bill.voided
             ? ([["Decision", <Link key="proposal" href={`/?proposal=${bill.proposalId}`} className={linkStyle}>See how it was approved</Link>]] as const)
             : []),
         ]}
       />
+      <CreditsOnBill books={books} bill={bill} />
       {vendor && due > 0 && <VendorBank books={books} vendor={vendor} />}
       <EntryHistory
         books={books}

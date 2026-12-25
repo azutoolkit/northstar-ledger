@@ -1,4 +1,5 @@
 import { waitingItems } from "./bank";
+import { type VendorCredit, openCredits } from "./vendor-credits";
 import { payoutsWithRest, waitingPayouts } from "./payouts";
 import { type Bill, type Books, GROWING, type Proposal, type Slice, amountDue } from "./books";
 import { type IsoDate, addDays } from "./calendar";
@@ -7,7 +8,7 @@ import { invoiceDue } from "./invoices";
 import { lastLike, returnable } from "./matching";
 import { newestFirst, placeOfBill } from "./order";
 import type { PaymentRun } from "./payment-runs";
-import { addedAlongside, duplicateOf, recentBills, similarBills, similarProposals } from "./policy";
+import { addedAlongside, duplicateOf, recentBills, similarBills, similarCredits, similarProposals } from "./policy";
 
 export type { Slice } from "./books";
 
@@ -18,7 +19,7 @@ export type { Slice } from "./books";
  */
 
 /** Documents to show in full, by id. */
-export type Roots = Partial<Record<"journal" | "bills" | "invoices" | "bankLines" | "proposals", readonly string[]>>;
+export type Roots = Partial<Record<"journal" | "bills" | "invoices" | "bankLines" | "proposals" | "vendorCredits", readonly string[]>>;
 
 /** One document, as a drawer opens it. */
 export interface Ref {
@@ -26,7 +27,7 @@ export interface Ref {
   readonly id: string;
 }
 
-export const EMPTY: Slice = { journal: [], bills: [], proposals: [], invoices: [], bankLines: [], cardBatches: [], billPayments: [], sweeps: [], payouts: [], movements: [] };
+export const EMPTY: Slice = { journal: [], bills: [], proposals: [], invoices: [], bankLines: [], cardBatches: [], billPayments: [], sweeps: [], payouts: [], movements: [], vendorCredits: [] };
 
 class Selection {
   private readonly chosen = new Map<keyof Slice, Set<string>>(GROWING.map((list) => [list, new Set()]));
@@ -49,7 +50,7 @@ class Selection {
     this.add("journal", this.books.journal.filter((entry) => ids.has(entry.id)));
   }
 
-  addInFull({ journal = [], bills = [], invoices = [], bankLines = [], proposals = [] }: Roots): void {
+  addInFull({ journal = [], bills = [], invoices = [], bankLines = [], proposals = [], vendorCredits = [] }: Roots): void {
     this.addEntries(new Set(journal));
     this.add("bills", this.books.bills.filter((bill) => bills.includes(bill.id)));
     this.add("billPayments", this.books.billPayments.filter((payment) => bills.includes(payment.billId)));
@@ -58,8 +59,20 @@ class Selection {
     this.addOrigins(this.books.bills.filter((bill) => bills.includes(bill.id)));
     this.addOrigins(this.books.invoices.filter((invoice) => invoices.includes(invoice.id)));
     this.addOnline(new Set(invoices));
+    this.add("vendorCredits", this.books.vendorCredits.filter(({ uses }) => uses.some(({ billId }) => bills.includes(billId))));
+    this.addCredits(this.books.vendorCredits.filter(({ id }) => vendorCredits.includes(id)));
     this.addBankLines(new Set(bankLines));
     this.addProposals(this.books.proposals.filter((proposal) => proposals.includes(proposal.id)));
+  }
+
+  /** With what they posted, and the bills they are used on. */
+  private addCredits(credits: readonly VendorCredit[]): void {
+    const used = new Set(credits.flatMap(({ uses }) => uses.map(({ billId }) => billId)));
+    const refunded = new Set(credits.flatMap(({ refunds }) => refunds.map(({ entryId }) => entryId)));
+    this.add("vendorCredits", credits);
+    this.addPosted(new Set(credits.map(({ id }) => id)));
+    this.add("journal", this.books.journal.filter(({ id }) => refunded.has(id)));
+    this.add("bills", this.books.bills.filter(({ id }) => used.has(id)));
   }
 
   /** With what they came from, and the entries they reverse or are reversed by. */
@@ -69,7 +82,9 @@ class Selection {
     this.add("journal", this.books.journal.filter((entry) => ids.has(entry.id) || reversed.has(entry.id) || ids.has(entry.reversesId ?? "")));
     const sources = new Set(entries.map((entry) => entry.source.id));
     const bills = this.books.bills.filter((bill) => sources.has(bill.id));
-    const decided = new Set(bills.map((bill) => bill.proposalId));
+    const credits = this.books.vendorCredits.filter(({ id }) => sources.has(id));
+    const decided = new Set([...bills, ...credits].flatMap(({ proposalId }) => proposalId ?? []));
+    this.add("vendorCredits", credits);
     this.add("bills", bills);
     this.add("proposals", this.books.proposals.filter((proposal) => decided.has(proposal.id)));
     this.add("invoices", this.books.invoices.filter((invoice) => sources.has(invoice.id)));
@@ -117,6 +132,7 @@ class Selection {
     this.add("sweeps", this.books.sweeps.filter(isSettled));
     this.addPaidBills(this.books.billPayments.filter((payment) => isSettled(payment) || ids.has(payment.returnedLineId ?? "")));
     this.addPayouts(this.books.payouts.filter(isSettled));
+    this.add("vendorCredits", this.books.vendorCredits.filter(({ refunds }) => refunds.some(({ lineId }) => ids.has(lineId))));
   }
 
   addPaidBills(payments: Books["billPayments"]): void {
@@ -127,15 +143,17 @@ class Selection {
 
   /** With the bills they are judged by, and what they became. */
   private addProposals(proposals: readonly Proposal[]): void {
-    const became = new Set(proposals.map((proposal) => proposal.billId));
+    const became = new Set(proposals.map((proposal) => proposal.billId ?? proposal.creditId));
     this.add("proposals", proposals);
     this.add("bills", this.books.bills.filter((bill) => became.has(bill.id)));
+    this.add("vendorCredits", this.books.vendorCredits.filter(({ id }) => became.has(id)));
     this.addPosted(new Set([...became].filter((id) => id !== undefined)));
     for (const vendorId of new Set(proposals.map((proposal) => proposal.vendorId))) this.add("bills", recentBills(this.books, vendorId));
     for (const proposal of proposals) {
       const duplicate = duplicateOf(this.books, proposal);
       if (duplicate) this.add("bills", [duplicate]);
       this.add("bills", similarBills(this.books, proposal));
+      this.add("vendorCredits", similarCredits(this.books, proposal));
       this.add("proposals", similarProposals(this.books, proposal));
       this.add("proposals", addedAlongside(this.books, proposal));
     }
@@ -146,7 +164,7 @@ class Selection {
       const ids = this.chosen.get(list);
       return items.filter((item) => ids?.has(item.id));
     };
-    const { journal, bills, proposals, invoices, bankLines, cardBatches, billPayments, sweeps, payouts, movements } = this.books;
+    const { journal, bills, proposals, invoices, bankLines, cardBatches, billPayments, sweeps, payouts, movements, vendorCredits } = this.books;
     return {
       journal: pick("journal", journal),
       bills: pick("bills", bills),
@@ -158,6 +176,7 @@ class Selection {
       sweeps: pick("sweeps", sweeps),
       payouts: pick("payouts", payouts),
       movements: pick("movements", movements),
+      vendorCredits: pick("vendorCredits", vendorCredits),
     };
   }
 }
@@ -205,6 +224,7 @@ export function workingSet(books: Books, now: string): Books {
     bills: ids(books.bills.filter((bill) => amountDue(bill) > 0)),
     invoices: ids(books.invoices.filter((invoice) => invoice.state === "DRAFT" || invoiceDue(invoice) > 0 || invoice.payments.some(({ bankLineId }) => bankLineId === undefined))),
     bankLines: ids(unmatched),
+    vendorCredits: ids(openCredits(books)),
   });
   selection.add("cardBatches", books.cardBatches.filter(isWaiting));
   selection.add("sweeps", books.sweeps.filter(isWaiting));
@@ -237,5 +257,6 @@ export function withMore(books: Books, more: readonly Slice[]): Books {
     sweeps: joined(books.sweeps, more.map((slice) => slice.sweeps)),
     payouts: joined(books.payouts, more.map((slice) => slice.payouts)),
     movements: joined(books.movements, more.map((slice) => slice.movements)),
+    vendorCredits: joined(books.vendorCredits, more.map((slice) => slice.vendorCredits)),
   };
 }

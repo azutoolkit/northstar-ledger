@@ -28,9 +28,9 @@ module Northstar
     end
 
     private def reverse_entry_of(proposal : Proposal) : JournalEntry
-      bill = proposal.bill_id.try { |id| @books.bill(id) }
-      entry = bill.try { |found| @books.entry(found.entry_id) }
-      reverse_bill(entry || Northstar.refuse("not_found", "The entry behind this proposal is missing."))
+      entry_id = proposal.bill_id.try { |id| @books.bill(id).try(&.entry_id) } || proposal.credit_id.try { |id| @books.vendor_credit(id).try(&.entry_id) }
+      entry = entry_id.try { |id| @books.entry(id) }
+      reverse_document(entry || Northstar.refuse("not_found", "The entry behind this proposal is missing."))
     end
   end
 end

@@ -127,7 +127,7 @@ describe("what needs attention", () => {
   });
 
   it("is nothing when nothing waits", () => {
-    expect(concerns({ ...books, proposals: [], invoices: [], bills: [], bankLines: [], cardBatches: [], billPayments: [], vendorAccounts: [], balances: {} })).toEqual([]);
+    expect(concerns({ ...books, proposals: [], invoices: [], bills: [], vendorCredits: [], bankLines: [], cardBatches: [], billPayments: [], vendorAccounts: [], balances: {} })).toEqual([]);
   });
 });
 

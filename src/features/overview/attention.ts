@@ -3,7 +3,7 @@ import type { SalesDocument } from "@/data/use-sales-documents";
 import { groupQueue } from "@/features/queue/groups";
 import { longDate, plural } from "@/features/shared/format";
 import { sizeOf, takenBackLater, unmatchedLines } from "@/ledger/bank";
-import { type Books, amountDue, customerName, findById, vendorName } from "@/ledger/books";
+import { type Books, amountDue, customerName, findById, isCredit, vendorName } from "@/ledger/books";
 import { type IsoDate, monthName } from "@/ledger/calendar";
 import { disagreements, monthToClose } from "@/ledger/closing";
 import type { CashAhead } from "@/ledger/forecast";
@@ -119,6 +119,11 @@ export function concernsOf(books: Books, ahead: CashAhead, actorId: string, toda
   const month = monthToClose(books.periods);
   const out = ahead.days.find(({ balance }) => balance < 0);
   const vendors = (items: typeof yours): readonly string[] => unique(items.map(({ proposal }) => vendorName(books, proposal.vendorId)));
+  const counted = (items: typeof yours, one: string, many: string): string => {
+    const credits = items.filter(({ proposal }) => isCredit(proposal)).length;
+    const [thing, things] = credits === 0 ? ["bill", "bills"] : credits === items.length ? ["credit", "credits"] : ["bill or credit", "bills and credits"];
+    return plural(items.length, `${thing} ${one}`, `${things} ${many}`);
+  };
   const payments = paymentConcerns(books, actorId, today);
   const concerns: readonly (Concern | false | undefined)[] = [
     wrong.length > 0 && { title: "The ledger and the documents disagree", names: wrong.map(({ account }) => account), href: "/close", isStop: true },
@@ -126,9 +131,9 @@ export function concernsOf(books: Books, ahead: CashAhead, actorId: string, toda
     ...takenBackConcerns(books),
     ...exportConcerns(books),
     ...payments.filter(({ isStop }) => isStop),
-    stopped.length > 0 && { title: `${plural(stopped.length, "bill was", "bills were")} stopped`, names: vendors(stopped), href: "/", isStop: true },
-    yours.length > 0 && { title: `${plural(yours.length, "bill waits", "bills wait")} for a decision`, names: vendors(yours), href: "/" },
-    waiting.length > 0 && { title: `${plural(waiting.length, "bill waits", "bills wait")} for a second person`, names: vendors(waiting), href: "/" },
+    stopped.length > 0 && { title: `${counted(stopped, "was", "were")} stopped`, names: vendors(stopped), href: "/", isStop: true },
+    yours.length > 0 && { title: `${counted(yours, "waits", "wait")} for a decision`, names: vendors(yours), href: "/" },
+    waiting.length > 0 && { title: `${counted(waiting, "waits", "wait")} for a second person`, names: vendors(waiting), href: "/" },
     failed.length > 0 && { title: `${plural(failed.length, "file", "files")} could not be read`, names: failed.map(({ name }) => name), href: "/" },
     ...payments.filter(({ isStop }) => !isStop),
     ...fileConcerns(files),

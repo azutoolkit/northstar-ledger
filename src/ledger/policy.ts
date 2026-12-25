@@ -1,10 +1,10 @@
 import { accountOf } from "./accounts";
 import { isPeriodOpen } from "./calendar";
-import { type Bill, type Books, type Proposal, type ProposalTerms, type Vendor, findById, mayApprove } from "./books";
-import { type JournalLine, credit, debit } from "./journal";
+import { type Bill, type Books, type Proposal, type Vendor, findById, isCredit, mayApprove } from "./books";
 import { type Cents, cents, formatMoney, sumBy } from "./money";
 import { differInForm, plainNumber } from "./names";
 import { newestFirst, placeOfBill } from "./order";
+import type { VendorCredit } from "./vendor-credits";
 
 export interface Signal {
   readonly id: "history" | "amount" | "account" | "expected" | "document";
@@ -16,6 +16,7 @@ export interface Signal {
 
 export type HardStop =
   | { readonly kind: "duplicate"; readonly bill: Bill }
+  | { readonly kind: "duplicate_credit"; readonly credit: VendorCredit }
   | { readonly kind: "bank"; readonly onFile: string; readonly onBill: string }
   | { readonly kind: "period" };
 
@@ -23,8 +24,10 @@ export type HardStop =
 export type Doubt =
   | { readonly kind: "no_account"; readonly onFile: string }
   | { readonly kind: "similar_bill"; readonly bill: Bill }
+  | { readonly kind: "similar_credit"; readonly credit: VendorCredit }
   | { readonly kind: "similar_proposal"; readonly proposal: Proposal }
-  | { readonly kind: "similar_vendor"; readonly vendor: Vendor };
+  | { readonly kind: "similar_vendor"; readonly vendor: Vendor }
+  | { readonly kind: "split" };
 
 /** Why one person is not enough: the amount, a changed bank account, or many bills added by the one who approves. */
 export type SecondPerson = "amount" | "bank" | "own";
@@ -67,9 +70,15 @@ export const recentBills = (books: Pick<Books, "bills">, vendorId: string): read
 const isAnother = (bill: Bill, proposal: Proposal): boolean => bill.proposalId !== proposal.id;
 
 export const duplicateOf = (books: Pick<Books, "bills">, proposal: Proposal): Bill | undefined => {
+  if (isCredit(proposal)) return undefined;
   const number = proposal.billNumber.toLowerCase();
   return billsOf(books, proposal.vendorId).find((bill) => bill.number.toLowerCase() === number && isAnother(bill, proposal));
 };
+
+const creditsLike = (books: Pick<Books, "vendorCredits">, proposal: Proposal): readonly VendorCredit[] =>
+  isCredit(proposal) ? books.vendorCredits.filter((credit) => credit.vendorId === proposal.vendorId && !credit.voided && credit.proposalId !== proposal.id) : [];
+
+const sameNumber = (credit: VendorCredit, proposal: Proposal): boolean => credit.number.toLowerCase() === proposal.billNumber.toLowerCase();
 
 interface OnPaper {
   readonly number: string;
@@ -87,13 +96,25 @@ function isSimilar(one: OnPaper, other: OnPaper): boolean {
 
 /** Bills of this vendor that may be the same one again. */
 export const similarBills = (books: Pick<Books, "bills">, proposal: Proposal): readonly Bill[] =>
-  billsOf(books, proposal.vendorId).filter((bill) => isAnother(bill, proposal) && isSimilar(onPaper(proposal), bill));
+  isCredit(proposal) ? [] : billsOf(books, proposal.vendorId).filter((bill) => isAnother(bill, proposal) && isSimilar(onPaper(proposal), bill));
+
+/** Credits of this vendor that may be, or are, the same one again. */
+export const similarCredits = (books: Pick<Books, "vendorCredits">, proposal: Proposal): readonly VendorCredit[] =>
+  creditsLike(books, proposal).filter((credit) => sameNumber(credit, proposal) || isSimilar(onPaper(proposal), { ...credit, billDate: credit.on }));
+
+/** What may be the same as a credit somebody is typing in: one in the books, or one that waits. */
+export function creditsLikeTyped(books: Pick<Books, "vendorCredits" | "proposals">, vendorId: string, typed: OnPaper): readonly string[] {
+  if (typed.number.trim() === "") return [];
+  const recorded = books.vendorCredits.filter((credit) => credit.vendorId === vendorId && !credit.voided && isSimilar(typed, { ...credit, billDate: credit.on }));
+  const waiting = books.proposals.filter((proposal) => isCredit(proposal) && proposal.vendorId === vendorId && proposal.status === "PENDING" && isSimilar(typed, onPaper(proposal)));
+  return [...recorded.map(({ number }) => number), ...waiting.map(({ billNumber }) => billNumber)];
+}
 
 /** Others that wait or were rejected and may be the same bill. */
 export const similarProposals = (books: Pick<Books, "proposals">, proposal: Proposal): readonly Proposal[] =>
   books.proposals.filter(
     (other) =>
-      other.id !== proposal.id && other.vendorId === proposal.vendorId && (other.status === "PENDING" || other.status === "REJECTED") &&
+      other.id !== proposal.id && other.vendorId === proposal.vendorId && isCredit(other) === isCredit(proposal) && (other.status === "PENDING" || other.status === "REJECTED") &&
       isSimilar(onPaper(proposal), onPaper(other)),
   );
 
@@ -103,7 +124,7 @@ const SPLIT_WINDOW = 30 * 86_400_000;
 export const addedAlongside = (books: Pick<Books, "proposals">, proposal: Proposal): readonly Proposal[] =>
   books.proposals.filter(
     (other) =>
-      proposal.addedBy !== undefined && other.id !== proposal.id && other.addedBy === proposal.addedBy && other.vendorId === proposal.vendorId &&
+      proposal.addedBy !== undefined && other.id !== proposal.id && other.addedBy === proposal.addedBy && other.vendorId === proposal.vendorId && isCredit(other) === isCredit(proposal) &&
       (other.status === "APPROVED" || other.status === "AUTO_APPLIED") &&
       Math.abs(Date.parse(other.receivedAt) - Date.parse(proposal.receivedAt)) <= SPLIT_WINDOW,
   );
@@ -149,13 +170,17 @@ const wasKnownBefore = (books: Pick<Books, "vendors">, proposal: Proposal): bool
 function findDoubts(books: Books, proposal: Proposal, isFirst: boolean): readonly Doubt[] {
   const vendor = findById(books.vendors, proposal.vendorId);
   const [bill] = duplicateOf(books, proposal) ? [] : similarBills(books, proposal);
+  const credits = similarCredits(books, proposal);
+  const [credit] = credits.some((one) => sameNumber(one, proposal)) ? [] : credits;
   const [other] = similarProposals(books, proposal);
   const lookalike = isFirst && vendor && books.vendors.find((candidate) => candidate.id !== vendor.id && differInForm(candidate.name, vendor.name));
   return [
-    ...(proposal.bankLast4 === "" ? [{ kind: "no_account", onFile: vendor?.bankLast4 ?? "" } as const] : []),
+    ...(proposal.bankLast4 === "" && !isCredit(proposal) ? [{ kind: "no_account", onFile: vendor?.bankLast4 ?? "" } as const] : []),
     ...(bill ? [{ kind: "similar_bill", bill } as const] : []),
+    ...(credit ? [{ kind: "similar_credit", credit } as const] : []),
     ...(other ? [{ kind: "similar_proposal", proposal: other } as const] : []),
     ...(lookalike ? [{ kind: "similar_vendor", vendor: lookalike } as const] : []),
+    ...(proposal.split ? [{ kind: "split" } as const] : []),
   ];
 }
 
@@ -172,12 +197,12 @@ function historyOf(count: number): string {
 function weighEvidence(proposal: Proposal, prior: readonly Bill[]): readonly Signal[] {
   const usual = median(prior.map((bill) => bill.amount));
   const inRange = usual > 0 && Math.abs(proposal.amount - usual) <= usual * USUAL_RANGE;
-  const usualAccount = prior[0]?.account;
+  const last = prior[0];
   const documentTotal = sumBy(proposal.document.lines, (line) => line.amount);
   const order = proposal.purchaseOrder;
   const isRecurring = prior.length >= FAMILIAR_BILLS && inRange;
 
-  return [
+  const signals: readonly Signal[] = [
     {
       id: "history",
       label: "Regular vendor",
@@ -195,9 +220,9 @@ function weighEvidence(proposal: Proposal, prior: readonly Bill[]): readonly Sig
     {
       id: "account",
       label: "Usual account",
-      detail: usualAccount ? `Last charged to ${accountOf(usualAccount).name}` : "No earlier account",
+      detail: last?.split ? "Last split over several accounts" : last ? `Last charged to ${accountOf(last.account).name}` : "No earlier account",
       weight: 20,
-      passed: usualAccount === proposal.account,
+      passed: last?.account === proposal.account && !last.split && !proposal.split,
     },
     {
       id: "expected",
@@ -220,12 +245,16 @@ function weighEvidence(proposal: Proposal, prior: readonly Bill[]): readonly Sig
       passed: documentTotal === proposal.amount,
     },
   ];
+  // What a credit comes to, and when, has nothing to do with the bills before it.
+  return isCredit(proposal) ? signals.filter(({ id }) => id !== "amount" && id !== "expected") : signals;
 }
 
 export function findStops(books: Books, proposal: Proposal): readonly HardStop[] {
   const stops: HardStop[] = [];
   const duplicate = duplicateOf(books, proposal);
   if (duplicate) stops.push({ kind: "duplicate", bill: duplicate });
+  const recorded = creditsLike(books, proposal).find((credit) => sameNumber(credit, proposal));
+  if (recorded) stops.push({ kind: "duplicate_credit", credit: recorded });
 
   const bank = proposal.bankVerifiedBy ? null : bankChangeOf(books, proposal);
   if (bank) stops.push({ kind: "bank", onFile: bank.from, onBill: bank.to });
@@ -241,7 +270,7 @@ export function assess(books: Books, proposal: Proposal): Assessment {
   const signals = weighEvidence(proposal, prior);
   const secondPerson = whySecondPerson(books, proposal);
   const confidence = signals.reduce((total, signal) => total + (signal.passed ? signal.weight : 0), 0);
-  const automatic = confidence >= minConfidence && proposal.amount <= autoLimit && doubts.length === 0 && !secondPerson;
+  const automatic = !isCredit(proposal) && confidence >= minConfidence && proposal.amount <= autoLimit && doubts.length === 0 && !secondPerson;
   return {
     tier: stops.length > 0 ? 3 : automatic ? 1 : 2,
     stops,
@@ -252,9 +281,3 @@ export function assess(books: Books, proposal: Proposal): Assessment {
     secondPerson,
   };
 }
-
-/** The entry approving these terms would post. The preview and the posting both use this. */
-export const billLines = ({ account, amount }: Pick<ProposalTerms, "account" | "amount">): readonly JournalLine[] => [
-  debit(account, amount),
-  credit("2010", amount),
-];

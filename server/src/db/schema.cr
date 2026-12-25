@@ -203,6 +203,8 @@ module Northstar
       text :proposal_id, null: true
       integer :revision
       boolean :opening, null: true
+      json :split, null: true
+      bigint :credited_cents, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end
@@ -210,11 +212,14 @@ module Northstar
     table :proposals do
       bigint :org_id
       text :id
+      text :kind, null: true
+      text :credit_id, null: true
       text :vendor_id
       text :bill_number
       date :bill_date
       bigint :amount_cents
       text :account
+      json :split, null: true
       date :posting_date
       date :due_date
       text :summary
@@ -282,6 +287,14 @@ module Northstar
       text :returned_line_id, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
+    end
+
+    table :bill_payment_returns do
+      bigint :org_id
+      text :payment_id
+      text :entry_id
+      text :reversal_id, null: true
+      primary_key [:org_id, :entry_id]
     end
 
     table :payment_runs do
@@ -449,6 +462,50 @@ module Northstar
       text :bank_line_id, null: true
       json :posted, null: true
       integer :revision
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :vendor_credits do
+      bigint :org_id
+      text :id
+      text :vendor_id
+      text :number
+      date :on_date
+      bigint :amount_cents
+      bigint :settled_cents
+      text :account
+      json :split, null: true
+      text :reason
+      boolean :voided
+      text :entry_id
+      text :proposal_id, null: true
+      integer :revision
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :vendor_credit_uses do
+      bigint :org_id
+      text :id
+      text :credit_id
+      text :bill_id
+      date :on_date
+      bigint :amount_cents
+      date :taken_back_on, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :vendor_credit_refunds do
+      bigint :org_id
+      text :id
+      text :credit_id
+      date :on_date
+      bigint :amount_cents
+      text :line_id
+      text :entry_id
+      text :reversal_id, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end

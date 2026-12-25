@@ -1,6 +1,8 @@
 module Northstar
   value BillAllocation, bill_id : String, amount : Cents
 
+  value CreditAllocation, credit_id : String, amount : Cents
+
   value Allocation, invoice_id : String, amount : Cents
 
   # What a bank line turned out to be.
@@ -8,7 +10,7 @@ module Northstar
     include JSON::Serializable
     extend JsonText
 
-    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, bills: BillsMatch, payout: PayoutMatch, returned: ReturnedMatch, account: AccountMatch, cancel: CancelMatch}
+    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, bills: BillsMatch, payout: PayoutMatch, returned: ReturnedMatch, refunded: RefundedMatch, account: AccountMatch, cancel: CancelMatch}
   end
 
   # Money already in the books that was on its way.
@@ -58,6 +60,15 @@ module Northstar
     getter payment_id : String
 
     def initialize(@payment_id)
+    end
+  end
+
+  # A vendor paid credits out instead of having them used.
+  struct RefundedMatch < BankMatch
+    getter kind : String = "refunded"
+    getter allocations : Array(CreditAllocation)
+
+    def initialize(@allocations)
     end
   end
 

@@ -243,16 +243,23 @@ module Northstar::Specs
       company.send("/v1/proposals/#{proposal.id}/approve", {revision: 1}).body.should contain("bank_unverified")
     end
 
+    it "takes a credit for what it is" do
+      company = Company.new
+      document = settled(company, add(company, FakeClaude.pdf(FakeClaude.answer(kind: "credit", summary: "Boxes went back.")))["id"].as_s)
+      proposal = company.books["proposals"].as_a.find!(&.["id"].==(document.proposal_id))
+      {proposal["kind"], proposal["bankLast4"], proposal["status"], proposal["summary"]}.should eq({"CREDIT", "", "PENDING", "Boxes went back."})
+    end
+
     it "says why a file cannot be used" do
       company = Company.new
       {
-        FakeClaude.pdf(FakeClaude.answer(is_bill: false))          => "This does not look like a bill.",
+        FakeClaude.pdf(FakeClaude.answer(kind: "neither"))         => "This does not look like a bill.",
         FakeClaude.pdf(FakeClaude.answer(currency: "EUR"))         => "This bill is in EUR. Only US dollars can be booked.",
-        FakeClaude.pdf(FakeClaude.answer(total: "a lot"))          => "The bill's total could not be read.",
-        FakeClaude.pdf(FakeClaude.answer(bill_date: "soon"))       => "The bill's date could not be read.",
-        FakeClaude.pdf(FakeClaude.answer(bill_date: "2026-02-30")) => "The bill's date could not be read.",
-        FakeClaude.pdf(FakeClaude.answer(bill_date: "0000-00-00")) => "The bill's date could not be read.",
-        FakeClaude.pdf(FakeClaude.answer(total: "١٢٣.٠٠"))         => "The bill's total could not be read.",
+        FakeClaude.pdf(FakeClaude.answer(total: "a lot"))          => "The document's total could not be read.",
+        FakeClaude.pdf(FakeClaude.answer(bill_date: "soon"))       => "The document's date could not be read.",
+        FakeClaude.pdf(FakeClaude.answer(bill_date: "2026-02-30")) => "The document's date could not be read.",
+        FakeClaude.pdf(FakeClaude.answer(bill_date: "0000-00-00")) => "The document's date could not be read.",
+        FakeClaude.pdf(FakeClaude.answer(total: "١٢٣.٠٠"))         => "The document's total could not be read.",
         FakeClaude.pdf("", "refusal")                              => "This file could not be read.",
       }.each do |file, problem|
         document = settled(company, add(company, file)["id"].as_s)

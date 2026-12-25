@@ -1,15 +1,12 @@
 import { accountOf } from "./accounts";
 import type { IsoDate } from "./calendar";
+import { quoted } from "./csv";
 import type { JournalEntry } from "./journal";
 import type { Cents } from "./money";
 
 const HEAD = ["Date", "Entry", "Account number", "Account", "Debit", "Credit", "Description", "Takes back entry"];
 
 const amountText = (amount: Cents): string => (amount === 0 ? "" : (amount / 100).toFixed(2));
-
-/** A spreadsheet runs what starts like this as a formula. */
-const FORMULA = /^[=+\-@\t\r]/;
-const quoted = (cell: string): string => `"${(FORMULA.test(cell) ? `'${cell}` : cell).replaceAll('"', '""')}"`;
 
 /** Every line of the journal in a span of days, for a spreadsheet or for software Northstar does not know. */
 export function journalCsv(journal: readonly JournalEntry[], from: IsoDate, to: IsoDate): string {

@@ -6,8 +6,9 @@ import { ACCOUNTS, type AccountCode } from "./accounts";
 import { type Books, type Proposal, amountDue, findById } from "./books";
 import { type Command, applyCommand } from "./commands";
 import { balanceOf, checkLines, totalCredit, totalDebit } from "./journal";
-import { cents, sumBy } from "./money";
+import { cents, subtract, sumBy } from "./money";
 import { assess } from "./policy";
+import { creditLeft } from "./vendor-credits";
 
 const sample = sampleBooks();
 const run = (books: Books, command: Command, actorId = "elena") => applyCommand(books, command, { actorId, now: NOW });
@@ -34,7 +35,7 @@ function expectSound(books: Books) {
   const lines = books.journal.flatMap((entry) => entry.lines);
   expect(totalDebit(lines)).toBe(totalCredit(lines));
   for (const entry of books.journal) expect(checkLines(entry.lines).ok).toBe(true);
-  expect(balanceOf(books, "2010")).toBe(sumBy(books.bills, amountDue));
+  expect(balanceOf(books, "2010")).toBe(subtract(sumBy(books.bills, amountDue), sumBy(books.vendorCredits, creditLeft)));
 }
 
 describe("the sample books", () => {
@@ -54,6 +55,7 @@ describe("the sample books", () => {
       ["p-northline", 2, ""],
       ["p-vesper", 2, ""],
       ["p-cascadia", 2, ""],
+      ["p-cascadia-credit", 2, ""],
       ["p-tidewater", 2, ""],
       ["p-quill", 2, ""],
     ]);

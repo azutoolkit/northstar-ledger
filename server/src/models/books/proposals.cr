@@ -14,18 +14,23 @@ module Northstar
       proposal_where(bill_id: bill_id)
     end
 
-    # Whether another one that waits or was rejected may be the same bill.
+    def proposal_of_credit(credit_id : String) : Proposal?
+      proposal_where(credit_id: credit_id)
+    end
+
+    # Whether another one that waits or was rejected may be the same bill, or the same credit.
     def similar_proposal?(proposal : Proposal) : Bool
-      any?(<<-SQL, *on_paper(proposal))
+      any?(<<-SQL, *on_paper(proposal), proposal.kind.try(&.to_s))
         SELECT 1 FROM proposals other, #{ON_PAPER} AS one
         WHERE other.org_id = $1 AND other.vendor_id = $2 AND other.id <> $3 AND other.status IN ('PENDING', 'REJECTED')
+          AND other.kind IS NOT DISTINCT FROM $7::text
           AND #{Books.similar("one", "other", "bill_number")} LIMIT 1
         SQL
     end
 
     # Of another proposal: the same person brought it in from the same vendor around then, and it was posted.
     ALONGSIDE = <<-SQL
-      other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND other.added_by = one.added_by AND other.id <> one.id
+      other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND other.added_by = one.added_by AND other.id <> one.id AND other.kind IS NOT DISTINCT FROM one.kind
         AND other.status IN ('APPROVED', 'AUTO_APPLIED')
         AND other.received_at BETWEEN one.received_at - interval '720 hours' AND one.received_at + interval '720 hours'
       SQL
@@ -46,17 +51,18 @@ module Northstar
         rationale: proposal.rationale, received_at: proposal.received_at, document: json(proposal.document),
         bank_last4: proposal.bank_last4, purchase_order: json(proposal.purchase_order), status: proposal.status.to_s,
         bank_verified_by: proposal.bank_verified_by, rejection: json(proposal.rejection),
-        decided_at: proposal.decided_at, bill_id: proposal.bill_id, revision: proposal.revision, added_by: proposal.added_by,
+        decided_at: proposal.decided_at, bill_id: proposal.bill_id, revision: proposal.revision, added_by: proposal.added_by, split: json(proposal.split),
+        kind: proposal.kind.try(&.to_s), credit_id: proposal.credit_id,
       ).commit
       add_approvals(proposal)
     end
 
     def save_proposal(proposal : Proposal) : Nil
       update(:proposals, proposal.id).set(
-        amount_cents: proposal.amount, account: proposal.account, posting_date: proposal.posting_date,
+        amount_cents: proposal.amount, account: proposal.account, split: json(proposal.split), posting_date: proposal.posting_date,
         due_date: proposal.due_date, status: proposal.status.to_s, bank_verified_by: proposal.bank_verified_by,
         rejection: json(proposal.rejection), decided_at: proposal.decided_at, bill_id: proposal.bill_id,
-        revision: proposal.revision,
+        credit_id: proposal.credit_id, revision: proposal.revision,
       ).commit
       DATABASE.delete.from(:proposal_approvals).where(org_id: org_id, proposal_id: proposal.id).commit
       add_approvals(proposal)

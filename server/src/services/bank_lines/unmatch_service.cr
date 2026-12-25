@@ -1,5 +1,6 @@
 require "./changing"
 require "./returning"
+require "./refunding"
 
 module Northstar
   # Takes a match back.
@@ -7,6 +8,7 @@ module Northstar
     include CommandService
     include BankLines::Changing
     include BankLines::Returning
+    include BankLines::Refunding
 
     # Reverses what the match posted, last step first.
     def call(id : String, revision : Int32) : BankLines::ChangeResponse
@@ -21,6 +23,9 @@ module Northstar
       Northstar.refuse("not_found", "The entry behind this match is missing.") unless entry
       entries = [journal.reverse(entry, line.id)]
       payout ? @books.settle(payout, nil) : @books.settle(@books.settled_by(line), nil)
+      @books.credits_refunded_by(line).each { |credit| owe_again(credit, line) }
+      @books.take_back_refunds(line, entries.first)
+      @books.take_back_return(entry, entries.first)
       @books.payment_returned_by(line).try { |payment| send_again(payment) }
       made.created_payments.each do |created|
         take_back(created).try { |reversal| entries << reversal }

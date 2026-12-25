@@ -64,3 +64,48 @@ test("statements are accessible in both themes, and fit a phone", async ({ page 
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   }
 });
+
+test("aging shows who owes what, and leads to the document", async ({ page }) => {
+  await visit(page, "/reports");
+  await page.getByRole("link", { name: "Aging", exact: true }).click();
+  await expect(page).toHaveURL(/\/reports\/aging$/);
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Reports" })).toHaveAttribute("aria-current", "page");
+  const table = page.getByRole("table");
+  const total = async () => table.getByRole("row", { name: /^Total/ }).getByRole("cell").last().innerText();
+  await expect(page.getByText(new RegExp(`Accounts Receivable held ${await total()} in the books`))).toBeVisible();
+
+  await page.getByText("You owe", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: /^You owe on December 24, 2026/ })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Credits" })).toBeVisible();
+  await page.getByRole("button", { name: "Tidewater Packaging" }).click();
+  await expect(table.getByRole("row", { name: /Credit CR-204/ })).toContainText("-186.50");
+  const today = await total();
+
+  await page.getByRole("button", { name: "Month before" }).click();
+  await expect(page).toHaveURL(/side=payables&on=2026-11-30$/);
+  await expect(page.getByRole("heading", { name: "You owe on November 30, 2026" })).toBeVisible();
+  expect(await total()).not.toBe(today);
+  await page.getByRole("button", { name: "Today" }).click();
+  await expect(page.getByRole("heading", { name: /December 24, 2026/ })).toBeVisible();
+
+  const arriving = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download as a spreadsheet" }).click();
+  const file = await arriving;
+  expect(file.suggestedFilename()).toBe("payables-2026-12-24.csv");
+  expect(await readFile(await file.path(), "utf8")).toContain(`"Total","","","","","","","${today.replaceAll(",", "")}"`);
+  await table.getByRole("link", { name: "Credit CR-204" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Credit CR-204");
+});
+
+test("aging is accessible in both themes, and fits a phone", async ({ page }) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await visit(page, "/reports/aging?side=payables");
+    await page.getByRole("button", { name: "Tidewater Packaging" }).click();
+    await expectAccessible(page);
+  }
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  }
+});

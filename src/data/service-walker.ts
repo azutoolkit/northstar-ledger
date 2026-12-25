@@ -17,7 +17,8 @@ export class ServiceWalker extends Walker {
   }
 
   private onPayout(books: Books): Command {
-    const payout = this.pick(books.payouts);
+    const passed = books.payouts.filter(({ passedOn }) => passedOn);
+    const payout = this.pick(passed.length > 0 && this.chance(0.3) ? passed : books.payouts);
     const own = books.bankLines.find((line) => line.id === `bank-${payout.id}`);
     const line = own && this.chance(0.85) ? own : this.pick(books.bankLines);
     const on = { lineId: line.id, revision: this.revision(line) };
@@ -26,6 +27,8 @@ export class ServiceWalker extends Walker {
     if (held.length > 0 && line.amount > 0 && this.chance(0.1)) {
       return { type: "match_bank_line", ...on, match: { kind: "clearing", itemIds: [this.pick(held).id], acceptFee: true } };
     }
+    const taken = books.payouts.find(({ bankLineId }) => bankLineId);
+    if (taken && this.chance(0.1)) return { type: "match_bank_line", ...on, match: { kind: "payout", payoutId: taken.id } };
     const match: BankMatch = { kind: "payout", payoutId: this.chance(0.03) ? "gone" : payout.id };
     return { type: "match_bank_line", ...on, match: this.chance(0.3) ? (suggestMatch(books, line)?.match ?? match) : match };
   }

@@ -14,12 +14,13 @@ module Northstar
       Sweeps
       Payouts
       Movements
+      VendorCredits
     end
 
     TABLES = {
       List::Journal => "journal_entries", List::Bills => "bills", List::Proposals => "proposals", List::Invoices => "invoices",
       List::BankLines => "bank_lines", List::CardBatches => "card_batches", List::BillPayments => "bill_payments", List::Sweeps => "sweeps",
-      List::Payouts => "payouts", List::Movements => "movements",
+      List::Payouts => "payouts", List::Movements => "movements", List::VendorCredits => "vendor_credits",
     }
 
     # How long what was posted without a person stays at hand.
@@ -41,7 +42,8 @@ module Northstar
     def add_open_work(now : Time, closing : Period?) : Nil
       lines = found(List::BankLines, "match IS NULL")
       add_proposals found(List::Proposals, "status = 'PENDING' OR (status = 'AUTO_APPLIED' AND decided_at >= $2)", now - AT_HAND)
-      add_bills found(List::Bills, "NOT voided AND paid_cents < amount_cents")
+      add_bills found(List::Bills, "NOT voided AND paid_cents + COALESCE(credited_cents, 0) < amount_cents")
+      add_credits found(List::VendorCredits, "NOT voided AND settled_cents < amount_cents")
       add_invoices found(List::Invoices, <<-SQL)
         state = 'DRAFT' OR (state = 'ISSUED' AND paid_cents + credited_cents < total_cents) OR
           id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND #{WAITING} AND #{STANDS})
@@ -62,12 +64,13 @@ module Northstar
     # Documents, with everything their drawers show and everything a command on them needs.
     def add_in_full(list : List, ids : Array(String)) : Nil
       case list
-      when .journal?    then add_entries(ids)
-      when .bills?      then add_bills(ids)
-      when .invoices?   then add_invoices(ids)
-      when .bank_lines? then add_bank_lines(ids)
-      when .proposals?  then add_proposals(ids)
-      else                   raise ArgumentError.new("#{list} have no drawer")
+      when .journal?        then add_entries(ids)
+      when .bills?          then add_bills(ids)
+      when .invoices?       then add_invoices(ids)
+      when .bank_lines?     then add_bank_lines(ids)
+      when .proposals?      then add_proposals(ids)
+      when .vendor_credits? then add_credits(ids)
+      else                       raise ArgumentError.new("#{list} have no drawer")
       end
     end
 
@@ -83,7 +86,10 @@ module Northstar
       sources = "id IN (SELECT source_id FROM journal_entries WHERE org_id = $1 AND id = ANY($2))"
       bills = found(List::Bills, sources, ids)
       chosen[List::Bills].concat bills
+      credits = found(List::VendorCredits, sources, ids)
+      chosen[List::VendorCredits].concat credits
       add List::Proposals, "id IN (SELECT proposal_id FROM bills WHERE org_id = $1 AND id = ANY($2))", bills
+      add List::Proposals, "id IN (SELECT proposal_id FROM vendor_credits WHERE org_id = $1 AND id = ANY($2))", credits
       add List::Invoices, sources, ids
       add List::BankLines, sources, ids
       add_movements found(List::Movements, sources, ids)
@@ -110,6 +116,15 @@ module Northstar
       add List::BillPayments, "bill_id = ANY($2) AND #{STANDS}", ids
       add_posted ids
       add List::Journal, "id IN (SELECT entry_id FROM bills WHERE org_id = $1 AND id = ANY($2))", ids
+      add List::VendorCredits, "id IN (SELECT credit_id FROM vendor_credit_uses WHERE org_id = $1 AND bill_id = ANY($2) AND taken_back_on IS NULL)", ids
+    end
+
+    # With what they posted, and the bills they are used on.
+    private def add_credits(ids : Array(String)) : Nil
+      add List::VendorCredits, "id = ANY($2)", ids
+      add_posted ids
+      add List::Journal, "id IN (SELECT entry_id FROM vendor_credit_refunds WHERE org_id = $1 AND credit_id = ANY($2) AND reversal_id IS NULL)", ids
+      add List::Bills, "id IN (SELECT bill_id FROM vendor_credit_uses WHERE org_id = $1 AND credit_id = ANY($2) AND taken_back_on IS NULL)", ids
     end
 
     private def add_invoices(ids : Array(String)) : Nil
@@ -133,6 +148,7 @@ module Northstar
       add List::Sweeps, "bank_line_id = ANY($2)", ids
       add_paid_bills "(bank_line_id = ANY($2) OR returned_line_id = ANY($2)) AND #{STANDS}", ids
       add_payouts found(List::Payouts, "bank_line_id = ANY($2)", ids)
+      add List::VendorCredits, "id IN (SELECT credit_id FROM vendor_credit_refunds WHERE org_id = $1 AND line_id = ANY($2) AND reversal_id IS NULL)", ids
     end
 
     # With the bills they are judged by, and what they became.
@@ -141,6 +157,9 @@ module Northstar
       became = found(List::Bills, "id IN (SELECT bill_id FROM proposals WHERE org_id = $1 AND id = ANY($2))", ids)
       chosen[List::Bills].concat became
       add_posted became
+      credits = found(List::VendorCredits, "id IN (SELECT credit_id FROM proposals WHERE org_id = $1 AND id = ANY($2))", ids)
+      chosen[List::VendorCredits].concat credits
+      add_posted credits
       chosen[List::Bills].concat ids_from(<<-SQL, ids)
         SELECT recent.id FROM (SELECT DISTINCT vendor_id FROM proposals WHERE org_id = $1 AND id = ANY($2)) AS judged
         CROSS JOIN LATERAL (
@@ -151,9 +170,10 @@ module Northstar
         SELECT bill.id FROM proposals proposal
         JOIN bills bill ON bill.org_id = proposal.org_id AND bill.vendor_id = proposal.vendor_id AND NOT bill.voided
           AND lower(bill.number) = lower(proposal.bill_number) AND bill.proposal_id IS DISTINCT FROM proposal.id
-        WHERE proposal.org_id = $1 AND proposal.id = ANY($2)
+        WHERE proposal.org_id = $1 AND proposal.id = ANY($2) AND proposal.kind IS NULL
         SQL
       add_similar ids
+      add_similar_credits ids
     end
 
     # What may be the same bill again, and what the same person brought in alongside.
@@ -162,16 +182,26 @@ module Northstar
         SELECT other.id FROM proposals one
         JOIN bills other ON other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND NOT other.voided
           AND other.proposal_id IS DISTINCT FROM one.id AND #{Books.similar("one", "other", "number")}
-        WHERE one.org_id = $1 AND one.id = ANY($2)
+        WHERE one.org_id = $1 AND one.id = ANY($2) AND one.kind IS NULL
         SQL
       chosen[List::Proposals].concat ids_from(<<-SQL, ids)
         SELECT other.id FROM proposals one
         JOIN proposals other ON other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND other.id <> one.id
-          AND other.status IN ('PENDING', 'REJECTED') AND #{Books.similar("one", "other", "bill_number")}
+          AND other.kind IS NOT DISTINCT FROM one.kind AND other.status IN ('PENDING', 'REJECTED') AND #{Books.similar("one", "other", "bill_number")}
         WHERE one.org_id = $1 AND one.id = ANY($2)
         SQL
       chosen[List::Proposals].concat ids_from(<<-SQL, ids)
         SELECT other.id FROM proposals one JOIN proposals other ON #{Books::ALONGSIDE} WHERE one.org_id = $1 AND one.id = ANY($2)
+        SQL
+    end
+
+    # The one with the same number, too.
+    private def add_similar_credits(ids : Array(String)) : Nil
+      chosen[List::VendorCredits].concat ids_from(<<-SQL, ids)
+        SELECT other.id FROM proposals one
+        JOIN vendor_credits other ON other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND NOT other.voided AND other.proposal_id IS DISTINCT FROM one.id
+          AND (lower(other.number) = lower(one.bill_number) OR #{Books.similar("one", "other", "number", "on_date")})
+        WHERE one.org_id = $1 AND one.id = ANY($2) AND one.kind = 'CREDIT'
         SQL
     end
 
