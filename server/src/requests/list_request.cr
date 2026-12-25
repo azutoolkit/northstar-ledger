@@ -5,5 +5,7 @@ module Northstar
     getter after : String?
     getter account : String?
     getter show : String?
+    getter vendor : String?
+    getter customer : String?
   end
 end

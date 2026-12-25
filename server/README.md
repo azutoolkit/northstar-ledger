@@ -55,7 +55,8 @@ and so on. `GET /v1/openapi.json` describes them all.
 - `GET /v1/books` answers with the work that is open, whatever the rules look at to judge it, and every account's
   balance. It grows with open work, not with history.
 - `GET /v1/entries`, `/v1/bills`, `/v1/invoices` and `/v1/bank-lines` go back to the first day, newest first, 50 rows at
-  a time. `next` is the place of the last row: send it as `after`. What is posted meanwhile neither hides a row nor shows
+  a time. `next` is the place of the last row: send it as `after`. `vendor` (bills
+  and `/v1/vendor-credits`) or `customer` (invoices) leaves only those of one. What is posted meanwhile neither hides a row nor shows
   one twice.
 - Each row comes with what belongs to it, and so does one document: `GET /v1/entries/:id` and the like.
 - `GET /v1/activity` adds up what went through each revenue and expense account in this month and the five before.

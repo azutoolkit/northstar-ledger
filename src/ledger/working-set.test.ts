@@ -89,6 +89,7 @@ describe("the part of the books that matters now", () => {
 
 const HISTORIES: readonly History[] = [
   { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" },
+  { list: "bills", show: "all", vendorId: "brightline" }, { list: "bills", show: "paid", vendorId: "brightline" }, { list: "vendorCredits", vendorId: "tidewater" }, { list: "invoices", customerId: "parallel" },
 ];
 
 describe("history", () => {

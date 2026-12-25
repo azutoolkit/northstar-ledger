@@ -31,18 +31,18 @@ module Northstar
         SQL
     end
 
-    def self.bills(paid : Bool) : History
-      new(:bills, "bills", {"bill_date", "0::bigint"}, paid ? "NOT voided AND paid_cents + COALESCE(credited_cents, 0) = amount_cents" : "TRUE")
+    def self.bills(paid : Bool, vendor : String? = nil) : History
+      new(:bills, "bills", {"bill_date", "0::bigint"}, paid ? "NOT voided AND paid_cents + COALESCE(credited_cents, 0) = amount_cents" : "TRUE").of("vendor_id", vendor)
     end
 
-    def self.vendor_credits : History
-      new(:vendor_credits, "vendor_credits", {"on_date", "0::bigint"})
+    def self.vendor_credits(vendor : String? = nil) : History
+      new(:vendor_credits, "vendor_credits", {"on_date", "0::bigint"}).of("vendor_id", vendor)
     end
 
     # A draft that was thrown away never reached the ledger, so no list mentions it. Drafts stand before the invoices of
     # their day.
-    def self.invoices : History
-      new(:invoices, "invoices", {"issue_date", "COALESCE(number, 2147483647)"}, "NOT (state = 'VOID' AND number IS NULL AND reference IS NULL)")
+    def self.invoices(customer : String? = nil) : History
+      new(:invoices, "invoices", {"issue_date", "COALESCE(number, 2147483647)"}, "NOT (state = 'VOID' AND number IS NULL AND reference IS NULL)").of("customer_id", customer)
     end
 
     def self.bank_lines : History
@@ -50,6 +50,13 @@ module Northstar
     end
 
     def initialize(@list : Selection::List, @source : String, @order : {String, String}, @condition : String = "TRUE", @argument : String? = nil)
+    end
+
+    # Only those of one vendor or customer.
+    protected def of(column : String, id : String?) : History
+      return self unless id
+      Northstar.refuse("invalid_input", "This is nobody's id.") if id.blank? || !id.valid_encoding? || id.includes?('\0')
+      History.new(@list, @source, @order, "#{@condition} AND #{column} = $3", id)
     end
 
     # The places of the rows after another one, and of one more when there are more than fill a page.

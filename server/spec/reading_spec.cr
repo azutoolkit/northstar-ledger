@@ -20,6 +20,27 @@ module Northstar::Specs
       seen.size.should eq company.books["journal"].as_a.size - 1 - Books::History::PAGE_SIZE
     end
 
+    it "leaves only one vendor's or customer's, from any place on" do
+      company = Company.new
+      {
+        {"/v1/bills?vendor=brightline", "bills", "vendorId", "brightline", "billDate"},
+        {"/v1/vendor-credits?vendor=tidewater", "vendorCredits", "vendorId", "tidewater", "on"},
+        {"/v1/invoices?customer=parallel", "invoices", "customerId", "parallel", "issueDate"},
+      }.each do |path, list, owner, id, date|
+        rows = JSON.parse(company.get(path).body)["rows"][list].as_a
+        rows.map(&.[owner].as_s).uniq!.should eq [id]
+        # A draft has no number yet, and comes before the invoices of its day.
+        place = ->(row : JSON::Any) { {row[date].as_s, list == "invoices" ? row["number"]?.try(&.as_i64?) || Int32::MAX.to_i64 : 0_i64, row["id"].as_s} }
+        first = rows.max_by { |row| place.call(row) }
+        on, number, _ = place.call(first)
+        after = Books::Place.new(on, number, first["id"].as_s)
+        rest = JSON.parse(company.get("#{path}&#{URI::Params.encode({"after" => after.to_s})}").body)["rows"][list].as_a
+        rest.map(&.["id"].as_s).sort!.should eq (rows.map(&.["id"].as_s) - [first["id"].as_s]).sort!
+        JSON.parse(company.get(path.sub(id, "nobody")).body)["rows"][list].as_a.should be_empty
+        {"", "%00", "%FF"}.each { |wrong| company.get(path.sub(id, wrong)).status_code.should eq 422 }
+      end
+    end
+
     it "adds up six months, with an entry in the month of its posting date" do
       company = Company.new
       activity = -> { JSON.parse(company.get("/v1/activity", actor: "elena").body).as_a }
