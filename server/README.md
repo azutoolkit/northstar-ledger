@@ -190,8 +190,11 @@ after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new o
   statement there cannot be chosen, with the reason beside them. Books there must be in US dollars.
 - *Each entry goes once.* It is written down in `exported_entries` before it is asked for, and carries a mark there. If an
   answer is lost, the worker first looks for the mark, ten minutes later, and sends again only if it is not there.
-- *A refused entry waits* with the reason and holds up no other. `POST /v1/export/retry` sends it again. Dates are never moved. An
-  entry that takes back another waits for that one, and goes to the accounts that one went to.
+- *A refused entry waits* with the reason, and later ones go on. After 25 refusals in a row there is a pause of five minutes.
+  `POST /v1/export/retry` sends it again. Dates are never moved. An entry that takes back another waits for that one, and both go
+  to the same accounts.
+- What was posted after the start and does not go, because of its date or because it is about opening balances that stay out, is
+  counted on the page. Somebody has to enter it there.
 - The worker looks every two minutes, and at once after a start or another try. One worker at a time holds an export. "Too many
   requests" waits as long as the service says: with 1,000 calls a day at Xero, many years of entries take days.
 - Disconnecting and connecting the same company there goes on where it stopped. Another company there is a new export.

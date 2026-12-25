@@ -8,7 +8,7 @@ import { BOOKS_KEY } from "./use-ledger";
 
 /** While entries go out one after the other, how far it is. */
 const WHILE_SENDING_MS = 4000;
-const isSending = ({ live, counts }: ExportState): boolean => live && counts !== undefined && counts.sent + counts.refused < counts.all;
+const isSending = ({ live, counts }: ExportState): boolean => live && counts !== undefined && counts.sent + counts.refused + counts.held < counts.all;
 
 /** Part of the books, so it is read again after every command. */
 export function useExport() {

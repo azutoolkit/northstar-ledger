@@ -39,6 +39,13 @@ describe("what other software must hold before the first entry", () => {
     const opened = [entry(1, "2026-03-01", "3010", "1010", 900, "OPENING"), entry(2, "2026-03-01", "4010", "1010", 5)];
     expect(balancesAt(opened, "2026-03-01")).toEqual({ "1010": 900, "3010": -900 });
   });
+
+  it("keeps what opening balances say about this year in this year", () => {
+    const opened = [entry(1, "2026-06-01", "4010", "1010", 500, "OPENING"), entry(2, "2026-06-09", "4010", "1010", 5)];
+    expect(balancesAt(opened, "2026-06-01")).toEqual({ "1010": 500, "4010": -500 });
+    expect(balancesAt(opened, "2026-07-01")).toEqual({ "1010": 505, "4010": -505 });
+    expect(balancesAt(opened, "2027-01-01")).toEqual({ "1010": 505, "3020": -505 });
+  });
 });
 
 describe("the journal as a file", () => {

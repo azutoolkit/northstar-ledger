@@ -163,7 +163,7 @@ module Northstar
     # Journals name an account by its code, which somebody can give to another one. So the codes are read afresh each time
     # entries go out.
     private def code(id : String) : String
-      found = (@accounts || read_accounts).find { |one| one["AccountID"].as_s == id } || refuse("An account you chose is not in Xero any more, or was archived. Choose another one.")
+      found = (@accounts || read_accounts).find { |one| one["AccountID"].as_s == id } || refuse("An account you chose is not in Xero any more, or was archived. Make it active again there, or choose another one.")
       found["Code"]?.try(&.as_s?).presence || refuse("#{found["Name"].as_s} has no code in Xero any more.")
     end
 

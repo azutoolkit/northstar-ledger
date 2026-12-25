@@ -78,6 +78,11 @@ export function Setup({ state, exports, changed }: Exporting & { readonly state:
             ? `Each account in ${name} must be empty when the export begins.`
             : `The amounts are what each account in ${name} must hold at the end of ${longDate(addDays(month, -1))}. If one differs, correct it there first, or both will differ from then on.`}
         </p>
+        {!opening && (
+          <p className="mb-5 max-w-2xl px-3 text-pretty text-muted">
+            This assumes that the year in {name} begins in January. Retained Earnings holds the results of earlier years here. {name} may keep those in an account of its own, so look at both together. If you send several accounts to one, it must hold their sum.
+          </p>
+        )}
         <Matching state={state} draft={draft} onChoose={(account, id) => setDraft((before) => ({ ...before, [account]: id }))} balances={balances} name={name} />
         {missing.length > 0 && (creates ? <Missing accounts={missing} name={name} busy={busy} onCreate={create} /> : (
           <p className="mt-5 max-w-2xl px-3 text-pretty text-muted">{plural(missing.length, "account has", "accounts have")} no match yet. Make what is missing in {name}, then look again.</p>
@@ -123,7 +128,7 @@ function Missing({ accounts, name, busy, onCreate }: MissingProps) {
   if (!isSure) {
     return (
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 px-3">
-        <p className="min-w-60 flex-1 text-pretty text-muted">{accounts.length === 1 ? "One account has" : `${accounts.length} accounts have`} no match yet. Choose one, or let Northstar make what is missing.</p>
+        <p className="min-w-60 flex-1 text-pretty text-muted">{accounts.length === 1 ? "One account has" : `${accounts.length} accounts have`} no match yet. Choose the right one in the list, or let Northstar make what is missing.</p>
         <Button onClick={() => setIsSure(true)}>Create missing accounts</Button>
       </div>
     );

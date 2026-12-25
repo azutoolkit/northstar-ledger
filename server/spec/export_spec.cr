@@ -155,6 +155,48 @@ module Northstar::Specs
         ledger.balances.should eq({"Accounts Receivable (Northstar)" => 1400, "Another income" => -1400})
       end
 
+      it "that may be there already stay with the accounts they were sent to" do
+        shop = Exporting.new(ledger).connect
+        shop.start
+        ledger.lost_after = 1
+        shop.work
+        other = ledger.add("Another income", ledger.accounts.find!(&.name.==("Sales Revenue (Northstar)")).kind, "SR2")
+        shop.visitor.send("/v1/export/accounts/refresh")
+        shop.match({"4010" => other.id})[0].should eq 200
+        shop.later(11)
+        # Asking whether it is there does not work at first, which says nothing about where it went.
+        ledger.busy = 1
+        shop.work.should eq [90.seconds]
+        shop.work
+        shop.visitor.command("/v1/invoices/i1/void", {reason: "Wrong", revision: shop.invoice.revision})[0].should eq 200
+        shop.work
+        {ledger.balances, ledger.journal.size}.should eq({ {} of String => Int64, 2 })
+      end
+
+      it "do not wait for one that gets no answer" do
+        shop = Exporting.new(ledger).connect
+        shop.pay
+        shop.start
+        ledger.lost_before = 1
+        shop.work.should eq [5.minutes]
+        ledger.journal.map(&.text).should eq ["NS-2"]
+        shop.later(11)
+        shop.work
+        ledger.balances.should eq shop.ours
+      end
+
+      it "stop at once when another company is connected meanwhile" do
+        shop = Exporting.new(ledger).connect
+        shop.pay
+        shop.start
+        ledger.refuse do |_|
+          sql "UPDATE connections SET connected_at = connected_at + interval '1 minute' WHERE org_id = $1", shop.office.org_id
+          nil
+        end
+        shop.work
+        ledger.journal.map(&.text).should eq ["NS-1"]
+      end
+
       it "do not go alone when what they take back was refused" do
         shop = Exporting.new(ledger).connect
         shop.start
@@ -163,6 +205,7 @@ module Northstar::Specs
         shop.visitor.command("/v1/invoices/i1/void", {reason: "Wrong", revision: shop.invoice.revision})[0].should eq 200
         shop.work
         ledger.journal.should be_empty
+        {shop.state["counts"]["refused"], shop.state["counts"]["held"]}.should eq({1, 1})
         {shop.state["unsent"][0]["takenBack"], shop.visitor.get("/v1/books")[1]["exportTrouble"]?}.should eq({true, nil})
         ledger.refuse { nil }
         shop.try_again

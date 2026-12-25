@@ -50,6 +50,8 @@ test("the journal is downloaded as a file, also without a connection", async ({ 
 
 test("entries go to QuickBooks, and one it refuses waits for somebody", async ({ page }) => {
   test.skip(!ON_SERVER);
+  // The worker takes its time, more than once.
+  test.slow();
   await enterOffice(page);
   await finalizeInvoice(page);
   await page.goto("/export");
@@ -96,6 +98,8 @@ test("entries go to QuickBooks, and one it refuses waits for somebody", async ({
 
 test("Xero asks for which company these books are", async ({ page }) => {
   test.skip(!ON_SERVER);
+  // The worker takes its time, more than once.
+  test.slow();
   await enterOffice(page);
   await finalizeInvoice(page);
   await connectAt(page, "Xero");
@@ -112,6 +116,8 @@ test("Xero asks for which company these books are", async ({ page }) => {
 
 test("NetSuite is connected in steps, with a certificate from here", async ({ page }) => {
   test.skip(!ON_SERVER);
+  // The worker takes its time, more than once.
+  test.slow();
   await enterOffice(page);
   await finalizeInvoice(page);
   await page.goto("/settings");

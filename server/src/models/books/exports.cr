@@ -28,6 +28,11 @@ module Northstar
       rows(:exports).where(service: connection.service, company_id: Export.company_of(connection)).first(as: Export)
     end
 
+    # Whether entries were meant for one part of a company there.
+    def exports_to_places?(service : String, account_id : String) : Bool
+      rows(:exports).select(:company_id).where(service: service).all(as: String).any?(&.starts_with?("#{account_id}/"))
+    end
+
     def save_export(export : Export) : Nil
       fields = {
         company_name: export.company_name, choices: json(export.choices), read_at: export.read_at, first_day: export.first_day,
@@ -57,8 +62,11 @@ module Northstar
       DATABASE.with_connection(&.query_one(<<-SQL, org_id, Dates::WIRE.format(first_day), export.opening, export.id, export.started_at, as: ExportCounts))
         #{EXPORTED}
         SELECT count(*) AS all, count(*) FILTER (WHERE status = 'SENT') AS sent, count(*) FILTER (WHERE status = 'REFUSED') AS refused,
+          count(*) FILTER (WHERE status IS NULL AND EXISTS (
+            SELECT 1 FROM exported_entries first WHERE first.org_id = $1 AND first.export_id = $4 AND first.entry_id = ours.reverses_id AND first.status = 'REFUSED'
+          )) AS held,
           max(asked_at) FILTER (WHERE status = 'SENT') AS last_sent_at,
-          (SELECT count(*) FROM journal_entries WHERE org_id = $1 AND posted_at > $5 AND id NOT IN (SELECT id FROM ours) AND id NOT IN (SELECT id FROM opening)) AS early
+          (SELECT count(*) FROM journal_entries WHERE org_id = $1 AND posted_at > $5 AND id NOT IN (SELECT id FROM ours)) AS early
         FROM ours LEFT JOIN exported_entries sent ON sent.org_id = $1 AND sent.export_id = $4 AND sent.entry_id = ours.id
         SQL
     end
@@ -68,18 +76,21 @@ module Northstar
       DATABASE.with_connection(&.query_all(<<-SQL, org_id, export.id, patience, most, as: UnsentEntry))
         SELECT entry.id, entry.number, entry.posting_date, entry.description, COALESCE(sent.reason, 'There was no answer yet.') AS reason,
           sent.status = 'REFUSED' AS refused,
-          EXISTS (SELECT 1 FROM journal_entries back WHERE back.org_id = $1 AND back.reverses_id = entry.id) AS taken_back
+          COALESCE(date_trunc('month', back.posting_date) = date_trunc('month', entry.posting_date), false) AS taken_back, back.posting_date AS taken_back_on
         FROM exported_entries sent JOIN journal_entries entry ON entry.org_id = sent.org_id AND entry.id = sent.entry_id
+        LEFT JOIN journal_entries back ON back.org_id = entry.org_id AND back.reverses_id = entry.id
         WHERE sent.org_id = $1 AND sent.export_id = $2 AND (sent.status = 'REFUSED' OR (sent.status = 'SENDING' AND sent.attempts >= $3))
         ORDER BY entry.number LIMIT $4
         SQL
     end
 
-    # How many somebody has to look at.
+    # How many somebody has to look at. What was taken back within its month is missing in no month.
     def missing_entries(export : Export) : Int32
       DATABASE.with_connection(&.query_one(<<-SQL, org_id, export.id, as: Int64)).to_i
-        SELECT count(*) FROM exported_entries sent WHERE org_id = $1 AND export_id = $2 AND status = 'REFUSED'
-          AND NOT EXISTS (SELECT 1 FROM journal_entries back WHERE back.org_id = $1 AND back.reverses_id = sent.entry_id)
+        SELECT count(*) FROM exported_entries sent JOIN journal_entries entry ON entry.org_id = sent.org_id AND entry.id = sent.entry_id
+        LEFT JOIN journal_entries back ON back.org_id = entry.org_id AND back.reverses_id = entry.id
+        WHERE sent.org_id = $1 AND sent.export_id = $2 AND sent.status = 'REFUSED'
+          AND date_trunc('month', back.posting_date) IS DISTINCT FROM date_trunc('month', entry.posting_date)
         SQL
     end
 
@@ -94,11 +105,12 @@ module Northstar
         SQL
     end
 
-    # Those whose answer was lost before `before`, and those somebody wants to try again.
-    def unanswered_exports(export : Export, before : Time, most : Int32) : Array(String)
-      ids_from(<<-SQL, export.id, before, most)
+    # Those whose answer was lost before `before`, and those somebody wants to try again, by how often they were asked about.
+    def unanswered_exports(export : Export, before : Time, attempts : Range(Int32, Int32?), most : Int32) : Array(String)
+      ids_from(<<-SQL, export.id, before, attempts.begin, attempts.end || Int32::MAX, most)
         SELECT entry_id FROM exported_entries WHERE org_id = $1 AND export_id = $2 AND status = 'SENDING' AND (asked_at IS NULL OR asked_at < $3)
-        ORDER BY asked_at NULLS FIRST, entry_id LIMIT $4
+          AND attempts BETWEEN $4 AND $5
+        ORDER BY asked_at NULLS FIRST, entry_id LIMIT $6
         SQL
     end
 

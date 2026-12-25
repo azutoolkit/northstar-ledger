@@ -211,7 +211,7 @@ module Northstar::Specs
       XERO.accounts.reject!(&.id.== sales.id)
       shop.add_invoice("i2")
       shop.work
-      shop.state["unsent"][0]["reason"].should eq "An account you chose is not in Xero any more, or was archived. Choose another one."
+      shop.state["unsent"][0]["reason"].should eq "An account you chose is not in Xero any more, or was archived. Make it active again there, or choose another one."
     end
   end
 
@@ -254,15 +254,47 @@ module Northstar::Specs
       refusal(shop.start)[1].should eq "The opening balances were sent already."
     end
 
-    it "leaves out what takes back opening balances that were left out" do
+    it "keeps an entry with the one that takes it back when they go in the other order" do
+      shop = Exporting.new(QUICKBOOKS)
+      shop.visitor.command("/v1/opening", with_cash(shop.month(1)))[0].should eq 200
+      shop.add_invoice("old", price: 500, on: shop.month(1) + 1.day)
+      shop.connect
+      shop.start
+      shop.visitor.command("/v1/invoices/old/void", {reason: "Wrong", revision: shop.invoice("old").revision})[0].should eq 200
+      shop.work
+      other = QUICKBOOKS.add("Another income", "Income")
+      shop.visitor.send("/v1/export/accounts/refresh")
+      shop.match({"4010" => other.id})[0].should eq 200
+      shop.start(shop.month(1))[0].should eq 200
+      shop.work
+      {QUICKBOOKS.journal.size, QUICKBOOKS.balances}.should eq({3, {"Accounts Receivable (Northstar)" => 3000, "Sales Revenue (Northstar)" => -3000}})
+    end
+
+    it "says so when a refused entry was taken back in another month" do
+      shop = Exporting.new(QUICKBOOKS)
+      shop.visitor.command("/v1/opening", with_cash(shop.month(1)))[0].should eq 200
+      shop.add_invoice("old", price: 500, on: shop.month(1) + 1.day)
+      shop.connect
+      shop.start(shop.month(1))
+      QUICKBOOKS.refuse { |entry| "Closed." if entry.on < Dates::WIRE.format(shop.month) }
+      shop.work
+      shop.visitor.command("/v1/invoices/old/void", {reason: "Wrong", revision: shop.invoice("old").revision})[0].should eq 200
+      shop.work
+      unsent = shop.state["unsent"][0]
+      {unsent["takenBack"], unsent["takenBackOn"]}.should eq({false, Dates::WIRE.format(shop.today)})
+      shop.visitor.get("/v1/books")[1]["exportTrouble"]["refused"].should eq 1
+    end
+
+    it "leaves out what takes back opening balances that were left out, and says so" do
       shop = Exporting.new(QUICKBOOKS)
       opening = with_cash(shop.month)
       shop.visitor.command("/v1/opening", opening)[0].should eq 200
       shop.connect
       shop.start
+      sleep 1.1.seconds
       shop.visitor.command("/v1/opening/take-back")[0].should eq 200
       shop.work
-      {QUICKBOOKS.journal.map(&.text), shop.state["counts"]["early"]}.should eq({["NS-1"], 0})
+      {QUICKBOOKS.journal.map(&.text), shop.state["counts"]["early"]}.should eq({["NS-1"], 1})
     end
   end
 
@@ -304,6 +336,10 @@ module Northstar::Specs
       shop.work
       sent = NETSUITE.asked_for("/services/rest/record/v1/journalEntry").last.json
       {sent["subsidiary"]["id"], sent["externalId"].as_s.matches?(/\Anorthstar-[0-9a-f]{16}-1\z/), NETSUITE.balances}.should eq({"3", true, shop.ours})
+      # Without them it would look like another company, and everything would go there again.
+      NETSUITE.subsidiaries.clear
+      refusal(shop.sign_in)[1].should contain("does not show its subsidiaries any more")
+      shop.connection.place_id.should eq "3"
     end
 
     it "warns the owners a month before the certificate ends, once" do

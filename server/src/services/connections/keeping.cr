@@ -58,6 +58,7 @@ module Northstar
         before = books.connection(service)
         check_same(before, account, service)
         check_alone(books, service)
+        check_places(books, service, account)
         same = before if before && same_company?(before, account)
         # A sign-in that is over for good, with a new one in its place.
         before.try(&.sealed_keys).try { |old| LettingGo.later(books.org_id, service, old) } if same.nil? && LettingGo::SERVICES.includes?(service)
@@ -115,6 +116,12 @@ module Northstar
       other = books.bank_connection if BankService::NAMES.has_key?(service)
       other = books.accounting_connection if AccountingService::NAMES.has_key?(service)
       Northstar.refuse("wrong_state", "#{other.account_name} is connected already. Disconnect it first.") if other && other.service != service
+    end
+
+    # Without its subsidiaries, the same company would look like another one, and everything would go there again.
+    private def check_places(books : Books, service : String, account : Provider::Account) : Nil
+      return if account.places || !books.exports_to_places?(service, account.id)
+      Northstar.refuse("not_connected", "#{Connections::NAMES[service]} does not show its subsidiaries any more. Check that the role may view them.")
     end
 
     private def place_in(account : Provider::Account, before : Connection?) : String?

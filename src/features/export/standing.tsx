@@ -27,7 +27,7 @@ interface StandingProps extends Exporting {
 
 /** How far an export that has begun is, and what can still be changed about it. */
 export function Standing({ state, firstDay, isOwner, exports, changed }: StandingProps) {
-  const { service, company, live, trouble, counts, startedAt, startedBy, unsent } = state;
+  const { service, company, live, trouble, counts, startedAt, startedBy, unsent, opening } = state;
   const { actor } = useSession();
   const { busy, problem, ask } = useAsking();
   const { show } = useToasts();
@@ -40,15 +40,15 @@ export function Standing({ state, firstDay, isOwner, exports, changed }: Standin
     if (went) show({ text: said });
     return went;
   };
-  const { all = 0, sent = 0, refused = 0, early = 0, lastSentAt } = counts ?? {};
-  const waiting = all - sent - refused;
+  const { all = 0, sent = 0, refused = 0, held = 0, early = 0, lastSentAt } = counts ?? {};
+  const waiting = all - sent - refused - held;
 
   return (
     <div className="space-y-14">
       <section className="px-3">
         <h2 className="sr-only">Where the export is</h2>
         <p className="text-base font-medium">
-          {howFar(sent, refused, waiting, name)}
+          {howFar(sent, refused + held, waiting, name)}
         </p>
         <p className="mt-0.5 text-pretty text-muted">
           {[`${company}, from ${monthName(firstDay)} on`, lastSentAt && `last sent ${dateTime(lastSentAt)}`, startedBy && startedAt && `started by ${startedBy} on ${mediumDate(startedAt)}`].filter(Boolean).join(", ")}
@@ -59,7 +59,11 @@ export function Standing({ state, firstDay, isOwner, exports, changed }: Standin
           </p>
         )}
         {live && waiting > 0 && <p className="mt-3 text-muted">The rest follows by itself. You can leave this page.</p>}
-        {early > 0 && <p className="mt-3 max-w-2xl text-pretty text-muted">{plural(early, "entry", "entries")} dated before {monthName(firstDay)} {early === 1 ? "was" : "were"} posted since the export began, and {early === 1 ? "is" : "are"} not sent. Enter {early === 1 ? "it" : "them"} in {name}, or begin with an earlier month.</p>}
+        {early > 0 && (
+          <p className="mt-3 max-w-2xl text-pretty text-muted">
+            {plural(early, "entry", "entries")} posted since the export began {early === 1 ? "is" : "are"} not sent, because of a date before {monthName(firstDay)}{opening ? "" : ", or because opening balances stay out"}. Enter {early === 1 ? "it" : "them"} in {name} by hand.
+          </p>
+        )}
         <Trouble problem={problem} />
       </section>
       {unsent.length > 0 && (
@@ -75,11 +79,11 @@ export function Standing({ state, firstDay, isOwner, exports, changed }: Standin
   );
 }
 
-function howFar(sent: number, refused: number, waiting: number, name: string): string {
-  const all = sent + refused + waiting;
+function howFar(sent: number, stuck: number, waiting: number, name: string): string {
+  const all = sent + stuck + waiting;
   if (all === 0) return `No entries to send to ${name} yet`;
   if (waiting > 0) return `${sent} of ${plural(all, "entry is", "entries are")} in ${name}`;
-  if (refused > 0) return `${plural(sent, "entry is", "entries are")} in ${name}, ${refused} not`;
+  if (stuck > 0) return `${plural(sent, "entry is", "entries are")} in ${name}, ${stuck} not`;
   return all === 1 ? `The one entry is in ${name}` : `All ${all} entries are in ${name}`;
 }
 
@@ -97,14 +101,15 @@ function Unsent({ entries, total, name, mayChange, busy, onTryAgain }: UnsentPro
   return (
     <Group title="Not sent" aside={mayChange && total > 1 && <Button disabled={busy} onClick={() => onTryAgain()}>Try all again</Button>}>
       <ul className="divide-y border-y">
-        {entries.map(({ id, number, postingDate, description, reason, refused, takenBack }) => (
+        {entries.map(({ id, number, postingDate, description, reason, refused, takenBack, takenBackOn }) => (
           <li key={id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-3 py-3">
             <div className="min-w-56 flex-1">
               <p><Link href={`/ledger?entry=${id}`} className="hover:underline">{description}</Link></p>
               <p className="figures text-muted">Entry {number}, {mediumDate(postingDate)}</p>
               <p className={`mt-1 max-w-xl text-pretty ${refused && !takenBack ? "text-stop" : "text-muted"}`}>
                 {refused ? reason : `${reason} ${name} is asked again by itself.`}
-                {takenBack && " It was reversed here meanwhile, so nothing is missing there."}
+                {takenBack && " It was reversed here in the same month, so nothing is missing there."}
+                {takenBackOn && !takenBack && ` It was reversed here on ${mediumDate(takenBackOn)}, and that waits for it.`}
               </p>
             </div>
             {mayChange && refused && <Button disabled={busy} aria-label={`Try again with entry ${number}`} onClick={() => onTryAgain(id)}>Try again</Button>}

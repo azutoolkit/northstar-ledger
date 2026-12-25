@@ -30,8 +30,9 @@ export interface UnsentEntry {
   readonly reason: string;
   /** Nothing more happens to it until somebody tries again. */
   readonly refused: boolean;
-  /** It was taken back here meanwhile, so it is missing nowhere. */
+  /** It was taken back here within its month, so it is missing in no month. */
   readonly takenBack: boolean;
+  readonly takenBackOn?: IsoDate;
 }
 
 /** How far entries are at the accounting software. Without one, there are only the months. */
@@ -61,7 +62,9 @@ export interface ExportState {
     readonly all: number;
     readonly sent: number;
     readonly refused: number;
-    /** Posted since it began, for a day before its first. */
+    /** These take back a refused one, and wait for it. */
+    readonly held: number;
+    /** Posted since it began, for a day before its first or about opening balances that stay out. */
     readonly early: number;
     readonly lastSentAt?: string;
   };
