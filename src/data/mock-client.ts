@@ -1,3 +1,4 @@
+import { type Aging, type AgingSide, agingOf } from "@/ledger/aging";
 import { type MonthActivity, activityOf } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
@@ -69,6 +70,11 @@ export class MockLedgerClient implements SampleClient {
   async totals(_readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals> {
     await this.arrive();
     return totalsOf(this.read().books.journal, from, to);
+  }
+
+  async aging(_readerId: string, side: AgingSide, on: IsoDate): Promise<Aging> {
+    await this.arrive();
+    return agingOf(this.read().books, side, on);
   }
 
   async journalFile(_readerId: string, from: IsoDate, to: IsoDate): Promise<string> {

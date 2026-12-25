@@ -85,6 +85,15 @@ module Northstar
       rows(:bill_payments).where(id: id, reversal_id: nil).first(as: BillPayment)
     end
 
+    # What a bank line posted when it brought a payment back, and what took that back again.
+    def add_return(payment_id : String, entry : JournalEntry) : Nil
+      DATABASE.insert.into(:bill_payment_returns).values(org_id: org_id, payment_id: payment_id, entry_id: entry.id).commit
+    end
+
+    def take_back_return(entry : JournalEntry, reversal : JournalEntry) : Nil
+      DATABASE.update.table(:bill_payment_returns).set(reversal_id: reversal.id).where(org_id: org_id, entry_id: entry.id).commit
+    end
+
     # Notes that it came back, or that it did not after all.
     def save_return(payment : BillPayment) : Nil
       update(:bill_payments, payment.id).set(returned_on: payment.returned_on, returned_line_id: payment.returned_line_id).commit

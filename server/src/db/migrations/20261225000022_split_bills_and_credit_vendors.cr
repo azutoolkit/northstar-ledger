@@ -11,6 +11,7 @@ class SplitBillsAndCreditVendors < CQL::Migration(20261225000022)
     schema.exec unchanged("NEW.account, NEW.split", "OLD.account, OLD.split")
     add_credits
     credit_bills
+    keep_returns
     schema.exec <<-SQL
       ALTER TABLE proposals ADD COLUMN kind TEXT CHECK (kind = 'CREDIT'), ADD COLUMN credit_id TEXT,
         ADD FOREIGN KEY (org_id, credit_id) REFERENCES vendor_credits,
@@ -33,7 +34,7 @@ class SplitBillsAndCreditVendors < CQL::Migration(20261225000022)
         ADD CONSTRAINT bill_not_overpaid CHECK (paid_cents BETWEEN 0 AND amount_cents), ADD CONSTRAINT paid_bill_not_voided CHECK (NOT voided OR paid_cents = 0)
       SQL
     schema.exec "CREATE INDEX unpaid_bills ON bills (org_id) WHERE NOT voided AND paid_cents < amount_cents"
-    schema.exec "DROP TABLE vendor_credit_refunds, vendor_credit_uses, vendor_credits"
+    schema.exec "DROP TABLE bill_payment_returns, vendor_credit_refunds, vendor_credit_uses, vendor_credits"
     schema.exec "DROP FUNCTION keep_vendor_credit"
     schema.exec unchanged("NEW.account", "OLD.account")
     %w[proposals bills].each { |table| schema.exec "ALTER TABLE #{table} DROP COLUMN split" }
@@ -47,6 +48,29 @@ class SplitBillsAndCreditVendors < CQL::Migration(20261225000022)
       SQL
     schema.exec "DROP INDEX unpaid_bills"
     schema.exec "CREATE INDEX unpaid_bills ON bills (org_id) WHERE #{UNPAID}"
+  end
+
+  # A payment only says which line brought it back as long as that match stands. The aging of a day in between needs the rest.
+  private def keep_returns : Nil
+    schema.exec <<-SQL
+      CREATE TABLE bill_payment_returns (
+        org_id BIGINT NOT NULL,
+        payment_id TEXT NOT NULL,
+        entry_id TEXT NOT NULL,
+        reversal_id TEXT,
+        PRIMARY KEY (org_id, entry_id),
+        FOREIGN KEY (org_id, payment_id) REFERENCES bill_payments,
+        FOREIGN KEY (org_id, entry_id) REFERENCES journal_entries,
+        FOREIGN KEY (org_id, reversal_id) REFERENCES journal_entries
+      )
+      SQL
+    schema.exec "CREATE INDEX bill_payment_returns_payment ON bill_payment_returns (org_id, payment_id)"
+    schema.exec <<-SQL
+      INSERT INTO bill_payment_returns (org_id, payment_id, entry_id)
+      SELECT payment.org_id, payment.id, entry.id FROM bill_payments payment
+      JOIN journal_entries entry ON entry.org_id = payment.org_id AND entry.source_type = 'SETTLEMENT' AND entry.source_id = payment.returned_line_id
+      WHERE NOT EXISTS (SELECT 1 FROM journal_entries back WHERE back.org_id = entry.org_id AND back.reverses_id = entry.id)
+      SQL
   end
 
   # `settled_cents` is what was used and paid out together, kept so that no more ever is than the credit was for. A use

@@ -66,6 +66,12 @@ module Northstar
       books.save_payment_run(run)
     end
 
+    private def add_bill_payment(books : Books, payment : BillPayment, journal : Array(JournalEntry)) : Nil
+      books.add_bill_payment(payment)
+      return unless line = payment.returned_line_id
+      journal.reverse.find { |entry| entry.source.type.settlement? && entry.source.id == line }.try { |entry| books.add_return(payment.id, entry) }
+    end
+
     private def add_vendor_credit(books : Books, credit : VendorCredit) : Nil
       books.add_vendor_credit(credit)
       credit.uses.each { |use| books.add_credit_use(credit.id, use) }
@@ -89,7 +95,7 @@ module Northstar
       snapshot.proposals.each { |proposal| books.add_proposal(proposal) }
       snapshot.vendor_credits.each { |credit| add_vendor_credit(books, credit) }
       snapshot.card_batches.each { |batch| books.add_card_batch(batch) }
-      snapshot.bill_payments.each { |payment| books.add_bill_payment(payment) }
+      snapshot.bill_payments.each { |payment| add_bill_payment(books, payment, snapshot.journal) }
       snapshot.sweeps.each { |sweep| books.add_sweep(sweep) }
       books.save_bank_file_settings(BANK_FILE, by: snapshot.people.find!(&.owner?).id) if snapshot.ways.includes?(PaymentWay::FILE.to_s)
       snapshot.payment_runs.each { |run| add_payment_run(books, run) }

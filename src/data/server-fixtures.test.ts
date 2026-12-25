@@ -3,6 +3,7 @@ import { type BankFile, writeBankFile } from "@/ledger/bank-file";
 import { isBankingDay } from "@/ledger/banking-days";
 import { cents } from "@/ledger/money";
 import { readSpan } from "@/ledger/spans";
+import { agingOf, unexplained } from "@/ledger/aging";
 import { totalsOf } from "@/ledger/statements";
 import { activityOf } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
@@ -113,6 +114,7 @@ const HISTORIES: readonly History[] = [
   { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" }, { list: "vendorCredits" },
 ];
 const SPANS = ["2026-09", "2026-12", "2026-Q4", "2026", "2027", "2026-10-10_2026-11-17"].flatMap((key) => readSpan(key) ?? []);
+const AGED_DAYS: readonly IsoDate[] = ["2026-10-31", "2026-11-30", "2026-12-15", "2026-12-22", TODAY];
 const SEARCHES = ["a", "INV", "10", " northline ", "card", "18.00", "draft invoice", "reversal of", "%", "gas_", "1,2"];
 
 /** What can be read of the books besides the part that matters now. */
@@ -135,6 +137,11 @@ function reading(books: Books, rows: readonly Row[]) {
     ),
     activity: activityOf(books.journal, TODAY),
     totals: SPANS.map(({ from, to }) => totalsOf(books.journal, from, to)),
+    // A match in the bank that was undone leaves the interface's books, so on a day in between only the balance can agree.
+    aging: AGED_DAYS.flatMap((on) => (["receivables", "payables"] as const).map((side) => {
+      const { documents, ...aging } = agingOf(books, side, on);
+      return { ...aging, ...(unexplained({ ...aging, documents }) === 0 ? { documents } : {}) };
+    })),
     searches: SEARCHES.map((text) => ({ text, rows: idsIn(searchBooks(books, text), rows) })),
   };
 }

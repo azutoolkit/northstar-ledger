@@ -59,6 +59,10 @@ and so on. `GET /v1/openapi.json` describes them all.
   one twice.
 - Each row comes with what belongs to it, and so does one document: `GET /v1/entries/:id` and the like.
 - `GET /v1/activity` adds up what went through each revenue and expense account in this month and the five before.
+- `GET /v1/aging?side=receivables&on=2026-11-30` (or `payables`) says what was left of every invoice, or of every bill and credit,
+  on a day, beside what 1020 or 2010 held then. It adds up the journal by document, so the two always agree. What entries do not
+  say is kept for it: when a credit was used and taken back (`vendor_credit_uses`), and which entry brought a payment back
+  (`bill_payment_returns`).
 - `POST /v1/search` with `{"q": "..."}` finds the newest few of everything that mentions a text. It changes nothing: the text is in
   the body because addresses end up in logs.
 
@@ -110,6 +114,14 @@ of a new vendor always waits, because its bank account has to be confirmed.
 Files are read by Claude (`ANTHROPIC_API_KEY`; `ANTHROPIC_MODEL` picks another model). It is sent the file and nothing
 else, has no tools, and its answer is checked as strictly as anybody's. What it thinks of its own certainty is not asked.
 If it refuses a file, the API may have another model read it.
+
+Claude also says whether a file is a bill or a credit, and suggests an account for each line of a new vendor's bill or of one whose last
+bill was split. If the lines do not add up to the total, there is no split. A credit becomes a proposal of the kind `credit` and never posts by itself.
+
+**Credits from vendors.** `POST /v1/vendor-credits` records one that was typed in. A credit debits 2010 and credits the account it was
+bought on. Using it on a bill posts nothing, because both are in 2010: `vendor_credit_uses` holds what was used where, and
+PostgreSQL refuses more than is left of the credit or owed on the bill. What the vendor pays out instead is a match of the bank line
+(`refunded`). A credit that was used cannot be voided, nor a bill that has one on it.
 
 **Uploading a contract.** `POST /v1/sales-documents` takes a contract, a quote, an order or an invoice in the same kinds of
 files, for what a company bills its own customers. The worker has Claude read it (`jobs/sales_reading.cr`, at most two at a time),

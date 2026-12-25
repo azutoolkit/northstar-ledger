@@ -188,7 +188,7 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
       </button>
       <nav aria-label="Main" className="mt-1 space-y-0.5">
         {PLACES.map(({ href, label, icon: Icon }) => {
-          const isHere = pathname === href;
+          const isHere = pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
           const waiting = counts[href] ?? 0;
           return (
             <Link

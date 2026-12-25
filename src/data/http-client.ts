@@ -1,3 +1,4 @@
+import type { Aging, AgingSide } from "@/ledger/aging";
 import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
@@ -228,6 +229,10 @@ export class HttpLedgerClient implements LedgerClient {
 
   async totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals> {
     return (await this.read(readerId, `/v1/totals?${new URLSearchParams({ from, to })}`)) as SpanTotals;
+  }
+
+  async aging(readerId: string, side: AgingSide, on: IsoDate): Promise<Aging> {
+    return (await this.read(readerId, `/v1/aging?${new URLSearchParams({ side, on })}`)) as Aging;
   }
 
   async journalFile(readerId: string, from: IsoDate, to: IsoDate): Promise<string> {

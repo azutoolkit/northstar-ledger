@@ -3,6 +3,7 @@ DELETE /v1/people/:id owner forbidden 65536
 DELETE /v1/session viewer  16384
 DELETE /v1/vendors/:id/account/:account bookkeeper forbidden 16384
 GET /v1/activity viewer forbidden
+GET /v1/aging viewer forbidden
 GET /v1/bank-file owner forbidden 16384
 GET /v1/bank-lines viewer forbidden
 GET /v1/bank-lines/:id viewer forbidden

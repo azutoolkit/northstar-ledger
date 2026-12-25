@@ -289,6 +289,14 @@ module Northstar
       primary_key [:org_id, :id]
     end
 
+    table :bill_payment_returns do
+      bigint :org_id
+      text :payment_id
+      text :entry_id
+      text :reversal_id, null: true
+      primary_key [:org_id, :entry_id]
+    end
+
     table :payment_runs do
       bigint :org_id
       text :id

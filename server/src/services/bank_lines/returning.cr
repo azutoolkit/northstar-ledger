@@ -9,6 +9,7 @@ module Northstar
       check_return(line, payment)
       entry = post(line, SourceType::SETTLEMENT, [JournalLine.debit("1010", payment.amount), JournalLine.credit("2010", payment.amount)])
       owe(bill, payment.copy_with(returned_on: line.on, returned_line_id: line.id), bill.paid - payment.amount, back: true)
+      @books.add_return(payment.id, entry)
       entry
     end
 

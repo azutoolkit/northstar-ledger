@@ -87,6 +87,13 @@ module Northstar::Specs
       path = "/v1/totals?from=#{span["from"]}&to=#{span["to"]}"
       {path, JSON.parse(company.get(path).body)}.should eq({path, span})
     end
+    reading["aging"].as_a.each do |aging|
+      path = "/v1/aging?side=#{aging["side"]}&on=#{aging["on"]}"
+      answer = JSON.parse(company.get(path).body)
+      # The server knows about matches that were undone, so nothing is ever left over here.
+      {path, answer["documents"].as_a.sum(&.["left"].as_i64)}.should eq({path, answer["balance"]})
+      {path, answer["balance"], aging["documents"]? && answer["documents"]}.should eq({path, aging["balance"], aging["documents"]?})
+    end
     reading["opened"].as_a.each do |one|
       path = one["path"].as_s
       {path, ids_in(JSON.parse(company.get(path).body), whole, lists)}.should eq({path, one["rows"]})

@@ -25,6 +25,11 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - Money is whole cents. An entry needs equal debits and credits and an open period.
 - A posted entry never changes. Undoing an approval posts a reversing entry.
 - A duplicate can only be rejected. A closed period needs another posting date, and no bill is posted ahead of time.
+- A bill can be split over up to 20 accounts, and the parts have to come to its total. It is never posted automatically, and
+  changing the parts takes back earlier approvals.
+- A credit from a vendor is uploaded like a bill and waits in the queue, or is typed in under **Bills**. It is never posted
+  automatically. Northstar suggests where to use it, and a person decides: on bills of the same vendor, whole or in part. If the
+  vendor sends the money instead, the bank line is matched to the credit. Using it can be taken back.
 - A changed bank account needs a call to the vendor and two people, at any amount, also when
   the known one was taken back. Undoing the bill brings the old account back. The first account of a new vendor needs the
   call and one person.
@@ -39,6 +44,9 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - **Reports** has the income statement, balance sheet and cash flow for a month, a quarter, a year or days of your own, to
   print or as CSV. It says itself what is missing from them: stock used and wear are never posted here, so profit is too
   high for a company that sells stock.
+- **Aging**, also under **Reports**, shows who owes the company and whom it owes, by how many days late: 1–30, 31–60, 61–90 and over
+  90. A customer or vendor opens to its invoices or bills. It can be read as of any earlier day, and its total is always what
+  Accounts Receivable or Accounts Payable held on that day. Credits not used yet have a column of their own.
 - A finalized invoice can be sent: by mail with a PDF, or as a private link that opens without an account and can be
   replaced. **Settings** has the logo, address, color and payment instructions on it, for owners only, because they say
   where money goes. Sending, links and PDFs need the server.
@@ -58,7 +66,7 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
   **Close** and **Bank** list them.
 - After signing in, owners start on the overview and everybody else on the queue, unless a link led somewhere.
 - Whoever adds bills of one vendor cannot approve them alone once they pass that limit together within 30 days.
-- Without a bill behind it, only an owner may go above the limit: a credit note, a write-off, voiding an invoice, a bank fee
+- Without a bill behind it, only an owner may go above the limit: a credit note, a write-off, a credit from a vendor that was typed in, voiding an invoice, a bank fee
   or a bank line put straight on an account. A write-off counts what was credited before.
 - Where only one person may approve, that person is enough, except above the limit.
 - A contract, a quote, an order or an invoice from another tool can be uploaded under **Invoices**, as a PDF or a picture. It lists
@@ -81,7 +89,7 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - Plaid pays from money that lies there, account 1015. What is missing moves from the bank first, which takes about four business
   days. This needs the server, and works for one company only: the one of whoever runs it. What lay there before, Plaid's fees and
   payments made in its dashboard show as a difference, until an owner says what they were.
-- Open invoices always add up to Accounts Receivable, and open bills to Accounts Payable.
+- Open invoices always add up to Accounts Receivable, and open bills less unused credits to Accounts Payable.
 - A bank line is matched to payments on their way, to open invoices or bills (one line can pay several, and may leave the last
   one partly paid) or to an account such as bank fees. It settles by itself only when one payment has that exact amount.
 - A deposit that falls short is a fee only when a person accepts it, and never above 10%.

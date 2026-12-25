@@ -1,3 +1,4 @@
+import type { Aging, AgingSide } from "@/ledger/aging";
 import type { AccountCode } from "@/ledger/accounts";
 import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
@@ -160,6 +161,8 @@ export interface LedgerClient {
   activity(readerId: string): Promise<readonly MonthActivity[]>;
   /** What went through every account in a span of days, for the statements. */
   totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals>;
+  /** Who owed what on a day. */
+  aging(readerId: string, side: AgingSide, on: IsoDate): Promise<Aging>;
   /** Every line of the journal in a span of days, as the text of a CSV file. */
   journalFile(readerId: string, from: IsoDate, to: IsoDate): Promise<string>;
   /** What somebody brings to the bank for a released payment. */

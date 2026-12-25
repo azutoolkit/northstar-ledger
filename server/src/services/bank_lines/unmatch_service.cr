@@ -25,6 +25,7 @@ module Northstar
       payout ? @books.settle(payout, nil) : @books.settle(@books.settled_by(line), nil)
       @books.credits_refunded_by(line).each { |credit| owe_again(credit, line) }
       @books.take_back_refunds(line, entries.first)
+      @books.take_back_return(entry, entries.first)
       @books.payment_returned_by(line).try { |payment| send_again(payment) }
       made.created_payments.each do |created|
         take_back(created).try { |reversal| entries << reversal }
