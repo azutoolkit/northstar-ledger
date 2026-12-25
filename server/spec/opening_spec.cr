@@ -91,6 +91,26 @@ module Northstar::Specs
       Books::CheckService.problems(office.org_id).should be_empty
     end
 
+    it "stays while one of its bills is in a payment that has not left" do
+      office = Office.new
+      owner = owner_of(office)
+      post(owner, opening).first.should eq 200
+      bill_id = books(office)["bills"][0]["id"].as_s
+      Books.change(office.org_id) do |books|
+        bill = books.bill(bill_id).as(Bill)
+        books.add_vendor_account(VendorAccount.new(
+          id: "va", vendor_id: bill.vendor_id, holder: "Mill", last4: "0042", kind: AccountKind::CHECKING, business: true, status: VendorAccountStatus::CONFIRMED,
+          entered_by: office.person_id, entered_at: books.now, confirmed_by: office.person_id, confirmed_at: books.now,
+        ), BankAccount.new(routing: "011401533", number: "9988770042", kind: AccountKind::CHECKING))
+        item = PaymentItem.new(bill_id: bill.id, vendor_id: bill.vendor_id, number: bill.number, account_id: "va", last4: "0042", amount: 100_00_i64, status: PaymentItemStatus::OPEN, payment_id: nil, reason: nil)
+        books.add_payment_run(PaymentRun.new(id: "run", number: 1, way: PaymentWay::FILE, status: PaymentRunStatus::PREPARED, prepared_by: office.person_id, prepared_at: books.now,
+          released_at: nil, pay_on: nil, sent_on: nil, items: [item], revision: 1))
+      end
+      message(owner.command("/v1/opening/take-back")).should eq "Bill 77 is in a payment that has not left. Cancel that first."
+      owner.command("/v1/payment-runs/run/cancel", {revision: 1}).first.should eq 200
+      owner.command("/v1/opening/take-back").first.should eq 200
+    end
+
     it "stays once its month is locked" do
       office = Office.new
       owner = owner_of(office)

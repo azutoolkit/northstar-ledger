@@ -107,7 +107,7 @@ module Northstar
     end
 
     private def company : String
-      @settings.company_id.rjust(10)
+      @settings.company_id.ljust(10)
     end
 
     private def run : String

@@ -5,7 +5,7 @@ import type { Applied, Context } from "./commands";
 import { type JournalEntry, type JournalLine, credit, debit, post, reversedLines } from "./journal";
 import { type Cents, add, formatMoney, subtract } from "./money";
 import { reservedIn, whyReserved } from "./payment-runs";
-import { noteReturn } from "./releasing";
+import { noteOnRun } from "./releasing";
 import { type Result, fail, ok } from "./result";
 
 interface OnBill {
@@ -91,7 +91,7 @@ function reversePayment(books: Books, command: Extract<BillCommand, { type: "rev
   if (!posted.ok) return posted;
   const owed: Bill = { ...bill, paid: subtract(bill.paid, payment.amount), revision: bill.revision + 1 };
   const payments = books.billPayments.filter((candidate) => candidate.id !== payment.id);
-  return finish(noteReturn({ ...books, ...posted.value.ledger }, payment.id, true), command.type, owed, payments, payment, posted.value.entry);
+  return finish(noteOnRun({ ...books, ...posted.value.ledger }, payment.id, "DROPPED"), command.type, owed, payments, payment, posted.value.entry);
 }
 
 export const applyBillCommand = (books: Books, command: BillCommand, context: Context): Result<Applied> =>

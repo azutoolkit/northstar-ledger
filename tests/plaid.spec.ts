@@ -14,6 +14,14 @@ test("a company pays through Plaid, and calls off what waits for money", async (
 
   await page.goto("/payments");
   await expect(page.getByRole("region", { name: "Money at Plaid" })).toContainText("500.00 at Plaid");
+  // It lay there before these books knew of it, so somebody says where it came from.
+  const money = page.getByRole("region", { name: "Money at Plaid" });
+  await expect(money).toContainText("That is 500.00 more than these books say.");
+  await expectAccessible(page);
+  await money.getByLabel("Account it belongs to").selectOption("3010");
+  await money.getByRole("button", { name: "Write it down" }).click();
+  await expect(page.getByText("Plaid and these books agree")).toBeVisible();
+  await expect(money).not.toContainText("than these books say");
   await page.goto("/bills?pay=bills");
   const sheet = drawer(page);
   await sheet.getByRole("checkbox", { name: /Pine Supply/ }).check();

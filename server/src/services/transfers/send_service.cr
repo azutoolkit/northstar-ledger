@@ -52,7 +52,7 @@ module Northstar
       payee = payee(claim.account)
       permission = Connections::PlaidTransfer.permission(payee, claim.account.holder, claim.account.business, claim.item.amount, claim.row.key)
       if id = permission.id
-        return {note(&.permitted(@run_id, @bill_id, id)), payee}
+        return note(&.permitted(@run_id, @bill_id, id)).try { |row| {row, payee} }
       end
       @short = permission.short
       permission.short ? note(&.rest(@run_id, @bill_id, anew: true)) : note(&.refused(@run_id, @bill_id, permission.reason || "Plaid did not allow this payment."))

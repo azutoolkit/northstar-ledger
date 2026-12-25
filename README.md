@@ -69,19 +69,23 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - **Pay bills** pays up to 100 bills together, with a file for the company's own bank (NACHA) or through Plaid. Nothing leaves
   before somebody releases it, with a code if they use an authenticator app. Above the limit for bills it takes a second person,
   and what one person released alone within a day counts together. **Payments** lists what became of each.
-- A vendor is paid only on bank details that somebody else confirmed, by calling the vendor and typing the number again. They have to
-  end like the account on the vendor's approved bills. If they change, payments that wait stop.
+- A vendor is paid only on bank details that somebody else confirmed, by calling the vendor and typing both numbers again. They have
+  to end like the account on the vendor's approved bills. If they change, payments that wait stop.
 - A bill in a payment that waits cannot be paid in any other way. One that comes back is owed again, and the owners get a mail.
 - A bank file always holds the same, however often it is downloaded. Its bills count as paid once somebody says that it was
   uploaded. This also works in the browser alone, with made-up numbers.
 - Plaid pays from money that lies there, account 1015. What is missing moves from the bank first, which takes about four business
-  days. This needs the server, and works for one company only: the one of whoever runs it.
+  days. This needs the server, and works for one company only: the one of whoever runs it. What lay there before, Plaid's fees and
+  payments made in its dashboard show as a difference, until an owner says what they were.
 - Open invoices always add up to Accounts Receivable, and open bills to Accounts Payable.
 - A bank line is matched to payments on their way, to open invoices or bills (one line can pay several, and may leave the last
   one partly paid) or to an account such as bank fees. It settles by itself only when one payment has that exact amount.
 - A deposit that falls short is a fee only when a person accepts it, and never above 10%.
 - What separates the bank balance from Cash is always exactly the lines not matched yet. Undoing a match posts the
   opposite entries. A line from a locked month is explained with today's date.
+- Two lines of opposite amounts can cancel each other out, although the bank does not say that they belong together. Above the limit
+  for bills only an owner may say so. When a whole bank file comes back in one line, undo the match of the file, take back its
+  payments, and let the two lines cancel each other out.
 - Months are locked for good, in order, by an owner, once they are over and while the ledger agrees with its documents.
 - Books may begin with what the company had and owed before: an owner brings it along under **Settings**, on the server only.
   Money that was on its way then stays an open invoice or an unpaid bill until it reaches the bank.

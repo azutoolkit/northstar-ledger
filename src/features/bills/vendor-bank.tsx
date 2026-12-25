@@ -72,8 +72,8 @@ export function VendorBank({ books, vendor }: VendorBankProps) {
         {doing === "confirming" && waiting && (
           <ConfirmForm
             vendor={vendor} account={waiting} busy={isBusy} onCancel={() => setDoing(null)}
-            onSend={(number) =>
-              void ask((client, by) => client.confirmAccount({ ...by, vendorId: vendor.id, accountId: waiting.id, number }), `${vendor.name} can be paid at the account ending in ${waiting.last4}`)
+            onSend={(numbers) =>
+              void ask((client, by) => client.confirmAccount({ ...by, vendorId: vendor.id, accountId: waiting.id, ...numbers }), `${vendor.name} can be paid at the account ending in ${waiting.last4}`)
             }
           />
         )}
@@ -165,29 +165,35 @@ interface ConfirmFormProps {
   readonly account: VendorAccount;
   readonly busy: boolean;
   readonly onCancel: () => void;
-  readonly onSend: (number: string) => void;
+  readonly onSend: (numbers: { readonly routing: string; readonly number: string }) => void;
 }
 
 function ConfirmForm({ vendor, account, busy, onCancel, onSend }: ConfirmFormProps) {
+  const [routing, setRouting] = useState("");
   const [number, setNumber] = useState("");
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSend(digits(number));
+    onSend({ routing: digits(routing), number: digits(number) });
   };
   return (
     <form noValidate onSubmit={submit} className="space-y-4">
       <p className="text-pretty">
-        Call {vendor.name} on a number you know already, not one from the bill or from a mail. Ask for the account number, and enter what they say. It should end in{" "}
+        Call {vendor.name} on a number you know already, not one from the bill or from a mail. Ask for the routing number and the account number, and enter what they say. The account should end in{" "}
         <span className="figures">{account.last4}</span>.
       </p>
+      <Field label="Routing number, as the vendor said it">
+        {({ className, ...control }) => (
+          <input {...control} autoFocus inputMode="numeric" autoComplete="off" maxLength={12} value={routing} onChange={(event) => setRouting(event.target.value)} className={`${className} figures`} />
+        )}
+      </Field>
       <Field label="Account number, as the vendor said it">
         {({ className, ...control }) => (
-          <input {...control} autoFocus inputMode="numeric" autoComplete="off" maxLength={40} value={number} onChange={(event) => setNumber(event.target.value)} className={`${className} figures`} />
+          <input {...control} inputMode="numeric" autoComplete="off" maxLength={40} value={number} onChange={(event) => setNumber(event.target.value)} className={`${className} figures`} />
         )}
       </Field>
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={busy || !isAccountNumber(digits(number))}>Confirm</Button>
+        <Button type="submit" variant="primary" disabled={busy || !isRoutingNumber(digits(routing)) || !isAccountNumber(digits(number))}>Confirm</Button>
       </div>
     </form>
   );

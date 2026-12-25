@@ -99,7 +99,7 @@ const hashed = (hash: number): string => digits(hash % 10_000_000_000, 10);
 export function writeBankFile({ settings, number, createdOn, createdAt, modifier, payOn, payments }: BankFile): string {
   const bank = settings.routing.slice(0, 8);
   const service = settings.balancedBy ? "200" : "220";
-  const company = settings.companyId.padStart(10);
+  const company = settings.companyId.padEnd(10);
   let traced = 0;
 
   const entry = (way: "credit" | "debit", { routing, number: account, kind }: BankAccount, amount: number, reference: string, holder: string): Entry => ({

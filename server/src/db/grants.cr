@@ -7,7 +7,7 @@ module Northstar
     extend self
 
     # What was posted, what was done, and what the triggers keep.
-    NEVER_CHANGED = %w[journal_entries journal_lines commands account_balances cql_schema_migrations]
+    NEVER_CHANGED = %w[payment_releases journal_entries journal_lines commands account_balances cql_schema_migrations]
     # `account_balances` belongs to its trigger, and the list of migrations to `northstar migrate`.
     NEVER_ADDED = %w[account_balances cql_schema_migrations]
     # Sessions, links, codes, counts and attempts end. An approval is taken back. Keys go once they are given back, and certificates once they are in use. Books that begin earlier lose their empty months.

@@ -9,12 +9,13 @@ import { usePaymentFile } from "@/data/use-payment-file";
 import { type Books, personName, vendorName } from "@/ledger/books";
 import { dateOf, isIsoDate, isPeriodOpen } from "@/ledger/calendar";
 import { formatMoney } from "@/ledger/money";
-import { type PaymentItem, type PaymentRun, movedVendors, needsSecond, totalOf } from "@/ledger/payment-runs";
+import { type PaymentItem, type PaymentRun, agreedBy, movedVendors, needsSecond, totalOf } from "@/ledger/payment-runs";
 import { Facts, Section } from "@/features/shared/facts";
 import { dateTime, longDate, maskedAccount } from "@/features/shared/format";
 import { linkStyle } from "@/features/shared/link-style";
 import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
+import { CodeField } from "@/features/shared/code-field";
 import { Field } from "@/ui/field";
 import { saveFile } from "@/ui/save-file";
 import { DrawerLayout } from "@/ui/sheet";
@@ -110,7 +111,7 @@ function Release({ books, run, cancel }: StepProps) {
   const [code, setCode] = useState("");
   const hasReleased = run.releases.some(({ by }) => by === actor.id);
   const [moved] = movedVendors(books, run);
-  const isFirstOfTwo = run.releases.length === 0 && needsSecond(books, run, actor.id, now());
+  const isFirstOfTwo = agreedBy(books, run) === 0 && needsSecond(books, run, actor.id, now());
   const limit = formatMoney(books.policy.dualApprovalAbove);
   const why = moved
     ? `The bank details of ${moved.name} changed since. Cancel this payment and prepare it again.`
@@ -131,11 +132,7 @@ function Release({ books, run, cancel }: StepProps) {
       <p className={moved ? "text-pretty text-stop" : "text-pretty text-muted"}>{why}</p>
       {run.way === "PLAID" && !moved && <PlaidNeed books={books} amount={totalOf(run)} />}
       {twoStep && mayRelease && (
-        <Field label="Code from your authenticator app">
-          {({ className, ...control }) => (
-            <input {...control} inputMode="numeric" autoComplete="one-time-code" maxLength={24} value={code} onChange={(event) => setCode(event.target.value)} className={`${className} figures`} />
-          )}
-        </Field>
+        <CodeField value={code} onChange={setCode} />
       )}
       <div className="flex flex-wrap justify-end gap-2">
         {cancel}

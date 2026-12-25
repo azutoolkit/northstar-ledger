@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import { NOW, TODAY } from "@/data/clock";
 import { payableBills, paymentBooks } from "@/data/payment-books";
 import { sampleBooks } from "@/data/seed";
-import { type Books, amountDue, findById } from "./books";
-import { moneyAtPlaid, waitingItems } from "./bank";
+import { type Books, amountDue, findById, mayApprove } from "./books";
+import { type BillPayment, moneyAtPlaid, oppositeOf, waitingItems } from "./bank";
 import { addDays } from "./calendar";
 import { disagreements } from "./closing";
 import { type Command, applyCommand } from "./commands";
 import { balanceOf } from "./journal";
 import { suggestMatch } from "./matching";
-import { type Cents, cents } from "./money";
-import { isLeavingNow, missingAtPlaid, needsSecond, totalOf } from "./payment-runs";
+import { type Cents, add, cents } from "./money";
+import { agreedBy, isLeavingNow, missingAtPlaid, needsSecond, totalOf } from "./payment-runs";
 import { workingSet } from "./working-set";
 
 const HOUR = 3_600_000;
@@ -125,6 +125,32 @@ describe("a payment that came back", () => {
     expect(suggestMatch(books, line)).toMatchObject({ match: { kind: "clearing", itemIds: paid.items.map(({ paymentId }) => paymentId) }, isExact: true });
   });
 
+  it("leaves a doubt about money of the same amount before anybody matched what took it", () => {
+    const sent = findById(books.paymentRuns, "run-earlier")?.items[0]?.paymentId;
+    const customer = books.invoices.find(({ state, payments }) => state === "ISSUED" && payments.length === 0);
+    const line = { ...back, description: "DEPOSIT" };
+    if (!sent || !customer) throw new Error("The sample has no such payment or invoice");
+    const paid = must(books, { type: "record_payment", invoiceId: customer.id, revision: customer.revision, amount: back.amount, on: TODAY });
+    const unmatched = (payment: BillPayment): BillPayment => {
+      const { bankLineId, ...open } = payment;
+      expect(bankLineId).toBeDefined();
+      return open;
+    };
+    const waiting = { ...paid, billPayments: paid.billPayments.map((one) => (one.id === sent ? unmatched(one) : one)) };
+    expect(suggestMatch(waiting, line)?.isExact).toBe(false);
+    expect(suggestMatch({ ...paid, billPayments: paid.billPayments.filter(({ id }) => id !== sent) }, line)?.isExact).toBe(true);
+  });
+
+  it("is no return when somebody takes back what never left", () => {
+    const sent = books.paymentRuns.find(({ way, status, items }) => way === "FILE" && status === "SENT" && items.some(({ paymentId }) => books.billPayments.some(({ id, bankLineId }) => id === paymentId && !bankLineId)));
+    const item = sent?.items.find(({ paymentId }) => books.billPayments.some(({ id, bankLineId }) => id === paymentId && !bankLineId));
+    const bill = findById(books.bills, item?.billId ?? "");
+    if (!sent || !item?.paymentId || !bill) throw new Error("The sample has no payment on its way");
+    const after = must(books, { type: "reverse_bill_payment", billId: bill.id, revision: bill.revision, paymentId: item.paymentId });
+    expect(findById(after.paymentRuns, sent.id)?.items.find(({ billId }) => billId === bill.id)?.status).toBe("DROPPED");
+    expect(disagreements(after)).toEqual([]);
+  });
+
   it("stays at hand for 90 days, and longer while it is open", () => {
     const after = new Date(Date.parse(`${addDays(TODAY, 91)}T12:00:00Z`)).toISOString();
     expect(workingSet(paymentBooks(), after).paymentRuns.map(({ id }) => id)).toEqual(["run-half", "run-released", "run-waiting", "run-agreed"]);
@@ -179,5 +205,47 @@ describe("money for payments through Plaid", () => {
   it("leaves now when there is enough of it, and nothing is wrong", () => {
     expect([holding(open), holding(open - 1), holding(0, open)].map(isLeavingNow)).toEqual([true, false, false]);
     expect(isLeavingNow({ ...holding(open), paymentRuns: [{ ...half, trouble: "Refused" }] })).toBe(false);
+  });
+});
+
+describe("two lines of opposite amounts", () => {
+  const start = paymentBooks();
+  const first = start.bankLines.find(({ match, takesBack }) => !match && !takesBack);
+  if (!first) throw new Error("The sample has no open line");
+  const opposite = { id: "opposite", on: TODAY, description: "ACH RETURN", amount: cents(-first.amount), revision: 1 };
+  const books = { ...start, bankLines: [...start.bankLines, opposite], bankBalance: add(start.bankBalance, opposite.amount) };
+  const cancel: Command = { type: "match_bank_line", lineId: "opposite", revision: 1, match: { kind: "cancel", lineId: first.id } };
+
+  it("cancel each other out when a person says so, and open again together", () => {
+    expect(oppositeOf(books, opposite)?.amount).toBe(first.amount);
+    const after = must(books, cancel);
+    expect(after.journal).toHaveLength(books.journal.length);
+    expect(disagreements(after)).toEqual([]);
+    const open = must(after, { type: "unmatch_bank_line", lineId: first.id, revision: first.revision + 1 });
+    expect(open.bankLines.filter(({ id, match }) => [first.id, "opposite"].includes(id) && match)).toEqual([]);
+  });
+
+  it("need an owner above the limit, because that puts money aside without a document", () => {
+    const strict = { ...books, policy: { ...books.policy, dualApprovalAbove: cents(0) } };
+    const clerk = strict.people.find((person) => mayApprove(person) && person.access !== "OWNER");
+    const refused = applyCommand(strict, cancel, { actorId: clerk?.id ?? "", now: NOW });
+    expect(refused).toMatchObject({ ok: false, error: { code: "not_allowed" } });
+  });
+
+  it("do not when the amounts differ", () => {
+    const other = { ...opposite, amount: cents(opposite.amount + 1) };
+    expect(refusal({ ...books, bankLines: books.bankLines.map((one) => (one === opposite ? other : one)) }, cancel)).toMatch(/^Only a line/);
+  });
+});
+
+describe("a yes that counts no more", () => {
+  it("is that of somebody who may only look since, or was removed", () => {
+    const books = paymentBooks();
+    const run = findById(books.paymentRuns, "run-agreed");
+    if (!run?.releases[0]) throw new Error("The sample has no payment that one person agreed to");
+    const by = run.releases[0].by;
+    expect(agreedBy(books, run)).toBe(1);
+    expect(agreedBy({ ...books, people: books.people.filter(({ id }) => id !== by) }, run)).toBe(0);
+    expect(agreedBy({ ...books, people: books.people.map((one) => (one.id === by ? { ...one, access: "VIEWER" as const } : one)) }, run)).toBe(0);
   });
 });

@@ -30,7 +30,7 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
   const payout = books.payouts.find((candidate) => candidate.bankLineId === line.id);
   const returned = books.billPayments.find(({ returnedLineId }) => returnedLineId === line.id);
   const cancelled = match.how.kind === "cancel";
-  const other = counterpartOf(books, line);
+  const other = match.how.kind === "cancel" ? findById(books.bankLines, match.how.lineId) : counterpartOf(books, line);
   return (
     <DrawerLayout
       title={line.description}
@@ -49,7 +49,7 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
       <Facts
         items={[
           ...(payout ? [[`${SERVICE_NAMES[payout.service]} payout`, payoutDetail(books, payout)] as const] : []),
-          ...(other ? [[line.takesBack ? "Takes back" : "Taken back by", <Link key="other" href={`/bank?line=${other.id}`} className={linkStyle}>{other.description}</Link>] as const] : []),
+          ...(other ? [[line.takesBack ? "Takes back" : other.takesBack === line.id ? "Taken back by" : "Cancelled out by", <Link key="other" href={`/bank?line=${other.id}`} className={linkStyle}>{other.description}</Link>] as const] : []),
           ...(returned ? [["Came back", <Link key="returned" href={`/bills?bill=${returned.billId}`} className={linkStyle}>{`Payment to ${vendorName(books, findById(books.bills, returned.billId)?.vendorId ?? "")}`}</Link>] as const] : []),
           ...(payout || cancelled || returned ? [] : [match.how.kind === "account"
             ? ["Account", accountOf(match.how.account).name] as const

@@ -80,6 +80,9 @@ const HOURS_TOGETHER = 24;
  * Whether somebody besides `personId` has to release this. What they released alone within a day counts too, also when it was called
  * off since: a file may have been brought to the bank anyway. Where only one person may release payments, that person is enough.
  */
+/** The yes of somebody who was removed since, or may only look now, counts no more. */
+export const agreedBy = (books: Books, run: PaymentRun): number => run.releases.filter(({ by }) => books.people.some((person) => person.id === by && mayApprove(person))).length;
+
 export function needsSecond(books: Books, run: PaymentRun, personId: string, now: string): boolean {
   if (books.people.filter(mayApprove).length < 2) return false;
   const since = Date.parse(now) - HOURS_TOGETHER * 3_600_000;

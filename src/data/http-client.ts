@@ -176,9 +176,10 @@ export class HttpLedgerClient implements LedgerClient {
       if (!response.ok) throw await refusalIn(response);
       return response.blob();
     },
+    explainPlaid: async ({ key, actorId, amount, account }) => void (await this.command(actorId, key, "POST", "/v1/plaid-money/explain", { amount, account })),
     enterAccount: async ({ key, actorId, vendorId, details }) => void (await this.command(actorId, key, "POST", `/v1/vendors/${segment(vendorId)}/account`, details)),
-    confirmAccount: async ({ key, actorId, vendorId, accountId, number }) =>
-      void (await this.command(actorId, key, "POST", `/v1/vendors/${segment(vendorId)}/account/confirm`, { accountId, number })),
+    confirmAccount: async ({ key, actorId, vendorId, accountId, routing, number }) =>
+      void (await this.command(actorId, key, "POST", `/v1/vendors/${segment(vendorId)}/account/confirm`, { accountId, routing, number })),
     removeAccount: async ({ key, actorId, vendorId, accountId }) =>
       void (await this.command(actorId, key, "DELETE", `/v1/vendors/${segment(vendorId)}/account/${segment(accountId)}`, {})),
   };

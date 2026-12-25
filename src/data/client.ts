@@ -1,9 +1,11 @@
+import type { AccountCode } from "@/ledger/accounts";
 import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
 import type { ListedDocument, OpeningBalances, OpeningState } from "@/ledger/opening";
+import type { Cents } from "@/ledger/money";
 import type { LedgerError } from "@/ledger/result";
 import type { SpanTotals } from "@/ledger/statements";
 import type { VendorDetails } from "@/ledger/vendor-accounts";
@@ -81,10 +83,12 @@ export interface WorkClient {
   /** Makes a link. An earlier one stops working. */
   renewLink(request: Asked & { readonly invoiceId: string }): Promise<Delivery>;
   invoicePdf(readerId: string, invoiceId: string): Promise<Blob>;
+  /** Says what a difference between Plaid and the books was. */
+  explainPlaid(request: Asked & { readonly amount: Cents; readonly account: AccountCode }): Promise<void>;
   /** Writes down where a vendor wants to be paid. The numbers are never sent back. */
   enterAccount(request: Asked & { readonly vendorId: string; readonly details: VendorDetails }): Promise<void>;
   /** `number` is what the vendor said on the telephone. */
-  confirmAccount(request: Asked & { readonly vendorId: string; readonly accountId: string; readonly number: string }): Promise<void>;
+  confirmAccount(request: Asked & { readonly vendorId: string; readonly accountId: string; readonly routing: string; readonly number: string }): Promise<void>;
   removeAccount(request: Asked & { readonly vendorId: string; readonly accountId: string }): Promise<void>;
 }
 

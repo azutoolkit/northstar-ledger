@@ -18,7 +18,7 @@ module Northstar
       entry = @books.entry(payment.entry_id) || Northstar.refuse("not_found", "The entry behind this payment is missing.")
       reversal = journal.reverse(entry, bill.id)
       @books.take_back_bill_payment(payment.id, reversal)
-      @books.note_return(payment.id, back: true)
+      @books.note_taken_back(payment.id)
       Bills::ChangeResponse.new(did: "reverse_bill_payment", bill: store(bill, bill.paid - payment.amount), payment: payment, entry: reversal)
     end
   end

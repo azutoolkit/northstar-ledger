@@ -53,7 +53,7 @@ const DAYS = 8 * 366;
 
 const bankFile = (count: number, balanced: boolean): BankFile => ({
   settings: {
-    bankName: "First Bank of Portland", routing: "021000021", originId: "123456789", companyId: "1234567890", companyName: "Meridian Goods, Inc.",
+    bankName: "First Bank of Portland", routing: "021000021", originId: "123456789", companyId: balanced ? "123456789" : "1234567890", companyName: "Meridian Goods, Inc.",
     ...(balanced ? { balancedBy: { routing: "021000021", number: "777000", kind: "SAVINGS" } } : {}),
   },
   number: 1000 + count, createdOn: "2026-12-24", createdAt: "0930", modifier: "B", payOn: "2026-12-28",

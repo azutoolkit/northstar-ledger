@@ -117,10 +117,11 @@ module Northstar
       CsvText.plain(text, 200) if text
     end
 
+    # From an hour before, because our clock may be ahead of theirs.
     private def listed(path : String, name : String, since : Time, & : JSON::Any ->) : Nil
       offset = 0
       loop do
-        page = ask(path, {start_date: (since - 1.minute).to_rfc3339, count: LISTED, offset: offset})[name].as_a
+        page = ask(path, {start_date: (since - 1.hour).to_rfc3339, count: LISTED, offset: offset})[name].as_a
         page.each { |one| yield one }
         return if page.size < LISTED
         offset += page.size

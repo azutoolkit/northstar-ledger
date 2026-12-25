@@ -71,15 +71,18 @@ const DAYS_TO_COME_BACK = 60;
 /** A file may have been written down some days after it went to the bank. */
 const DAYS_LATE = 5;
 
-/** Payments to vendors that this may bring back: of this amount, taken by the bank not long before. */
-export const returnable = (books: Books, line: BankLine): readonly BillPayment[] =>
+/** Payments to vendors of this amount that this may be about, even if nobody matched yet what took them. */
+const maybeBack = (books: Books, line: BankLine): readonly BillPayment[] =>
   books.billPayments.filter(
-    ({ via, amount, bankLineId, returnedOn, on }) =>
-      via !== "PLAID" && amount === line.amount && bankLineId !== undefined && returnedOn === undefined && daysBetween(on, line.on) >= -DAYS_LATE && daysBetween(on, line.on) <= DAYS_TO_COME_BACK,
+    ({ via, amount, returnedOn, on }) =>
+      via !== "PLAID" && amount === line.amount && returnedOn === undefined && daysBetween(on, line.on) >= -DAYS_LATE && daysBetween(on, line.on) <= DAYS_TO_COME_BACK,
   );
 
+/** Payments to vendors that this may bring back: of this amount, taken by the bank not long before. */
+export const returnable = (books: Books, line: BankLine): readonly BillPayment[] => maybeBack(books, line).filter(({ bankLineId }) => bankLineId !== undefined);
+
 /** Whether a line of this amount may also be a whole file, or a payment from one that came back. */
-const isContested = (books: Books, line: BankLine): boolean => runsLike(books, line).length > 0 || returnable(books, line).some(({ via }) => via === "FILE");
+const isContested = (books: Books, line: BankLine): boolean => runsLike(books, line).length > 0 || maybeBack(books, line).some(({ via }) => via === "FILE");
 
 /** What a bank calls a payment that did not arrive. */
 const SAYS_RETURNED = /\b(return|returned|returns|reject|rejected|reversal|rtn)\b/;

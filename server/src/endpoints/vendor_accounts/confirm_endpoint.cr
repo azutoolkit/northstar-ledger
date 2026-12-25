@@ -7,7 +7,7 @@ module Northstar
 
     def call : Azu::Response::Json(VendorAccounts::ChangeResponse)
       input = confirm_request
-      changing { |member| VendorAccounts::ConfirmService.new(member).call(params["id"], input.account_id, input.number) }
+      changing { |member| VendorAccounts::ConfirmService.new(member).call(params["id"], input.account_id, input.routing, input.number) }
     end
   end
 end

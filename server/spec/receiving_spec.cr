@@ -245,7 +245,8 @@ module Northstar::Specs
       bank.tell([] of BankNews::Line, ["a"])
       taker = bank.lines.find!(&.takes_back)
       Specs.sql("UPDATE bank_lines SET match = NULL WHERE org_id = $1 AND id = $2", bank.office.org_id, taker.id)
-      bank.problems.size.should eq 1
+      # Both sides of the pair are named.
+      bank.problems.sort.should eq [taker.id, taker.takes_back.as(String)].sort.map { |id| "Bank line #{id} does not agree with the one it undoes" }
     end
   end
 end

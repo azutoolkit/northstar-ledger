@@ -23,8 +23,8 @@ module Northstar::Specs
       by.send("/v1/vendors/#{vendor}/account", {holder: " Fern  & Field LLC ", routing: routing, number: number, kind: "CHECKING", business: true})
     end
 
-    def confirm(account, by = @other, number = "9988770042", vendor = @vendor)
-      by.send("/v1/vendors/#{vendor}/account/confirm", {accountId: account, number: number})
+    def confirm(account, by = @other, number = "9988770042", vendor = @vendor, routing = "021000021")
+      by.send("/v1/vendors/#{vendor}/account/confirm", {accountId: account, routing: routing, number: number})
     end
 
     # What stands, as the vendor's digits and how far they are.
@@ -79,7 +79,9 @@ module Northstar::Specs
     it "is not confirmed by whoever guesses the number" do
       payer = Payer.new.with_colleague
       account = id_of(payer.enter)
-      5.times { code_of(payer.confirm(account, number: "1111110042")).should eq({422, "wrong_number"}) }
+      # The right account at another bank is somebody else's.
+      code_of(payer.confirm(account, routing: "011401533")).should eq({422, "wrong_number"})
+      4.times { code_of(payer.confirm(account, number: "1111110042")).should eq({422, "wrong_number"}) }
       payer.confirm(account)[0].should eq 429
       payer.standing.should eq [{"0042", "WAITING"}]
     end

@@ -11,7 +11,7 @@ import { type Cents, ZERO, add, cents, formatMoney, subtract, sumBy } from "./mo
 import { applyBillCommand } from "./paying";
 import { reservedIn, whyReserved } from "./payment-runs";
 import { type Payout, SERVICE_NAMES, contentsOf, feesIn, isUndecided, payoutLines } from "./payouts";
-import { noteReturn } from "./releasing";
+import { noteOnRun } from "./releasing";
 import { type Result, fail, ok } from "./result";
 
 interface OnLine {
@@ -231,7 +231,7 @@ function bringBack(books: Books, line: BankLine, paymentId: string, context: Con
   const posted = postLine(books, line, "SETTLEMENT", [debit("1010", payment.amount), credit("2010", payment.amount)], context);
   if (!posted.ok) return posted;
   const { books: after, entries } = posted.value;
-  return ok({ books: noteReturn(owing(after, bill, { ...payment, returnedOn: line.on, returnedLineId: line.id }, subtract(bill.paid, payment.amount)), payment.id, true), entries });
+  return ok({ books: noteOnRun(owing(after, bill, { ...payment, returnedOn: line.on, returnedLineId: line.id }, subtract(bill.paid, payment.amount)), payment.id, "RETURNED"), entries });
 }
 
 const owing = (books: Books, bill: Bill, payment: BillPayment, paid: Cents): Books => ({
@@ -248,7 +248,7 @@ function sendAgain(books: Books, returned: BillPayment): Result<Books> {
   const reserved = reservedIn(books, bill.id);
   if (reserved) return fail("wrong_state", whyReserved(reserved));
   if (payment.amount > amountDue(bill)) return fail("wrong_state", `Bill ${bill.number} was paid again or taken back since, so this payment stays returned.`);
-  return ok(noteReturn(owing(books, bill, payment, add(bill.paid, payment.amount)), payment.id, false));
+  return ok(noteOnRun(owing(books, bill, payment, add(bill.paid, payment.amount)), payment.id, "PAID"));
 }
 
 function postDirect(books: Books, line: BankLine, account: AccountCode, context: Context): Result<Settled> {
@@ -264,7 +264,13 @@ function postDirect(books: Books, line: BankLine, account: AccountCode, context:
 function cancel(books: Books, line: BankLine, otherId: string, { actorId, now }: Context): Result<Settled> {
   const other = findById(books.bankLines, otherId);
   if (!other) return fail("not_found", "The other bank line does not exist.");
-  if (counterpartOf(books, line)?.id !== other.id) return fail("invalid_input", "Only a line and the one that takes it back cancel each other out.");
+  const known = counterpartOf(books, line);
+  if (known?.id !== other.id) {
+    if (known || counterpartOf(books, other) || line.amount + other.amount !== 0) return fail("invalid_input", "Only a line and the one that takes it back cancel each other out.");
+    // Where only a person says that these belong together, this hides as much money as any other line put aside without a document.
+    const allowed = checkOwnersLimit(books, actorId, sizeOf(line));
+    if (!allowed.ok) return allowed;
+  }
   if (other.match) return fail("wrong_state", "Undo the match of the other line first.");
   const how: BankMatch = { kind: "cancel", lineId: line.id };
   return ok({ books: saveLine(books, { ...other, match: { how, by: actorId, at: now, entryIds: [], createdPayments: [] }, revision: other.revision + 1 }), entries: [] });

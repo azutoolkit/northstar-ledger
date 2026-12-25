@@ -30,6 +30,7 @@ module Northstar
       "1015" => <<-SQL,
         SELECT SUM(amount) FROM (
           SELECT amount_cents AS amount FROM sweeps WHERE org_id = $1 AND failed_on IS NULL
+          UNION ALL SELECT explained_cents FROM plaid_money WHERE org_id = $1
           UNION ALL SELECT -amount_cents FROM bill_payments WHERE org_id = $1 AND via = 'PLAID' AND returned_on IS NULL AND reversal_id IS NULL
         ) AS at_plaid
         SQL
@@ -65,7 +66,7 @@ module Northstar
         (item.status = 'PAID') <> COALESCE(payment.reversal_id IS NULL AND payment.returned_on IS NULL AND payment.id IS NOT NULL, FALSE) OR
         payment.amount_cents <> item.amount_cents OR payment.bill_id <> item.bill_id OR
         (payment.id IS NOT NULL AND payment.via IS DISTINCT FROM run.way) OR
-        (item.status = 'OPEN' AND run.status = 'CANCELLED') OR (item.status = 'DROPPED' AND run.status <> 'CANCELLED' AND run.way <> 'PLAID') OR
+        (item.status = 'OPEN' AND run.status = 'CANCELLED') OR (item.status = 'DROPPED' AND item.payment_id IS NULL AND run.status <> 'CANCELLED' AND run.way <> 'PLAID') OR
         (item.status IN ('PAID', 'RETURNED') AND run.status = 'CANCELLED') OR (item.status = 'OPEN' AND run.status = 'SENT')
       ) ORDER BY 1
       SQL
@@ -90,7 +91,7 @@ module Northstar
       )
       UNION ALL SELECT id FROM bank_lines line WHERE org_id = $1 AND match #>> '{how,kind}' = 'cancel' AND NOT EXISTS (
         SELECT 1 FROM bank_lines other WHERE other.org_id = line.org_id AND other.id = line.match #>> '{how,lineId}'
-          AND (other.takes_back = line.id OR line.takes_back = other.id)
+          AND other.match #>> '{how,kind}' = 'cancel' AND other.match #>> '{how,lineId}' = line.id AND other.amount_cents + line.amount_cents = 0
       ) ORDER BY 1
       SQL
 

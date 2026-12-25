@@ -58,6 +58,8 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
   `Transfers::RunService` is part of that: what has no answer comes before the news, or a payment that came back would be missed.
 - **Account numbers are never in a command, an answer, a log or a mail.** `VendorAccounts` and `BankFiles` do without a key, and codes
   come in a header.
+- **What a stolen session must not be enough for goes through `SecondStep`:** releasing, inviting, changing what somebody may do, and
+  the limit. It forgets wrong codes only after a right one, never because a command was repeated.
 - **Keys that change with each renewal** are renewed through `Connections::FreshKeys`, which lets one worker do it and saves them first.
 - **Never ask a service while the books are locked.** Ask first, then write under the lock, and look there whether it is still true.
   `Outbox.perform` runs a whole job in one transaction, so a job that asks a service goes through `Outbox.attend`: no

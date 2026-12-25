@@ -74,6 +74,7 @@ POST /v1/payment-runs/:id/release bookkeeper forbidden 65536
 POST /v1/people owner forbidden 65536
 POST /v1/people/:id/invitation owner forbidden 65536
 POST /v1/periods/:start/lock bookkeeper forbidden 65536
+POST /v1/plaid-money/explain owner forbidden 65536
 POST /v1/proposals/:id/approve bookkeeper forbidden 65536
 POST /v1/proposals/:id/reject bookkeeper forbidden 65536
 POST /v1/proposals/:id/undo bookkeeper forbidden 65536

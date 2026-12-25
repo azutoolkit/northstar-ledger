@@ -1,6 +1,6 @@
 import { ACCOUNTS, type Account, type AccountCode } from "./accounts";
 import { type Books, customerName, vendorName } from "./books";
-import type { IsoDate } from "./calendar";
+import { type IsoDate, daysBetween } from "./calendar";
 import { invoiceNumber } from "./invoices";
 import { type JournalLine, balanceOf, credit, debit } from "./journal";
 import type { Service } from "./payouts";
@@ -164,6 +164,14 @@ export const takenBackLater = (books: Books): readonly { readonly line: BankLine
 /** The line that this one takes back, or the one that takes this back. */
 export const counterpartOf = (books: Books, line: BankLine): BankLine | undefined =>
   books.bankLines.find((other) => other.id === line.takesBack || other.takesBack === line.id);
+
+/** What may take this line back although the bank does not say so: the nearest open one of the opposite amount. */
+export const oppositeOf = (books: Books, line: BankLine): BankLine | undefined =>
+  counterpartOf(books, line)
+    ? undefined
+    : books.bankLines
+        .filter((other) => !other.match && other.amount + line.amount === 0 && !counterpartOf(books, other))
+        .sort((one, two) => Math.abs(daysBetween(one.on, line.on)) - Math.abs(daysBetween(two.on, line.on)))[0];
 
 /** What lies at Plaid, or is on its way there. */
 export const moneyAtPlaid = (books: Books): Cents => balanceOf(books, "1015");

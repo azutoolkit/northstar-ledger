@@ -85,9 +85,17 @@ module Northstar
 
     # Notes on its payment run that a payment came back, or that it did not after all.
     def note_return(payment_id : String, back : Bool) : Nil
+      note(payment_id, back ? PaymentItemStatus::RETURNED : PaymentItemStatus::PAID)
+    end
+
+    # Notes there that somebody took a payment back that never left.
+    def note_taken_back(payment_id : String) : Nil
+      note(payment_id, PaymentItemStatus::DROPPED)
+    end
+
+    private def note(payment_id : String, status : PaymentItemStatus) : Nil
       return unless run_id = rows(:payment_run_items).select(:run_id).where(payment_id: payment_id).first(as: String)
       run = payment_run(run_id) || raise "Payment #{run_id} is missing"
-      status = back ? PaymentItemStatus::RETURNED : PaymentItemStatus::PAID
       items = run.items.map { |item| item.payment_id == payment_id ? item.copy_with(status: status) : item }
       save_payment_run(run.copy_with(items: items, revision: run.revision + 1))
     end
@@ -104,16 +112,18 @@ module Northstar
     # A file may have been written down some days after it went to the bank.
     DAYS_LATE = 5
 
-    # Of a bill payment and a bank line: whether that line may have brought it back.
-    RETURNABLE = <<-SQL
-      payment.org_id = line.org_id AND payment.amount_cents = line.amount_cents AND payment.bank_line_id IS NOT NULL
-        AND payment.returned_on IS NULL AND payment.reversal_id IS NULL AND payment.via IS DISTINCT FROM 'PLAID'
+    # Of a bill payment and a bank line: whether that line may be about it coming back, even if nobody matched yet what took it.
+    MAYBE_BACK = <<-SQL
+      payment.org_id = line.org_id AND payment.amount_cents = line.amount_cents AND payment.returned_on IS NULL AND payment.reversal_id IS NULL AND payment.via IS DISTINCT FROM 'PLAID'
         AND line.on_date - payment.on_date BETWEEN -#{DAYS_LATE} AND #{DAYS_TO_COME_BACK}
       SQL
 
+    # Whether that line may have brought it back.
+    RETURNABLE = "#{MAYBE_BACK} AND payment.bank_line_id IS NOT NULL"
+
     # Whether this money may be a payment from a file that came back.
     def came_back?(line : BankLine) : Bool
-      any?("SELECT 1 FROM bank_lines line JOIN bill_payments payment ON #{RETURNABLE} AND payment.via = 'FILE' WHERE line.org_id = $1 AND line.id = $2 LIMIT 1", line.id)
+      any?("SELECT 1 FROM bank_lines line JOIN bill_payments payment ON #{MAYBE_BACK} AND payment.via = 'FILE' WHERE line.org_id = $1 AND line.id = $2 LIMIT 1", line.id)
     end
 
     private def save_payment_item(run_id : String, item : PaymentItem) : Nil

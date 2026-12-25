@@ -360,7 +360,7 @@ module Northstar
     table :plaid_money do
       primary :org_id, Int64, auto_increment: false
       bigint :last_event
-      bigint :began_with_cents
+      bigint :explained_cents
       bigint :available_cents
       bigint :arriving_cents
       timestamptz :checked_at

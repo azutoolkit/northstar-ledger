@@ -4,8 +4,8 @@ import { type Bill, type Books, amountDue, findById, vendorName } from "./books"
 import { type IsoDate, dateOf } from "./calendar";
 import type { Applied, Context } from "./commands";
 import { type JournalEntry, credit, debit, post } from "./journal";
-import { type Cents, add, cents, formatMoney } from "./money";
-import { MOST_PAYMENTS, type PaymentItem, type PaymentRun, type Way, movedVendors, needsSecond, reservedIn, whyReserved } from "./payment-runs";
+import { type Cents, add, cents, formatMoney, sumBy } from "./money";
+import { MOST_PAYMENTS, type PaymentItem, type PaymentRun, type Way, agreedBy, movedVendors, needsSecond, reservedIn, whyReserved } from "./payment-runs";
 import { type Result, fail, ok } from "./result";
 import { payableAccount } from "./vendor-accounts";
 
@@ -52,10 +52,10 @@ function finish(books: Books, did: PaymentCommand["type"], before: PaymentRun, c
   return ok({ books: saveRun(books, run), outcome: { kind: "payments", did, run, entries } });
 }
 
-/** Ten digits are all the format has room for. */
+/** Ten digits are all the format has room for, also for what a balanced file takes from the company. */
 const MOST_IN_A_FILE = cents(99_999_999_99);
 
-function itemFor(books: Books, way: Way, { billId, revision, amount }: Payable, today: IsoDate): Result<PaymentItem> {
+function itemFor(books: Books, { billId, revision, amount }: Payable, today: IsoDate): Result<PaymentItem> {
   const bill = findById(books.bills, billId);
   if (!bill) return fail("not_found", "One of these bills does not exist.");
   const name = `Bill ${bill.number} of ${vendorName(books, bill.vendorId)}`;
@@ -64,7 +64,6 @@ function itemFor(books: Books, way: Way, { billId, revision, amount }: Payable, 
   if (!Number.isInteger(amount) || amount <= 0) return fail("invalid_input", "The amount must be above zero.");
   if (amount > amountDue(bill)) return fail("overpaid", `Only ${formatMoney(amountDue(bill))} is still owed on bill ${bill.number}.`);
   if (bill.billDate > today) return fail("invalid_input", `${name} is dated in the future.`);
-  if (way === "FILE" && amount > MOST_IN_A_FILE) return fail("invalid_input", `A bank file takes at most ${formatMoney(MOST_IN_A_FILE)} for one bill.`);
   const reserved = reservedIn(books, billId);
   if (reserved) return fail("wrong_state", whyReserved(reserved));
   const account = payableAccount(books, bill.vendorId);
@@ -80,9 +79,10 @@ function prepare(books: Books, { type, runId, way, payments }: Extract<PaymentCo
   if (payments.length > MOST_PAYMENTS) return fail("invalid_input", `Pay at most ${MOST_PAYMENTS} bills at once.`);
   if (new Set(payments.map(({ billId }) => billId)).size !== payments.length) return fail("invalid_input", "The same bill is chosen twice.");
   if (findById(books.paymentRuns, runId)) return fail("stale", "This payment was prepared already.");
+  if (way === "FILE" && sumBy(payments, ({ amount }) => amount) > MOST_IN_A_FILE) return fail("invalid_input", `A bank file takes at most ${formatMoney(MOST_IN_A_FILE)}. Prepare two payments.`);
   const items: PaymentItem[] = [];
   for (const payment of payments) {
-    const item = itemFor(books, way, payment, dateOf(now));
+    const item = itemFor(books, payment, dateOf(now));
     if (!item.ok) return item;
     items.push(item.value);
   }
@@ -98,9 +98,11 @@ function release(books: Books, command: Extract<PaymentCommand, { type: "release
   if (run.status !== "PREPARED") return fail("already_decided", "This payment does not wait to be released.");
   const [moved] = movedVendors(books, run);
   if (moved) return fail("bank_unverified", `The bank details of ${moved.name} changed since. Cancel this payment and prepare it again.`);
+  const gone = run.items.find(({ billId }) => findById(books.bills, billId)?.voided);
+  if (gone) return fail("wrong_state", `Bill ${gone.number} was taken back. Cancel this payment and prepare it again.`);
   if (run.releases.some(({ by }) => by === actorId)) return fail("same_approver", "You already released this. It needs a second person.");
   const releases = [...run.releases, { by: actorId, at: now }];
-  if (releases.length < 2 && needsSecond(books, run, actorId, now)) return finish(books, command.type, run, { releases });
+  if (agreedBy(books, { ...run, releases }) < 2 && needsSecond(books, run, actorId, now)) return finish(books, command.type, run, { releases });
   return finish(books, command.type, run, { releases, status: "RELEASED", releasedAt: now, ...(run.way === "FILE" ? { payOn: nextBankingDay(dateOf(now)) } : {}) });
 }
 
@@ -175,10 +177,10 @@ export function applyPaymentCommand(books: Books, command: PaymentCommand, conte
   }
 }
 
-/** Notes on its payment run that a payment came back, or that it did not after all. */
-export function noteReturn(books: Books, paymentId: string, isBack: boolean): Books {
+/** Notes on its payment run that a payment came back, that it did not after all, or that somebody took it back because it never left. */
+export function noteOnRun(books: Books, paymentId: string, status: "RETURNED" | "PAID" | "DROPPED"): Books {
   const run = books.paymentRuns.find(({ items }) => items.some((item) => item.paymentId === paymentId));
   if (!run) return books;
-  const items = run.items.map((item): PaymentItem => (item.paymentId === paymentId ? { ...item, status: isBack ? "RETURNED" : "PAID" } : item));
+  const items = run.items.map((item): PaymentItem => (item.paymentId === paymentId ? { ...item, status } : item));
   return saveRun(books, { ...run, items, revision: run.revision + 1 });
 }

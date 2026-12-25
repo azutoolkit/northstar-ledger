@@ -173,6 +173,24 @@ module Northstar::Specs
     end
   end
 
+  describe "Releasing" do
+    it "does not count the yes of somebody who may only look since" do
+      paying = Paying.new
+      sql "UPDATE organizations SET dual_approval_above_cents = 100 WHERE id = $1", paying.org_id
+      paying.prepare("half", paying.payable.first, 200_i64)[0].should eq 200
+      # Two are left when the first may only look.
+      sql "INSERT INTO people (org_id, id, name, role, kind, access) VALUES ($1, 'third', 'Third Person', 'Bookkeeper', 'human', 'BOOKKEEPER')", paying.org_id
+      first, second, third = Books.view(paying.org_id, &.people).select(&.approver?).map(&.id)
+      paying.release("half", 1, first)[0].should eq 200
+      paying.run("half").status.should eq PaymentRunStatus::PREPARED
+      sql "UPDATE people SET access = 'VIEWER' WHERE org_id = $1 AND id = $2", paying.org_id, first
+      paying.release("half", 2, second)[0].should eq 200
+      paying.run("half").status.should eq PaymentRunStatus::PREPARED
+      paying.release("half", 3, third)[0].should eq 200
+      paying.run("half").status.should eq PaymentRunStatus::RELEASED
+    end
+  end
+
   describe "Releasing with an authenticator app" do
     it "takes a code that is new and right, and keeps none" do
       careful = Careful.new
@@ -199,6 +217,35 @@ module Northstar::Specs
       TwoSteps::CheckService::TRIES.times { careful.release("000000")[0].should eq 401 }
       careful.release(careful.code)[0].should eq 429
       careful.status.should eq PaymentRunStatus::PREPARED
+    end
+
+    it "does not forgive wrong codes because an old request is repeated" do
+      careful = Careful.new
+      headers = {"X-Requested-With" => "northstar", "Idempotency-Key" => "released-once", "X-Northstar-Code" => careful.code}
+      again = -> { careful.owner.send("/v1/payment-runs/run/release", {revision: 1}, headers: headers)[0] }
+      again.call.should eq 200
+      (TwoSteps::CheckService::TRIES - 1).times { careful.release("000000")[0].should eq 409 }
+      again.call.should eq 200
+      careful.release("000000")[0].should eq 429
+    end
+
+    # Otherwise a stolen session lets in a helper who has no app.
+    it "takes a code too for who gets in, what they may do, and the limit" do
+      careful = Careful.new
+      person, _ = careful.office.add("Tom", AccessLevel::VIEWER)
+      asked = ->(path : String, body : Hash(String, String) | Hash(String, Int64), method : String, code : String?) do
+        headers = {"X-Requested-With" => "northstar", "Idempotency-Key" => Random::Secure.hex(8)}
+        headers["X-Northstar-Code"] = code if code
+        status, answer = careful.owner.send(path, body, method, headers: headers)
+        {status, answer["error"]?.try(&.["code"].as_s)}
+      end
+      helper = {"name" => "Mallory", "email" => "m-#{Random::Secure.hex(4)}@example.com", "access" => "BOOKKEEPER"}
+      asked.call("/v1/people", helper, "POST", nil).should eq({401, "code_required"})
+      asked.call("/v1/people/#{person}", {"access" => "BOOKKEEPER"}, "PUT", nil).should eq({401, "code_required"})
+      asked.call("/v1/policy", {"dualApprovalAbove" => 9_000_000_00_i64}, "PUT", nil).should eq({401, "code_required"})
+      asked.call("/v1/policy", {"autoLimit" => 100_00_i64}, "PUT", nil).should eq({200, nil})
+      asked.call("/v1/people", helper, "POST", careful.code).should eq({200, nil})
+      careful.release(careful.code)[0].should eq 401
     end
   end
 end

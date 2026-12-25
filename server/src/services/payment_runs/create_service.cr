@@ -8,7 +8,7 @@ module Northstar
 
     # A bank file holds more, and nobody looks through more than this before releasing it.
     MOST = 100
-    # Ten digits are all the format has room for.
+    # Ten digits are all the format has room for, also for what a balanced file takes from the company.
     MOST_IN_A_FILE = 99_999_999_99_i64
 
     NOT_SET_UP = {
@@ -18,6 +18,7 @@ module Northstar
 
     def call(id : String, way : PaymentWay, payables : Array(Payable)) : PaymentRuns::ChangeResponse
       check(id, way, payables)
+      check_size(payables) if way.file?
       items = payables.map { |payable| item(payable, way) }
       run = PaymentRun.new(
         id: id, number: @books.last_run_number + 1, way: way, status: PaymentRunStatus::PREPARED, prepared_by: @actor_id, prepared_at: @now,
@@ -33,6 +34,12 @@ module Northstar
       Northstar.refuse("invalid_input", "Pay at most #{MOST} bills at once.") if payables.size > MOST
       Northstar.refuse("invalid_input", "The same bill is chosen twice.") if payables.uniq(&.bill_id).size != payables.size
       Northstar.refuse("stale", "This payment was prepared already.") if @books.payment_run(id)
+    end
+
+    private def check_size(payables : Array(Payable)) : Nil
+      # Whatever comes in, the sum stays a number.
+      return if payables.sum(0_i128, &.amount) <= MOST_IN_A_FILE
+      Northstar.refuse("invalid_input", "A bank file takes at most #{Money.format(MOST_IN_A_FILE)}. Prepare two payments.")
     end
 
     private def item(payable : Payable, way : PaymentWay) : PaymentItem
@@ -55,7 +62,6 @@ module Northstar
       Northstar.refuse("invalid_input", "The amount must be above zero.") if payable.amount <= 0
       Northstar.refuse("overpaid", "Only #{Money.format(bill.due)} is still owed on bill #{bill.number}.") if payable.amount > bill.due
       Northstar.refuse("invalid_input", "#{name} is dated in the future.") if bill.bill_date > Dates.of(@now)
-      Northstar.refuse("invalid_input", "A bank file takes at most #{Money.format(MOST_IN_A_FILE)} for one bill.") if way.file? && payable.amount > MOST_IN_A_FILE
     end
   end
 end

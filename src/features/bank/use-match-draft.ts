@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
 import { ACCOUNTS, type AccountCode } from "@/ledger/accounts";
-import { type BankLine, type BankMatch, type ClearingItem, counterpartOf, shortfallOf, sideOf, sizeOf, waitingItems } from "@/ledger/bank";
+import { type BankLine, type BankMatch, type ClearingItem, counterpartOf, oppositeOf, shortfallOf, sideOf, sizeOf, waitingItems } from "@/ledger/bank";
 import type { Books } from "@/ledger/books";
 import { combinedLines } from "@/ledger/journal";
 import { allocate, isPlausibleFee, openDocuments, paying, returnable, suggestMatch } from "@/ledger/matching";
@@ -39,7 +39,7 @@ export function useMatchDraft(books: Books, line: BankLine) {
   const items = useMemo(() => waitingItems(books).filter((item) => item.side === sideOf(line)), [books, line]);
   const documents = useMemo(() => openDocuments(books, line), [books, line]);
 
-  const counterpart = useMemo(() => counterpartOf(books, line), [books, line]);
+  const counterpart = useMemo(() => counterpartOf(books, line) ?? oppositeOf(books, line), [books, line]);
   const payouts = useMemo(() => waitingPayouts(books).filter(({ amount }) => amount > 0 === line.amount > 0), [books, line]);
 
   const returns = useMemo(() => returnable(books, line), [books, line]);

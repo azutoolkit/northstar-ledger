@@ -9,7 +9,8 @@ module Northstar
 
     def call : Azu::Response::Empty
       answering do
-        TwoSteps::DestroyService.new.call(principal!.as(Member), destroy_request.password)
+        input = destroy_request
+        TwoSteps::DestroyService.new.call(principal!.as(Member), input.password, input.code)
         nothing
       end
     end

@@ -318,6 +318,18 @@ module Northstar::Specs
       end
     end
 
+    it "does not collect again with the next payment what did not arrive" do
+      transferring do |company|
+        company.pay(%w[fern])
+        company.work
+        PLAID.become(company.deposit, "failed")
+        company.later(1.day)
+        company.pay(%w[moss], id: "next")
+        company.work
+        {PLAID.sweeps.map(&.amount), company.balances[0]}.should eq({[-500_00, -300_00], 300_00})
+      end
+    end
+
     it "says so when Plaid refuses to move the money" do
       transferring do |company|
         PLAID.refusals["/transfer/ledger/deposit"] = "TRANSFER_LIMIT_REACHED"
@@ -374,9 +386,17 @@ module Northstar::Specs
 
     it "tells of a difference that stays for a day" do
       transferring(available: 100_00_i64) do |company|
-        company.work
-        PLAID.available += 7_00
         money = -> { Books.view(company.org_id, &.plaid_money).as(PlaidMoney) }
+        explain = ->(amount : Int64, account : String) { company.owner.command("/v1/plaid-money/explain", {amount: amount, account: account})[0] }
+        company.work
+        # What lay there before is not from here, so somebody says where it came from.
+        money.call.difference.should eq 100_00
+        explain.call(99_00_i64, "3010").should eq 409
+        explain.call(100_00_i64, "2010").should eq 422
+        explain.call(100_00_i64, "3010").should eq 200
+        explain.call(100_00_i64, "3010").should eq 409
+        {money.call.difference, company.balances[0], company.problems}.should eq({nil, 100_00, [] of String})
+        PLAID.available += 7_00
         company.later(1.hour)
         {money.call.available, money.call.difference}.should eq({107_00, nil})
         company.later(25.hours)
@@ -384,6 +404,13 @@ module Northstar::Specs
         PLAID.available -= 7_00
         company.later(1.hour)
         money.call.difference.should be_nil
+        # A fee.
+        PLAID.available -= 2_50
+        company.later(1.hour)
+        company.later(25.hours)
+        explain.call(-2_50_i64, "5030").should eq 200
+        company.later(1.hour)
+        {money.call.difference, company.balances[0]}.should eq({nil, 97_50})
       end
     end
 
@@ -400,6 +427,31 @@ module Northstar::Specs
         end
         refused_by("plaid_deposits") { 2.times { Specs.sql("INSERT INTO plaid_deposits (org_id, run_id, amount_cents, first_asked_at) VALUES ($1, 'run', 1, now())", org) } }
         Specs.sql("UPDATE plaid_deposits SET refused = true WHERE org_id = $1", org)
+      end
+    end
+
+    it "sends nothing for a worker that slept while the payment was called off" do
+      transferring(800_00_i64) do |company|
+        company.pay(%w[fern])
+        slow = company.books { |books| Transfers::NoteService.new(books, Transfers::FollowService::AGENT, books.now).claim("run", "b-fern") }.as(Transfers::NoteService::Claim)
+        # Another worker finds that nothing was asked for, and somebody cancels.
+        Transfers::SendService.new(company.org_id, "run", "b-fern").look(slow.row)
+        company.owner.command("/v1/payment-runs/run/cancel", {revision: 2})[0].should eq 200
+        company.books { |books| Transfers::NoteService.new(books, Transfers::FollowService::AGENT, books.now).permitted("run", "b-fern", "late") }.should be_nil
+        {company.items, PLAID.payments.size}.should eq({["DROPPED"], 0})
+      end
+    end
+
+    it "keeps a permission that another worker was given" do
+      transferring(800_00_i64) do |company|
+        company.pay(%w[fern])
+        note = ->(books : Books) { Transfers::NoteService.new(books, Transfers::FollowService::AGENT, books.now) }
+        company.books { |books| note.call(books).claim("run", "b-fern") }
+        company.books { |books| note.call(books).permitted("run", "b-fern", "first-#{Random::Secure.hex(4)}") }
+        company.books { |books| note.call(books).rest("run", "b-fern") }
+        # So nobody can call it off while it may be on its way.
+        company.owner.command("/v1/payment-runs/run/cancel", {revision: 2})[0].should eq 422
+        sql "UPDATE payment_run_items SET status = 'REFUSED' WHERE org_id = $1", company.org_id
       end
     end
 

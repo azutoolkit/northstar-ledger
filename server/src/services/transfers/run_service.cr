@@ -44,7 +44,8 @@ module Northstar
     private def run : Time::Span
       Books.view(@org_id, &.unanswered_transfers).each { |row| about(row.run_id, row.bill_id, &.look(row)) if hold }
       @deposits.look
-      @follow.read
+      # One of those may be in the news, and could not be told apart yet.
+      @follow.read if @refusals.empty?
       available = @follow.balance
       asked = @deposits.call(available)
       # What comes counts from now on, or this would look like too little.

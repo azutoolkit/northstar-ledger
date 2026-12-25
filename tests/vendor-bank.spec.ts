@@ -35,9 +35,10 @@ test("one person enters bank details and another confirms them", async ({ page }
   await openRow(page, "Quill Office Supply");
   await sheet.getByRole("button", { name: "Confirm bank details" }).click();
   await expectAccessible(page);
+  await sheet.getByLabel(/^Routing number/).fill("021000021");
   await sheet.getByLabel(/^Account number/).fill("99993725");
   await sheet.getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(page.getByText(/^This is not the number that was entered/)).toBeVisible();
+  await expect(page.getByText(/^These are not the numbers that were entered/)).toBeVisible();
   await sheet.getByLabel(/^Account number/).fill("5550-3725");
   await sheet.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(sheet.getByText(/^Confirmed by Tom Adeyemi/)).toBeVisible();

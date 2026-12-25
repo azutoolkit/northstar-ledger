@@ -15,13 +15,16 @@ module Northstar
     end
 
     def plaid_money_row : PlaidMoneyRow?
-      rows(:plaid_money).select(:last_event, :began_with_cents, :available_cents, :arriving_cents, :checked_at, :difference_cents, :differs_since).first(as: PlaidMoneyRow)
+      rows(:plaid_money).select(:last_event, :available_cents, :arriving_cents, :checked_at, :difference_cents, :differs_since).first(as: PlaidMoneyRow)
     end
 
-    # What happened before is not in the books. What lay there then is remembered, or it would never agree.
+    # What happened before is not in the books. What lay there then is a difference at once, until somebody says where it came from.
     def begin_plaid_money(last_event : Int64, available : Cents) : Nil
-      DATABASE.with_connection(&.exec(<<-SQL, org_id, last_event, available, Azu::Clock.now))
-        INSERT INTO plaid_money (org_id, last_event, began_with_cents, available_cents, arriving_cents, checked_at) VALUES ($1, $2, $3, $3, 0, $4) ON CONFLICT DO NOTHING
+      time = Azu::Clock.now
+      since = time - DIFFERENCE_COUNTS * 2 unless available.zero?
+      DATABASE.with_connection(&.exec(<<-SQL, org_id, last_event, available, time, since))
+        INSERT INTO plaid_money (org_id, last_event, available_cents, arriving_cents, checked_at, difference_cents, differs_since)
+        VALUES ($1, $2, $3, 0, $4, $3, $5) ON CONFLICT DO NOTHING
         SQL
     end
 
@@ -32,12 +35,16 @@ module Northstar
     def save_plaid_balance(available : Cents) : Nil
       row = plaid_money_row || return
       time = Azu::Clock.now
-      here = balance("1015") + row.began_with
+      here = balance("1015")
       difference = here == available ? 0_i64 : available - (here - arriving_sweeps)
       since = difference == row.difference ? row.differs_since : time unless difference.zero?
       DATABASE.update.table(:plaid_money).where(org_id: org_id).set(
         available_cents: available, arriving_cents: arriving_at_plaid, checked_at: time, difference_cents: difference, differs_since: since,
       ).commit
+    end
+
+    def explain_plaid_money(amount : Cents) : Nil
+      DATABASE.with_connection(&.exec("UPDATE plaid_money SET explained_cents = explained_cents + $2, difference_cents = 0, differs_since = NULL WHERE org_id = $1", org_id, amount))
     end
 
     def hold_plaid(worker : String, lasting : Time::Span) : Bool

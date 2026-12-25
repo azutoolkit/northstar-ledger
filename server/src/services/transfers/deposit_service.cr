@@ -38,7 +38,12 @@ module Northstar
         have, need = available + books.arriving_at_plaid, 0_i64
         books.plaid_runs.compact_map do |run|
           need += run.items.select(&.open?).sum(&.amount)
-          next if need <= have || books.plaid_deposit(run.id)
+          next if need <= have
+          if books.plaid_deposit(run.id)
+            # Asked for once already. The next payment does not collect it again, because nobody agreed to that.
+            have = need
+            next
+          end
           deposit = PlaidDepositRow.new(run_id: run.id, amount: need - have, first_asked_at: Azu::Clock.now, sweep_id: nil, refused: false)
           books.add_plaid_deposit(deposit)
           have = need

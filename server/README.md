@@ -180,10 +180,12 @@ after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new o
 - `PAYMENTS_SANDBOX=true` means the sandboxes of Plaid and Mercury too.
 
 **Paying vendors.** `POST /v1/payment-runs` prepares a payment, and `/release`, `/cancel` and `/confirm` follow. They are commands, and
-the code of an authenticator app comes in the header `X-Northstar-Code`, because a command keeps what it was sent.
+the code of an authenticator app comes in the header `X-Northstar-Code`, because a command keeps what it was sent. Inviting somebody,
+changing what they may do and changing the limit take one too. **Whoever has no authenticator app is asked for nothing**, so
+everybody who may release payments should turn it on.
 
 - *Bank details* (`/v1/vendors/:id/account`) are no command, for the same reason. Numbers are sealed, and only the last four
-  digits leave the server. Confirming takes the whole number, with five tries in 15 minutes.
+  digits leave the server. Confirming takes the routing and the account number, with five tries in 15 minutes.
 - *A bank file* is written when a payment is released, for the next banking day, and kept sealed. An owner sets it up with the
   numbers their bank gives them (`/v1/bank-file`). Banks differ, so ask yours to test one before it is used.
 - *Plaid Transfer* pays from money at Plaid that belongs to whoever has the Plaid account. So it is for one company, whose number is
@@ -198,7 +200,8 @@ the code of an authenticator app comes in the header `X-Northstar-Code`, because
 - Money moves from the bank to Plaid once for each payment. If it does not arrive, a person has to look.
 - The worker asks Plaid what is new every two minutes while something is open, and every half hour otherwise. No webhook is
   needed. A payment that comes back days later puts its bill back. Money moved in Plaid's dashboard is written down. Payments made
-  and fees taken there are not, and show as a difference on the page after a day.
+  and fees taken there are not, and show as a difference on the page after a day. What lay there before shows at once. An owner says
+  what it was (`POST /v1/plaid-money/explain`), which posts it.
 - *Not tried with a real bank or a real Plaid account yet.* Send one small payment first. `PAYMENTS_SANDBOX=true` asks Plaid's sandbox.
 
 **Accounting export.** One way: entries go out, nothing comes in. One of QuickBooks Online, Xero and NetSuite at a time.

@@ -122,7 +122,7 @@ module Northstar::Specs
       tries = [
         -> { Sessions::CreateService.new.call(office.email, PASSWORD, nil, "thief"); nil },
         -> { Passwords::UpdateService.new.call(member, PASSWORD, "what the thief wants") },
-        -> { TwoSteps::DestroyService.new.call(member, PASSWORD) },
+        -> { TwoSteps::DestroyService.new.call(member, PASSWORD, nil) },
       ]
       tries.each do |try|
         held, done = Channel(Nil).new, Channel(String).new

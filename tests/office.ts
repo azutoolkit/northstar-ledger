@@ -101,6 +101,7 @@ export async function confirmBank(page: Page): Promise<void> {
   await sheet.getByRole("button", { name: "Save bank details" }).click();
   // Nobody else may approve here, so whoever entered it calls the vendor.
   await sheet.getByRole("button", { name: "Confirm bank details" }).click();
+  await sheet.getByLabel(/^Routing number/).fill("011401533");
   await sheet.getByLabel(/^Account number/).fill("9988770042");
   await sheet.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(sheet.getByText(/^Confirmed by/)).toBeVisible();

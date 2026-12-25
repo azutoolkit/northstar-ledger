@@ -134,12 +134,12 @@ class AddVendorPayments < CQL::Migration(20261225000020)
         CHECK (sweep_id IS NULL OR NOT refused)
       )
       SQL
-    # How far Plaid's news were read, and what lies there. `began_with_cents` lay there before any of this.
+    # How far Plaid's news were read, what lies there, and what somebody said that a difference was.
     schema.exec <<-SQL
       CREATE TABLE plaid_money (
         org_id BIGINT PRIMARY KEY REFERENCES organizations,
         last_event BIGINT NOT NULL,
-        began_with_cents BIGINT NOT NULL,
+        explained_cents BIGINT NOT NULL DEFAULT 0,
         available_cents BIGINT NOT NULL,
         arriving_cents BIGINT NOT NULL,
         checked_at TIMESTAMPTZ NOT NULL,
@@ -210,7 +210,8 @@ class AddVendorPayments < CQL::Migration(20261225000020)
         FOREIGN KEY (org_id, bill_id) REFERENCES bills,
         FOREIGN KEY (org_id, account_id) REFERENCES vendor_accounts,
         FOREIGN KEY (org_id, payment_id) REFERENCES bill_payments,
-        CHECK ((payment_id IS NOT NULL) = (status IN ('PAID', 'RETURNED')))
+        -- One that somebody took back here is called off, and still says which payment it was.
+        CHECK (status = 'DROPPED' OR (payment_id IS NOT NULL) = (status IN ('PAID', 'RETURNED')))
       )
       SQL
     # Whatever the program does, no bill is in two payments that may still be sent.
