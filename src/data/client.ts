@@ -3,6 +3,7 @@ import type { Books, Slice } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
+import type { InvoiceItem } from "@/ledger/invoices";
 import type { ListedDocument, OpeningBalances, OpeningState } from "@/ledger/opening";
 import type { LedgerError } from "@/ledger/result";
 import type { SpanTotals } from "@/ledger/statements";
@@ -61,11 +62,64 @@ export interface Delivery {
   readonly canMail: boolean;
 }
 
+/** A contract, a quote, an order or an invoice this company sent, as the file it came in. */
+export interface SalesDocument {
+  readonly id: string;
+  readonly name: string;
+  readonly status: "RECEIVED" | "READY" | "FAILED" | "DONE";
+  readonly problem?: string;
+  /** How many payments were found in it. */
+  readonly listed: number;
+  readonly addedBy: string;
+  readonly addedAt: string;
+  /** Which of them are on an invoice, by their place in the list. */
+  readonly billed: readonly { readonly payment: number; readonly invoiceId: string }[];
+}
+
+export interface SalesDocuments {
+  /** False while nobody could read a file. */
+  readonly canRead: boolean;
+  readonly documents: readonly SalesDocument[];
+}
+
+export interface SalesPayment {
+  readonly label: string;
+  /** Missing when the file does not say. */
+  readonly issueDate?: IsoDate;
+  readonly dueDate?: IsoDate;
+  readonly items: readonly InvoiceItem[];
+  readonly note?: string;
+}
+
+/** What a file says, beside what the books know. All of it is a claim by whoever wrote the file. */
+export interface SalesDocumentRead {
+  readonly document: SalesDocument;
+  readonly facts: {
+    readonly kind: "contract" | "quote" | "order" | "invoice";
+    readonly number?: string;
+    readonly seller: string;
+    readonly buyer: { readonly name: string; readonly email?: string; readonly address?: string };
+    readonly summary: string;
+    readonly payments: readonly SalesPayment[];
+  };
+  /** The customer the books know the buyer as. */
+  readonly customerId?: string;
+  /** What a person should look at first. */
+  readonly concerns: readonly string[];
+}
+
 /** Work the server does in its own time. Its results arrive with the books. */
 export interface WorkClient {
   /** `content` is the file in Base64. */
   addBill(request: Asked & { readonly name: string; readonly content: string }): Promise<void>;
   decideOnDocument(request: Asked & { readonly documentId: string; readonly what: "retry" | "dismiss" }): Promise<void>;
+  salesDocuments(readerId: string): Promise<SalesDocuments>;
+  salesDocument(readerId: string, documentId: string): Promise<SalesDocumentRead>;
+  /** `content` is the file in Base64. The same file again is the one that is there already. */
+  addSalesDocument(request: Asked & { readonly name: string; readonly content: string }): Promise<SalesDocument>;
+  decideOnSalesDocument(request: Asked & { readonly documentId: string; readonly what: "retry" | "dismiss" }): Promise<void>;
+  /** Makes a draft of each of these payments, or none at all. */
+  billSalesDocument(request: Asked & { readonly documentId: string; readonly customerId: string; readonly payments: readonly number[] }): Promise<void>;
   /** `content` is the text of a CSV file. */
   importStatement(request: Asked & { readonly name: string; readonly content: string }): Promise<StatementImported>;
   opening(readerId: string): Promise<OpeningState>;

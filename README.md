@@ -61,6 +61,10 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - Without a bill behind it, only an owner may go above the limit: a credit note, a write-off, voiding an invoice, a bank fee
   or a bank line put straight on an account. A write-off counts what was credited before.
 - Where only one person may approve, that person is enough, except above the limit.
+- A contract, a quote, an order or an invoice from another tool can be uploaded under **Invoices**, as a PDF or a picture. It lists
+  the payments it asks for, and a person chooses which become drafts now. The rest stay listed. Nothing is numbered, posted or
+  sent by itself, and a new customer is added only when somebody says so. A payment is on one invoice at a time. This needs the server.
+- A draft may have a date still to come, and is finalized from that day on.
 - An invoice is a draft until it is finalized: then it gets the next number, posts to receivables and cannot be edited.
   Corrections are credit notes, a reversed payment or, while nothing is paid, voiding it.
 - A payment waits in AR Clearing, or AP Clearing for bills, until a bank line is matched to it. Nobody can pay or credit more than is owed.

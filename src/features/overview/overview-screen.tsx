@@ -6,6 +6,7 @@ import { type ReactNode, useMemo } from "react";
 import { now, today } from "@/data/clock";
 import { useSession } from "@/data/session";
 import { useActivity } from "@/data/use-activity";
+import { useSalesDocuments } from "@/data/use-sales-documents";
 import { Switches } from "@/features/settings/policy-settings";
 import { compactMoney, fullMonth, plural } from "@/features/shared/format";
 import { EmptyBooks, useMayBeginBooks } from "@/features/shared/empty-books";
@@ -35,9 +36,10 @@ export function OverviewScreen() {
 function Overview({ books }: { readonly books: Books }) {
   const { actor } = useSession();
   const { months, isFailed, reload } = useActivity();
+  const { documents } = useSalesDocuments();
   const day = today();
   const ahead = useMemo(() => cashAhead(books, day), [books, day]);
-  const concerns = useMemo(() => concernsOf(books, ahead, actor.id, day), [books, ahead, actor.id, day]);
+  const concerns = useMemo(() => concernsOf(books, ahead, actor.id, day, documents), [books, ahead, actor.id, day, documents]);
   if (useMayBeginBooks(books) && concerns.length === 0) {
     return (
       <>

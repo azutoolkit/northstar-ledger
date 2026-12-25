@@ -40,6 +40,11 @@ module Northstar
       ).commit
     end
 
+    # What whoever opens the draft should know. No customer sees it.
+    def note_on_invoice(id : String, note : String) : Nil
+      update(:invoices, id).set(note: note).commit
+    end
+
     # `outside_id` is what the service that took it calls it.
     def add_payment(invoice_id : String, payment : InvoicePayment, outside_id : String? = nil) : Nil
       DATABASE.insert.into(:invoice_payments).values(

@@ -3,12 +3,14 @@
 import { Plus, X } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
+import { useSalesDocuments } from "@/data/use-sales-documents";
 import { type Books, customerName, personName } from "@/ledger/books";
 import { type Invoice, invoiceTotal, issueLines, salesTax, subtotal } from "@/ledger/invoices";
 import { MAX_ITEMS } from "@/ledger/invoicing";
 import { formatMoney } from "@/ledger/money";
 import { Section } from "@/features/shared/facts";
-import { shortDate } from "@/features/shared/format";
+import { longDate, shortDate } from "@/features/shared/format";
+import { linkStyle } from "@/features/shared/link-style";
 import { JournalPreview } from "@/features/shared/journal-preview";
 import { Money } from "@/features/shared/money";
 import { Button, IconButton } from "@/ui/button";
@@ -23,9 +25,10 @@ interface InvoiceEditorProps {
   readonly books: Books;
   readonly invoice: Invoice | undefined;
   readonly onDone: () => void;
+  readonly onOpenFile: (documentId: string) => void;
 }
 
-export function InvoiceEditor({ books, invoice, onDone }: InvoiceEditorProps) {
+export function InvoiceEditor({ books, invoice, onDone, onOpenFile }: InvoiceEditorProps) {
   const { mayChange } = useLedger();
   const draft = useInvoiceDraft(books, invoice);
   const { send, refuse } = useInvoiceCommands();
@@ -35,7 +38,8 @@ export function InvoiceEditor({ books, invoice, onDone }: InvoiceEditorProps) {
   const form = useRef<HTMLFormElement>(null);
   // The sheet stays up while it slides away; a second press must not send twice.
   const isDone = useRef(false);
-  const { typed, terms, changed } = draft;
+  const { typed, terms, notBefore, changed } = draft;
+  const file = useSalesDocuments().documents.find(({ billed }) => billed.some(({ invoiceId }) => invoiceId === invoice?.id));
   const on = { invoiceId: typed.invoiceId, revision: invoice?.revision ?? 0 };
 
   const finish = (went: boolean) => {
@@ -46,6 +50,7 @@ export function InvoiceEditor({ books, invoice, onDone }: InvoiceEditorProps) {
 
   const submit = (type: "save_invoice" | "finalize_invoice") => {
     if (isDone.current) return;
+    if (terms && notBefore && type === "finalize_invoice") return refuse(`This invoice is dated ${longDate(notBefore)}, and can be finalized from that day on.`);
     if (terms) return finish(send({ type, ...on, terms }));
     setTried(true);
     refuse("Fix the highlighted fields first.");
@@ -82,6 +87,11 @@ export function InvoiceEditor({ books, invoice, onDone }: InvoiceEditorProps) {
       footer={mayChange ? footer : undefined}
     >
       {invoice?.note && <p className="mt-1 mb-6 text-pretty">{invoice.note}</p>}
+      {file && (
+        <p className="-mt-3 mb-6">
+          <button type="button" className={linkStyle} onClick={() => onOpenFile(file.id)}>See the file and all it asks for</button>
+        </p>
+      )}
       {changed && (
         <p className="mb-5 flex items-center justify-between gap-4 text-muted">
           Not saved yet
@@ -133,7 +143,7 @@ interface PartProps {
 }
 
 function Terms({ books, draft, showErrors }: PartProps & { readonly books: Books }) {
-  const { typed, errors, set, setCustomer } = draft;
+  const { typed, errors, notBefore, set, setCustomer } = draft;
   const [isAdding, setIsAdding] = useState(books.customers.length === 0);
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-4 pt-1">
@@ -170,6 +180,7 @@ function Terms({ books, draft, showErrors }: PartProps & { readonly books: Books
       <Field label="Due date" error={errors.dueDate}>
         {(control) => <input {...control} type="date" value={typed.dueDate} onChange={(event) => set({ dueDate: event.target.value })} />}
       </Field>
+      {notBefore && <p className="col-span-2 text-pretty text-muted">It can be finalized from {longDate(notBefore)} on. Until then it stays a draft.</p>}
     </div>
   );
 }

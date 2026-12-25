@@ -111,6 +111,22 @@ Files are read by Claude (`ANTHROPIC_API_KEY`; `ANTHROPIC_MODEL` picks another m
 else, has no tools, and its answer is checked as strictly as anybody's. What it thinks of its own certainty is not asked.
 If it refuses a file, the API may have another model read it.
 
+**Uploading a contract.** `POST /v1/sales-documents` takes a contract, a quote, an order or an invoice in the same kinds of
+files, for what a company bills its own customers. The worker has Claude read it (`jobs/sales_reading.cr`, at most two at a time),
+with the same key and under the same rules as a bill: the file is all it is sent, and what the file says is a claim and never an
+instruction. It lists payments, and nothing is made of them until somebody chooses: `POST /v1/sales-documents/:id/bill` makes a
+draft of each chosen payment. A payment is on one invoice at a time, which PostgreSQL guards (`sales_document_payments`). It can be
+billed again once that invoice is discarded or voided.
+
+- Only US dollars, and only what the company sells: a file in which it is the buyer is refused, and belongs in the queue.
+- Percentages become cents, and the last payment takes the rest. A fee without an end lists 12 payments,
+  beginning with the current period, and later ones need an invoice of their own.
+- Tax is on or off at the company's rate. Another rate, a discount, a missing date and one in a locked month are written on the draft.
+  What does not add up, and a payment without an amount, is said beside the file.
+- `GET /v1/sales-documents` says whether files can be read here (`canRead`), and lists those with something left to do or with a
+  draft that leads back to them. `POST /v1/sales-documents/:id/dismiss` puts one away, and the same file again brings it back.
+- When Claude is silent, the file is read again after 10 seconds, 30 seconds, 2 and 5 minutes. Then a person decides.
+
 **Importing a statement.** `POST /v1/bank-lines/import` takes the CSV a bank offers for download, up to 2 MB. A file
 with a row that cannot be read changes nothing, and neither does one whose amounts have no sign unless a column says
 `Debit` or `Credit` for each of them. Lines the books already have are skipped, so overlapping exports are
