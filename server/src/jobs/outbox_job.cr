@@ -18,6 +18,7 @@ module Northstar
       when BankSync::KIND         then return Outbox.attend(work_id) { |item| BankSync.perform(item) }
       when LettingGo::KIND        then return Outbox.attend(work_id) { |item| LettingGo.perform(item) }
       when EntryExport::KIND      then return Outbox.attend(work_id) { |item| EntryExport.perform(item) }
+      when PlaidTransfers::KIND   then return Outbox.attend(work_id) { |item| PlaidTransfers.perform(item) }
       when ProviderSync::KIND     then return Outbox.attend(work_id) { |item| ProviderSync.perform(item) }
       when SalesReading::KIND     then return Outbox.attend(work_id) { |item| SalesReading.perform(item) }
       end

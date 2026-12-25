@@ -21,9 +21,9 @@ module Northstar
         lines.each do |row|
           line = books.bank_line(row.id) || next
           case only = Matching.exact(line, waiting, payouts, books)
-          in ClearingItem then waiting.delete(only) if match(books, line, ClearingMatch.new([only.id], accept_fee: false))
-          in Payout       then payouts.delete(only) if match(books, line, PayoutMatch.new(only.id))
-          in Nil          then next
+          in Array  then waiting -= only if match(books, line, ClearingMatch.new(only.map(&.id), accept_fee: false))
+          in Payout then payouts.delete(only) if match(books, line, PayoutMatch.new(only.id))
+          in Nil    then next
           end
         end
         ask(books, after: lines.last.position) if lines.size == BATCH

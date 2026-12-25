@@ -156,8 +156,8 @@ function TwoStep() {
     });
   };
   const turnOff = async (event: FormEvent<HTMLFormElement>) => {
-    const password = textIn(event, "password");
-    const went = await asking.ask(() => security.turnOffCodes(password));
+    const [password, code] = [textIn(event, "password"), textIn(event, "code")];
+    const went = await asking.ask(() => security.turnOffCodes(password, code));
     if (went) {
       setIsTurningOff(false);
       refresh();
@@ -188,6 +188,9 @@ function TwoStep() {
         </Asking>
       ) : isTurningOff ? (
         <Asking label="Turn off" onSubmit={turnOff} onCancel={() => setIsTurningOff(false)} asking={asking}>
+          <Field label="Code from the app, or a recovery code">
+            {(control) => <input {...control} name="code" autoComplete="one-time-code" maxLength={24} required />}
+          </Field>
           <CurrentPassword />
         </Asking>
       ) : (

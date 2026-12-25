@@ -7,6 +7,8 @@ import { formatMoney, parseMoney } from "@/ledger/money";
 import { Button } from "@/ui/button";
 import { Field, Switch } from "@/ui/field";
 import { useToasts } from "@/ui/toast";
+import { useSession } from "@/data/session";
+import { CodeField } from "@/features/shared/code-field";
 import { Group } from "@/features/shared/group";
 
 interface PolicyProps {
@@ -85,6 +87,8 @@ export function Limits({ policy, isOwner }: PolicyProps) {
     autoLimit: formatMoney(policy.autoLimit), dualApprovalAbove: formatMoney(policy.dualApprovalAbove),
     minConfidence: String(policy.minConfidence), salesTaxBps: formatPercent(policy.salesTaxBps),
   });
+  const { twoStep } = useSession();
+  const [code, setCode] = useState("");
   const [tried, setTried] = useState(false);
 
   const read = {
@@ -96,11 +100,15 @@ export function Limits({ policy, isOwner }: PolicyProps) {
   const names = ["autoLimit", "dualApprovalAbove", "minConfidence", "salesTaxBps"] as const;
   const changed = names.filter((name) => read[name] !== policy[name]);
 
+  /** Up to this limit, one person alone lets money leave. */
+  const needsCode = twoStep && changed.includes("dualApprovalAbove");
+
   const save = (event: FormEvent) => {
     event.preventDefault();
     setTried(true);
     if (names.some((name) => read[name] === null)) return;
-    const result = run({ type: "change_policy", changes: Object.fromEntries(changed.map((name) => [name, read[name]])) });
+    const result = run({ type: "change_policy", changes: Object.fromEntries(changed.map((name) => [name, read[name]])) }, needsCode ? code.trim() : undefined);
+    setCode("");
     show(result.ok ? { text: "Limits saved" } : { text: result.error.message, tone: "problem" });
   };
 
@@ -125,8 +133,9 @@ export function Limits({ policy, isOwner }: PolicyProps) {
           {field("salesTaxBps", "Sales tax on new invoices, in percent", "A percentage like 8.25")}
         </div>
         {isOwner && changed.length > 0 && (
-          <div className="mt-5 flex justify-end">
-            <Button type="submit" variant="primary">Save limits</Button>
+          <div className="mt-5 flex flex-wrap items-end justify-end gap-4">
+            {needsCode && <CodeField value={code} onChange={setCode} />}
+            <Button type="submit" variant="primary" disabled={needsCode && code.trim() === ""}>Save limits</Button>
           </div>
         )}
       </form>

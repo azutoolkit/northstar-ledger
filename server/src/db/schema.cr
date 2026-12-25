@@ -122,6 +122,25 @@ module Northstar
       primary_key [:org_id, :id]
     end
 
+    table :vendor_accounts do
+      bigint :org_id
+      text :id
+      text :vendor_id
+      text :holder
+      text :last4
+      text :kind
+      boolean :business
+      text :sealed_numbers, null: true
+      text :sealed_plaid, null: true
+      text :status
+      text :entered_by
+      timestamptz :entered_at
+      text :confirmed_by, null: true
+      timestamptz :confirmed_at, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
     table :customers do
       bigint :org_id
       text :id
@@ -258,8 +277,106 @@ module Northstar
       text :entry_id
       text :bank_line_id, null: true
       text :reversal_id, null: true
+      text :via, null: true
+      date :returned_on, null: true
+      text :returned_line_id, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
+    end
+
+    table :payment_runs do
+      bigint :org_id
+      text :id
+      integer :number
+      text :way
+      text :status
+      text :prepared_by
+      timestamptz :prepared_at
+      timestamptz :released_at, null: true
+      date :pay_on, null: true
+      date :sent_on, null: true
+      text :sealed_file, null: true
+      text :trouble, null: true
+      integer :revision
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :bank_file_settings do
+      primary :org_id, Int64, auto_increment: false
+      text :sealed
+      text :saved_by
+      timestamptz :saved_at
+    end
+
+    table :payment_run_items do
+      bigint :org_id
+      text :run_id
+      text :bill_id
+      text :account_id
+      bigint :amount_cents
+      text :status
+      text :payment_id, null: true
+      text :reason, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :run_id, :bill_id]
+    end
+
+    table :sweeps do
+      bigint :org_id
+      text :id
+      date :on_date
+      bigint :amount_cents
+      text :entry_id
+      text :bank_line_id, null: true
+      date :failed_on, null: true
+      boolean :arrived
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :plaid_transfers do
+      bigint :org_id
+      text :run_id
+      text :bill_id
+      text :key
+      timestamptz :asked_at, null: true
+      text :authorization_id, null: true
+      timestamptz :authorized_at, null: true
+      text :transfer_id, null: true
+      primary_key [:org_id, :run_id, :bill_id]
+    end
+
+    table :plaid_deposits do
+      bigint :org_id
+      text :run_id
+      bigint :amount_cents
+      timestamptz :first_asked_at
+      text :sweep_id, null: true
+      boolean :refused
+      primary_key [:org_id, :run_id]
+    end
+
+    table :plaid_money do
+      primary :org_id, Int64, auto_increment: false
+      bigint :last_event
+      bigint :explained_cents
+      bigint :available_cents
+      bigint :arriving_cents
+      timestamptz :checked_at
+      bigint :difference_cents
+      timestamptz :differs_since, null: true
+      text :held_by, null: true
+      timestamptz :held_until, null: true
+    end
+
+    table :payment_releases do
+      bigint :org_id
+      text :run_id
+      text :person_id
+      timestamptz :released_at
+      bigint :position, null: true
+      primary_key [:org_id, :run_id, :person_id]
     end
 
     table :invoices do

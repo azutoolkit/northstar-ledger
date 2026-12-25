@@ -1,11 +1,13 @@
 import type { AccountCode } from "./accounts";
 import { type IsoDate, daysBetween } from "./calendar";
-import type { BankLine, BillPayment, CardBatch } from "./bank";
+import type { BankLine, BillPayment, CardBatch, Sweep } from "./bank";
 import type { Customer, Invoice } from "./invoices";
 import type { Ledger } from "./journal";
 import type { Letterhead } from "./letterhead";
 import type { Movement, Payout } from "./payouts";
 import { type Cents, ZERO, subtract } from "./money";
+import type { PaymentRun, Way } from "./payment-runs";
+import type { VendorAccount } from "./vendor-accounts";
 
 export interface Person {
   readonly id: string;
@@ -125,9 +127,21 @@ export interface IncomingDocument {
 export interface ExportTrouble {
   readonly service: "quickbooks" | "xero" | "netsuite";
   readonly refused: number;
+  /** Entries that wait because one of their accounts has no counterpart there. */
+  readonly unmatched?: number;
   readonly broken: boolean;
   /** When its certificate ends, if that is soon. */
   readonly endsOn?: IsoDate;
+}
+
+/** What Plaid says that it holds for this company. Payments only leave from what is there. */
+export interface PlaidMoney {
+  readonly available: Cents;
+  /** On its way there from the bank. */
+  readonly arriving: Cents;
+  readonly checkedAt: string;
+  /** What Plaid has more than the books say, and has had for a while. */
+  readonly difference?: Cents;
 }
 
 /**
@@ -138,6 +152,8 @@ export interface Books extends Ledger {
   readonly company: string;
   readonly people: readonly Person[];
   readonly vendors: readonly Vendor[];
+  /** Where they are paid: those in use, and those that wait for somebody to confirm them. */
+  readonly vendorAccounts: readonly VendorAccount[];
   readonly policy: PolicySettings;
   readonly letterhead: Letterhead;
   readonly bills: readonly Bill[];
@@ -151,9 +167,18 @@ export interface Books extends Ledger {
   readonly bankLines: readonly BankLine[];
   readonly cardBatches: readonly CardBatch[];
   readonly billPayments: readonly BillPayment[];
+  readonly sweeps: readonly Sweep[];
+  /** How vendors can be paid from here. */
+  readonly ways: readonly Way[];
+  /** Those that are open, and what was sent lately. */
+  readonly paymentRuns: readonly PaymentRun[];
+  /** The number of the last one, or 0. */
+  readonly lastRun: number;
   readonly payouts: readonly Payout[];
   readonly movements: readonly Movement[];
   readonly documents: readonly IncomingDocument[];
+  /** Missing until this company pays through Plaid. */
+  readonly plaid?: PlaidMoney;
   /** New bank lines are being compared with the books. */
   readonly matching?: boolean;
   /** Missing while all is well with the accounting software, or without one. */
@@ -161,7 +186,7 @@ export interface Books extends Ledger {
 }
 
 /** The lists that grow with every day of business. */
-export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "payouts", "movements"] as const;
+export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "payouts", "movements"] as const;
 export type Slice = Pick<Books, (typeof GROWING)[number]>;
 
 export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";

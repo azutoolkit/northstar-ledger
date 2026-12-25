@@ -4,6 +4,8 @@ import { type IsoDate, dateOf } from "./calendar";
 import type { Applied, Context } from "./commands";
 import { type JournalEntry, type JournalLine, credit, debit, post, reversedLines } from "./journal";
 import { type Cents, add, formatMoney, subtract } from "./money";
+import { reservedIn, whyReserved } from "./payment-runs";
+import { noteOnRun } from "./releasing";
 import { type Result, fail, ok } from "./result";
 
 interface OnBill {
@@ -45,6 +47,8 @@ function recordPayment(books: Books, command: Extract<BillCommand, { type: "reco
   if (!found.ok) return found;
   const bill = found.value;
   const { amount, on } = command;
+  const reserved = reservedIn(books, bill.id);
+  if (reserved) return fail("wrong_state", whyReserved(reserved));
   if (!Number.isInteger(amount) || amount <= 0) return fail("invalid_input", "The amount must be above zero.");
   if (amount > amountDue(bill)) return fail("overpaid", `Only ${formatMoney(amountDue(bill))} is still owed.`);
   if (on > dateOf(context.now)) return fail("invalid_input", "A payment cannot be dated in the future.");
@@ -71,6 +75,8 @@ function reversePayment(books: Books, command: Extract<BillCommand, { type: "rev
   const bill = found.value;
   const payment = findById(books.billPayments, command.paymentId);
   if (!payment || payment.billId !== bill.id) return fail("not_found", "This payment is not on the bill.");
+  if (payment.returnedOn) return fail("not_reversible", "This payment came back already.");
+  if (payment.via === "PLAID") return fail("not_reversible", "This payment went out through Plaid. It is taken back when Plaid says that it came back.");
   if (payment.bankLineId) return fail("not_reversible", "This payment is matched to the bank. Undo the match first.");
   const entry = findById(books.journal, payment.entryId);
   if (!entry) return fail("not_found", "The entry behind this payment is missing.");
@@ -85,7 +91,7 @@ function reversePayment(books: Books, command: Extract<BillCommand, { type: "rev
   if (!posted.ok) return posted;
   const owed: Bill = { ...bill, paid: subtract(bill.paid, payment.amount), revision: bill.revision + 1 };
   const payments = books.billPayments.filter((candidate) => candidate.id !== payment.id);
-  return finish({ ...books, ...posted.value.ledger }, command.type, owed, payments, payment, posted.value.entry);
+  return finish(noteOnRun({ ...books, ...posted.value.ledger }, payment.id, "DROPPED"), command.type, owed, payments, payment, posted.value.entry);
 }
 
 export const applyBillCommand = (books: Books, command: BillCommand, context: Context): Result<Applied> =>

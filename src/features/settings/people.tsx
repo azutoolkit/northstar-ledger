@@ -10,6 +10,7 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { SkeletonRows } from "@/ui/states";
 import { useToasts } from "@/ui/toast";
+import { CodeField } from "@/features/shared/code-field";
 import { Group } from "@/features/shared/group";
 
 const ROLES: readonly { readonly value: Access; readonly label: string; readonly can: string }[] = [
@@ -57,13 +58,15 @@ interface InviteProps {
 function Invite({ team, reload, onDone }: InviteProps) {
   const { busy, problem, ask } = useAsking();
   const { show } = useToasts();
+  const { twoStep } = useSession();
   const [access, setAccess] = useState<Access>("BOOKKEEPER");
+  const [code, setCode] = useState("");
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email") ?? "");
     const went = await ask(async () => {
-      await team.invite(String(form.get("name") ?? ""), email, access);
+      await team.invite(String(form.get("name") ?? ""), email, access, code.trim());
       await reload();
     });
     if (!went) return;
@@ -83,11 +86,12 @@ function Invite({ team, reload, onDone }: InviteProps) {
           )}
         </Field>
         <p className="self-end pb-2 text-pretty text-muted">They can {ROLES.find(({ value }) => value === access)?.can}.</p>
+        {twoStep && <CodeField value={code} onChange={setCode} />}
       </div>
       <Trouble problem={problem} />
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onDone}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={busy}>Send invitation</Button>
+        <Button type="submit" variant="primary" disabled={busy || (twoStep && code.trim() === "")}>Send invitation</Button>
       </div>
     </form>
   );
@@ -101,12 +105,20 @@ interface MemberProps {
 }
 
 function Member({ team, member: { person, joined }, isOwner, reload }: MemberProps) {
-  const { actor, refresh } = useSession();
+  const { actor, twoStep, refresh } = useSession();
   const { busy, problem, ask } = useAsking();
   const { show } = useToasts();
   const [isLeaving, setIsLeaving] = useState(false);
+  /** The role that waits for a code. */
+  const [next, setNext] = useState<Access | null>(null);
   const isMe = person.id === actor.id;
   const role = ROLES.find(({ value }) => value === person.access)?.label;
+
+  const give = (access: Access, code = "") =>
+    void change(async () => {
+      await team.change(person, access, code);
+      setNext(null);
+    }, `${person.name} is ${access === "OWNER" ? "an owner" : `a ${access.toLowerCase()}`} now`);
 
   const change = async (doing: () => Promise<void>, said: string) => {
     const went = await ask(async () => {
@@ -138,11 +150,12 @@ function Member({ team, member: { person, joined }, isOwner, reload }: MemberPro
             <select
               aria-label={`Role of ${person.name}`}
               className="h-9 rounded-lg border border-line-strong bg-canvas px-3 transition hover:border-muted disabled:opacity-45"
-              value={person.access}
+              value={next ?? person.access}
               disabled={busy}
               onChange={(event) => {
                 const access = accessIn(event.target.value);
-                void change(() => team.change(person, access), `${person.name} is ${access === "OWNER" ? "an owner" : `a ${access.toLowerCase()}`} now`);
+                if (twoStep) setNext(access === person.access ? null : access);
+                else give(access);
               }}
             >
               {options}
@@ -153,6 +166,7 @@ function Member({ team, member: { person, joined }, isOwner, reload }: MemberPro
           <p className="text-muted">{role}</p>
         )}
       </div>
+      {next && <RoleCode busy={busy} label={`Make ${next === "OWNER" ? "an owner" : `a ${next.toLowerCase()}`}`} onCancel={() => setNext(null)} onSend={(code) => give(next, code)} />}
       {isLeaving && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p className="min-w-48 flex-1 text-pretty text-muted">{isMe ? "You are" : `${person.name} is`} signed out at once and cannot come back in. The name stays on past decisions.</p>
@@ -166,5 +180,29 @@ function Member({ team, member: { person, joined }, isOwner, reload }: MemberPro
       )}
       <Trouble problem={problem} />
     </li>
+  );
+}
+
+interface RoleCodeProps {
+  readonly busy: boolean;
+  readonly label: string;
+  readonly onCancel: () => void;
+  readonly onSend: (code: string) => void;
+}
+
+function RoleCode({ busy, label, onCancel, onSend }: RoleCodeProps) {
+  const [code, setCode] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSend(code.trim());
+  };
+  return (
+    <form noValidate onSubmit={submit} className="mt-3 flex flex-wrap items-end justify-between gap-3">
+      <CodeField value={code} onChange={setCode} autoFocus />
+      <div className="flex gap-2">
+        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={busy || code.trim() === ""}>{label}</Button>
+      </div>
+    </form>
   );
 }

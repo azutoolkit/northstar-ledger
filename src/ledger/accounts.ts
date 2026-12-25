@@ -9,6 +9,7 @@ interface AccountDetails {
 
 const CHART = {
   "1010": { name: "Cash", category: "Asset" },
+  "1015": { name: "Money at Plaid", category: "Asset" },
   "1020": { name: "Accounts Receivable", category: "Asset" },
   "1025": { name: "Allowance for Bad Debt", category: "Asset", contra: true },
   "1030": { name: "AR Clearing", category: "Asset" },
@@ -57,7 +58,7 @@ export const isBillable = (code: AccountCode): boolean => CHART[code].category =
 export const BILLABLE_ACCOUNTS: readonly Account[] = ACCOUNTS.filter(({ code }) => isBillable(code));
 
 /** What only its documents may move. */
-export const isControl = (code: AccountCode): boolean => ["1010", "1020", "1030", "2010", "2020"].includes(code);
+export const isControl = (code: AccountCode): boolean => ["1010", "1015", "1020", "1030", "2010", "2020"].includes(code);
 
 export const isDebitNormal = (code: AccountCode): boolean => {
   const { category, contra }: AccountDetails = CHART[code];

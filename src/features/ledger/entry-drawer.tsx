@@ -30,6 +30,7 @@ export const SOURCE_LABELS: Readonly<Record<SourceType, string>> = {
   BILL: "Vendor bill",
   MOVEMENT: "Payment service",
   BILL_PAYMENT: "Bill payment",
+  SWEEP: "Transfer with Plaid",
   REVERSAL: "Reversal",
 };
 

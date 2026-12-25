@@ -6,7 +6,7 @@ module Northstar::Specs
 
     it "needs a token on every route but the public ones" do
       open = APP.router.registered_routes.reject(&.method.to_s.upcase.in?("HEAD", "OPTIONS")).reject(&.public?)
-      open.size.should eq 87
+      open.size.should eq 98
       open.each do |route|
         client.request(route.method.to_s.upcase, route.path.gsub(/:\w+/, "x"), json: {} of String => String).status_code.should eq 401
       end
@@ -14,7 +14,7 @@ module Northstar::Specs
 
     it "says how it is and what it offers without one" do
       JSON.parse(client.get("/health").body).should eq({"status" => "ok"})
-      JSON.parse(client.get("/v1/openapi.json").body)["paths"].size.should eq 90
+      JSON.parse(client.get("/v1/openapi.json").body)["paths"].size.should eq 100
     end
 
     it "refuses a session that is unknown or has expired" do

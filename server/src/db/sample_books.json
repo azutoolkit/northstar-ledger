@@ -102,6 +102,110 @@
    "bankChanges": []
   }
  ],
+ "vendorAccounts": [
+  {
+   "id": "va-cascadia",
+   "vendorId": "cascadia",
+   "holder": "Cascadia Green Importers",
+   "last4": "8810",
+   "kind": "CHECKING",
+   "business": true,
+   "enteredBy": "tom",
+   "enteredAt": "2026-10-01T10:00:00Z",
+   "status": "CONFIRMED",
+   "confirmedBy": "elena",
+   "confirmedAt": "2026-10-01T15:30:00Z"
+  },
+  {
+   "id": "va-harbor",
+   "vendorId": "harbor",
+   "holder": "Harbor Point Properties",
+   "last4": "2207",
+   "kind": "CHECKING",
+   "business": true,
+   "enteredBy": "tom",
+   "enteredAt": "2026-10-01T10:00:00Z",
+   "status": "CONFIRMED",
+   "confirmedBy": "elena",
+   "confirmedAt": "2026-10-01T15:30:00Z"
+  },
+  {
+   "id": "va-northline",
+   "vendorId": "northline",
+   "holder": "Northline Power & Gas",
+   "last4": "9034",
+   "kind": "CHECKING",
+   "business": true,
+   "enteredBy": "tom",
+   "enteredAt": "2026-10-01T10:00:00Z",
+   "status": "CONFIRMED",
+   "confirmedBy": "elena",
+   "confirmedAt": "2026-10-01T15:30:00Z"
+  },
+  {
+   "id": "va-tidewater",
+   "vendorId": "tidewater",
+   "holder": "Tidewater Packaging",
+   "last4": "5561",
+   "kind": "CHECKING",
+   "business": true,
+   "enteredBy": "tom",
+   "enteredAt": "2026-10-01T10:00:00Z",
+   "status": "CONFIRMED",
+   "confirmedBy": "elena",
+   "confirmedAt": "2026-10-01T15:30:00Z"
+  },
+  {
+   "id": "va-loom",
+   "vendorId": "loom",
+   "holder": "Loom Hosting",
+   "last4": "1178",
+   "kind": "CHECKING",
+   "business": true,
+   "enteredBy": "tom",
+   "enteredAt": "2026-10-01T10:00:00Z",
+   "status": "CONFIRMED",
+   "confirmedBy": "elena",
+   "confirmedAt": "2026-10-01T15:30:00Z"
+  },
+  {
+   "id": "va-brightline",
+   "vendorId": "brightline",
+   "holder": "Brightline Freight",
+   "last4": "4402",
+   "kind": "CHECKING",
+   "business": true,
+   "enteredBy": "tom",
+   "enteredAt": "2026-10-01T10:00:00Z",
+   "status": "CONFIRMED",
+   "confirmedBy": "elena",
+   "confirmedAt": "2026-10-01T15:30:00Z"
+  },
+  {
+   "id": "va-saltbox",
+   "vendorId": "saltbox",
+   "holder": "Saltbox Studio",
+   "last4": "7016",
+   "kind": "CHECKING",
+   "business": true,
+   "enteredBy": "tom",
+   "enteredAt": "2026-10-01T10:00:00Z",
+   "status": "CONFIRMED",
+   "confirmedBy": "elena",
+   "confirmedAt": "2026-10-01T15:30:00Z"
+  },
+  {
+   "id": "va-alder",
+   "vendorId": "alder",
+   "holder": "Alder & Moss LLP",
+   "last4": "6390",
+   "kind": "CHECKING",
+   "business": true,
+   "enteredBy": "tom",
+   "enteredAt": "2026-12-23T10:00:00Z",
+   "status": "WAITING"
+  }
+ ],
  "periods": [
   {
    "start": "2026-09-01",
@@ -5442,6 +5546,12 @@
    "bankLineId": "line-37"
   }
  ],
+ "sweeps": [],
+ "ways": [
+  "FILE"
+ ],
+ "paymentRuns": [],
+ "lastRun": 0,
  "payouts": [],
  "movements": []
 }

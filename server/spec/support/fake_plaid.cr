@@ -27,6 +27,7 @@ module Northstar::Specs
       [changes, visits, items].each(&.clear)
       @problem, @mutations, @update, @page = nil, 0, "HISTORICAL_UPDATE_COMPLETE", 500
       @accounts = [account("chk", 10.0)]
+      begin_transfers
     end
 
     def account(id : String, balance : Float64? = 0.0, kind = "checking", type = "depository", currency = "USD") : JSON::Any
@@ -54,6 +55,7 @@ module Northstar::Specs
     def answer(asked : Asked) : {Int32, JSON::Any}
       return refuse("INVALID_INPUT", "INVALID_API_KEYS") unless {asked.headers["PLAID-CLIENT-ID"]?, asked.headers["PLAID-SECRET"]?} == {ID, SECRET}
       body = asked.json
+      transfers(asked.path, body).try { |found| return found }
       if access = body["access_token"]?.try(&.as_s)
         return refuse("INVALID_INPUT", "INVALID_ACCESS_TOKEN") unless items.has_key?(access)
         return refuse(*problem.as({String, String})) if problem && !asked.path.in?("/link/token/create", "/item/remove", "/item/get", "/accounts/get")

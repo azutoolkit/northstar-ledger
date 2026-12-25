@@ -7,8 +7,10 @@ import { type InvoiceCommand, type InvoiceOutcome, applyInvoiceCommand } from ".
 import { type JournalEntry, type SourceType, findReversal, post, reversedLines } from "./journal";
 import { type MovementCommand, type MovementOutcome, applyMovementCommand } from "./deciding";
 import { MOST, ZERO } from "./money";
+import { reservedIn, whyReserved } from "./payment-runs";
 import { type BillCommand, type BillOutcome, applyBillCommand } from "./paying";
 import { bankChangeOf, billLines, findStops, whySecondPerson } from "./policy";
+import { type PaymentCommand, type PaymentOutcome, applyPaymentCommand } from "./releasing";
 import { type BankCommand, type BankOutcome, applyBankCommand } from "./reconciling";
 import { type Result, fail, ok } from "./result";
 import type { Ref } from "./working-set";
@@ -26,6 +28,7 @@ export type Command =
   | { readonly type: "reverse"; readonly entryId: string }
   | InvoiceCommand
   | BillCommand
+  | PaymentCommand
   | BankCommand
   | MovementCommand
   | CloseCommand
@@ -39,6 +42,7 @@ export type Outcome =
   | { readonly kind: "reversed"; readonly reversal: JournalEntry }
   | InvoiceOutcome
   | BillOutcome
+  | PaymentOutcome
   | BankOutcome
   | MovementOutcome
   | CloseOutcome
@@ -213,11 +217,14 @@ export function reversibleBill(books: Books, entry: JournalEntry): Result<Bill> 
   if (entry.source.type === "SETTLEMENT" || entry.source.type === "BANK") return fail("not_reversible", "Undo this match under Bank.");
   if (entry.source.type === "OPENING") return fail("not_reversible", "Opening balances are taken back as a whole, under Settings.");
   if (entry.source.type === "BILL_PAYMENT") return fail("not_reversible", "Take this payment back from its bill.");
+  if (entry.source.type === "SWEEP") return fail("not_reversible", "This is taken back when Plaid says that the money did not move.");
   if (entry.source.type === "MOVEMENT") return fail("not_reversible", "Take this back under Bank.");
   if (entry.source.type !== "BILL") return fail("not_reversible", "Only vendor bills are reversed here.");
   if (findReversal(books.journal, entry.id)) return fail("not_reversible", "This entry was already reversed.");
   const bill = findById(books.bills, entry.source.id);
   if (!bill) return fail("not_found", "The bill behind this entry is missing.");
+  const reserved = reservedIn(books, bill.id);
+  if (reserved) return fail("not_reversible", whyReserved(reserved));
   if (bill.paid > 0) return fail("not_reversible", "This bill has been paid. Take the payment back first.");
   return ok(bill);
 }
@@ -325,6 +332,11 @@ export function applyCommand(books: Books, command: Command, context: Context): 
     case "record_bill_payment":
     case "reverse_bill_payment":
       return applyBillCommand(books, command, context);
+    case "prepare_payments":
+    case "release_payments":
+    case "cancel_payments":
+    case "confirm_file":
+      return applyPaymentCommand(books, command, context);
     default:
       return applyInvoiceCommand(books, command, context);
   }

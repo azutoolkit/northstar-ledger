@@ -229,7 +229,9 @@ module Northstar::Specs
       {status, answer["codes"].as_a.size, answer["codes"][0].as_s.matches?(/\A([a-z2-7]{4}-){3}[a-z2-7]{4}\z/)}.should eq({200, 10, true})
       Visitor.new.sign_in(office.email).should eq({401, "code_required"})
       owner.send("/v1/two-step/off", {password: "not the password"}).first.should eq(401)
-      owner.send("/v1/two-step/off", {password: PASSWORD}).first.should eq(204)
+      status, refused = owner.send("/v1/two-step/off", {password: PASSWORD})
+      {status, refused["error"]["code"].as_s}.should eq({401, "code_required"})
+      owner.send("/v1/two-step/off", {password: PASSWORD, code: answer["codes"][0].as_s}).first.should eq(204)
       Visitor.new.sign_in(office.email).first.should eq(204)
     end
   end

@@ -7,6 +7,11 @@ module Northstar
 
     NOW = Time.utc(2026, 12, 24, 14, 20)
 
+    # `src/data/sample-file.ts` has the same. No bank has this number.
+    BANK_FILE = BankFileSettings.new(
+      bank_name: "Sample Bank", routing: "123456780", origin_id: "123456780", company_id: "1234567890", company_name: "Sample Company", balanced_by: nil,
+    )
+
     def call(snapshot : Snapshot = Snapshot.from_json(BOOKS)) : Int64
       DATABASE.transaction do
         org_id = add_organization(snapshot)
@@ -15,6 +20,7 @@ module Northstar
         # The history was posted while its months were open.
         snapshot.periods.each { |period| add_period(org_id, period) }
         snapshot.journal.each { |entry| books.add_entry(entry) }
+        add_vendor_accounts(books, snapshot)
         add_documents(books, snapshot)
         lock_periods(org_id, snapshot.periods)
         org_id
@@ -46,6 +52,20 @@ module Northstar
       end
     end
 
+    # Numbers no bank has given anybody.
+    private def add_vendor_accounts(books : Books, snapshot : Snapshot) : Nil
+      snapshot.vendor_accounts.each do |account|
+        books.add_vendor_account(account, BankAccount.new(routing: "123456780", number: "55500#{account.last4}", kind: account.kind))
+      end
+    end
+
+    # As it was prepared, then as it is.
+    private def add_payment_run(books : Books, run : PaymentRun) : Nil
+      books.add_payment_run(run)
+      run.releases.each { |release| books.add_release(run.id, release) }
+      books.save_payment_run(run)
+    end
+
     private def add_period(org_id : Int64, period : Period) : Nil
       DATABASE.insert.into(:accounting_periods)
         .values(org_id: org_id, start_date: period.start, end_date: period.end, status: PeriodStatus::OPEN.to_s).commit
@@ -63,6 +83,9 @@ module Northstar
       snapshot.proposals.each { |proposal| books.add_proposal(proposal) }
       snapshot.card_batches.each { |batch| books.add_card_batch(batch) }
       snapshot.bill_payments.each { |payment| books.add_bill_payment(payment) }
+      snapshot.sweeps.each { |sweep| books.add_sweep(sweep) }
+      books.save_bank_file_settings(BANK_FILE, by: snapshot.people.find!(&.owner?).id) if snapshot.ways.includes?(PaymentWay::FILE.to_s)
+      snapshot.payment_runs.each { |run| add_payment_run(books, run) }
       # A made-up one is known outside by the id it has here.
       snapshot.payouts.each { |payout| books.add_payout(payout, outside_id: payout.id, account_id: "sample") }
       snapshot.invoices.each do |invoice|

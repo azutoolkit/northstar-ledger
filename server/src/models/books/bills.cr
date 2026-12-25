@@ -74,13 +74,28 @@ module Northstar
     def add_bill_payment(payment : BillPayment) : Nil
       DATABASE.insert.into(:bill_payments).values(
         org_id: org_id, id: payment.id, bill_id: payment.bill_id, on_date: payment.on, amount_cents: payment.amount,
-        entry_id: payment.entry_id, bank_line_id: payment.bank_line_id,
+        entry_id: payment.entry_id, bank_line_id: payment.bank_line_id, via: payment.via.try(&.to_s),
+        returned_on: payment.returned_on, returned_line_id: payment.returned_line_id,
       ).commit
     end
 
     # Nil for one that was taken back.
     def bill_payment(id : String) : BillPayment?
       rows(:bill_payments).where(id: id, reversal_id: nil).first(as: BillPayment)
+    end
+
+    # Notes that it came back, or that it did not after all.
+    def save_return(payment : BillPayment) : Nil
+      update(:bill_payments, payment.id).set(returned_on: payment.returned_on, returned_line_id: payment.returned_line_id).commit
+    end
+
+    def payment_returned_by(line : BankLine) : BillPayment?
+      rows(:bill_payments).where(returned_line_id: line.id).first(as: BillPayment)
+    end
+
+    # Whether a payment this line took came back since.
+    def returned_since?(line : BankLine) : Bool
+      any?("SELECT 1 FROM bill_payments WHERE org_id = $1 AND bank_line_id = $2 AND returned_on IS NOT NULL AND reversal_id IS NULL LIMIT 1", line.id)
     end
 
     def take_back_bill_payment(id : String, reversal : JournalEntry) : Nil

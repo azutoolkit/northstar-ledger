@@ -1,10 +1,12 @@
 require "./changing"
+require "./returning"
 
 module Northstar
   # Takes a match back.
   class BankLines::UnmatchService
     include CommandService
     include BankLines::Changing
+    include BankLines::Returning
 
     # Reverses what the match posted, last step first.
     def call(id : String, revision : Int32) : BankLines::ChangeResponse
@@ -14,10 +16,12 @@ module Northstar
       return open_both(line, how.line_id) if how.is_a?(CancelMatch)
       payout = @books.payout_at(line)
       Northstar.refuse("wrong_state", "Undo the match of the payout after this one first.") if payout.try(&.passed_on)
+      Northstar.refuse("wrong_state", "A payment on this line came back. Undo the match of its return first.") if @books.returned_since?(line)
       entry = made.entry_ids.last?.try { |entry_id| @books.entry(entry_id) }
       Northstar.refuse("not_found", "The entry behind this match is missing.") unless entry
       entries = [journal.reverse(entry, line.id)]
       payout ? @books.settle(payout, nil) : @books.settle(@books.settled_by(line), nil)
+      @books.payment_returned_by(line).try { |payment| send_again(payment) }
       made.created_payments.each do |created|
         take_back(created).try { |reversal| entries << reversal }
       end

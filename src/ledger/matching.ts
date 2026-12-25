@@ -1,8 +1,9 @@
-import { type BankLine, type BankMatch, type ClearingItem, counterpartOf, itemLabel, netOf, sideOf, sizeOf, waitingItems } from "./bank";
-import { type Books, amountDue, customerName, vendorName } from "./books";
-import type { IsoDate } from "./calendar";
+import { type BankLine, type BankMatch, type BillPayment, type ClearingItem, counterpartOf, itemLabel, netOf, sideOf, sizeOf, waitingItems } from "./bank";
+import { type Books, amountDue, customerName, findById, vendorName } from "./books";
+import { type IsoDate, daysBetween } from "./calendar";
 import { invoiceDue, invoiceNumber } from "./invoices";
 import { type Cents, cents, formatMoney, subtract, sumBy } from "./money";
+import { type PaymentRun, reservedIn } from "./payment-runs";
 import { type Payout, SERVICE_NAMES, contentsOf, isReady, waitingPayouts } from "./payouts";
 import { newestFirst, placeOfLine } from "./order";
 
@@ -40,9 +41,57 @@ function fromPayouts(books: Books, line: BankLine): Suggestion | null {
   const ready = same.filter((payout) => isReady(contentsOf(books, payout)));
   const payout = ready.find(({ service }) => mentions(line, SERVICE_NAMES[service])) ?? ready[0];
   if (!payout) return null;
-  const isOnly = same.length === 1 && !waitingItems(books).some((item) => item.side === sideOf(line) && netOf(item) === sizeOf(line));
+  const isOnly = same.length === 1 && !isContested(books, line) && !waitingItems(books).some((item) => item.side === sideOf(line) && netOf(item) === sizeOf(line));
   const reason = isOnly ? `The exact amount of a ${SERVICE_NAMES[payout.service]} payout` : `One of several with this amount`;
   return { match: { kind: "payout", payoutId: payout.id }, reason, isExact: isOnly };
+}
+
+/** What each payment run still has on its way to the bank, for those that pay several bills. */
+const runsOnTheWay = (books: Books): readonly { readonly run: PaymentRun; readonly items: readonly ClearingItem[] }[] => {
+  const waiting = waitingItems(books);
+  return books.paymentRuns.flatMap((run) => {
+    const paid = new Set(run.items.map(({ paymentId }) => paymentId));
+    const items = waiting.filter(({ id }) => paid.has(id));
+    return items.length > 1 ? [{ run, items }] : [];
+  });
+};
+
+const runsLike = (books: Books, line: BankLine) => (sideOf(line) === "in" ? [] : runsOnTheWay(books).filter(({ items }) => sumBy(items, netOf) === sizeOf(line)));
+
+/** Most banks show a file as one line. */
+function fromRuns(books: Books, line: BankLine): Suggestion | null {
+  const like = runsLike(books, line);
+  const [first] = like;
+  if (!first) return null;
+  const isOnly = like.length === 1 && payoutsLike(books, line).length === 0 && !waitingItems(books).some((item) => item.side === "out" && netOf(item) === sizeOf(line));
+  return clearing(first.items, isOnly ? `Everything in payment ${first.run.number}` : `One of several with this amount`, isOnly);
+}
+
+const DAYS_TO_COME_BACK = 60;
+/** A file may have been written down some days after it went to the bank. */
+const DAYS_LATE = 5;
+
+/** Payments to vendors of this amount that this may be about, even if nobody matched yet what took them. */
+const maybeBack = (books: Books, line: BankLine): readonly BillPayment[] =>
+  books.billPayments.filter(
+    ({ via, amount, returnedOn, on }) =>
+      via !== "PLAID" && amount === line.amount && returnedOn === undefined && daysBetween(on, line.on) >= -DAYS_LATE && daysBetween(on, line.on) <= DAYS_TO_COME_BACK,
+  );
+
+/** Payments to vendors that this may bring back: of this amount, taken by the bank not long before. */
+export const returnable = (books: Books, line: BankLine): readonly BillPayment[] => maybeBack(books, line).filter(({ bankLineId }) => bankLineId !== undefined);
+
+/** Whether a line of this amount may also be a whole file, or a payment from one that came back. */
+const isContested = (books: Books, line: BankLine): boolean => runsLike(books, line).length > 0 || maybeBack(books, line).some(({ via }) => via === "FILE");
+
+/** What a bank calls a payment that did not arrive. */
+const SAYS_RETURNED = /\b(return|returned|returns|reject|rejected|reversal|rtn)\b/;
+
+function fromReturns(books: Books, line: BankLine): Suggestion | null {
+  const nameOf = ({ billId }: BillPayment): string => vendorName(books, findById(books.bills, billId)?.vendorId ?? "");
+  const like = returnable(books, line);
+  const payment = like.find((one) => mentions(line, nameOf(one))) ?? (SAYS_RETURNED.test(plain(line.description)) ? like[0] : undefined);
+  return payment ? { match: { kind: "returned", paymentId: payment.id }, reason: `A payment to ${nameOf(payment)} came back`, isExact: false } : null;
 }
 
 function fromClearing(books: Books, line: BankLine): Suggestion | null {
@@ -52,7 +101,8 @@ function fromClearing(books: Books, line: BankLine): Suggestion | null {
   const named = items.filter((item) => mentions(line, item.name));
   const [only] = same;
   if (only && same.length === 1) {
-    return clearing(same, `The exact amount ${only.side === "in" ? "expected from" : "sent to"} ${itemLabel(only)}`, payoutsLike(books, line).length === 0);
+    const isAlone = payoutsLike(books, line).length === 0 && !isContested(books, line);
+    return clearing(same, `The exact amount ${only.side === "in" ? "expected from" : "sent to"} ${itemLabel(only)}`, isAlone);
   }
   const sameNamed = same.find((item) => named.includes(item));
   if (sameNamed) return clearing([sameNamed], `One of ${same.length} payments of this amount`, false);
@@ -87,7 +137,7 @@ const openBills = (books: Books): readonly OpenDocument[] =>
 /** What a bank line may pay, the first due first. */
 export const openDocuments = (books: Books, line: BankLine): readonly OpenDocument[] =>
   (sideOf(line) === "in" ? openInvoices(books) : openBills(books))
-    .filter((document) => document.due > 0 && document.on <= line.on)
+    .filter((document) => document.due > 0 && document.on <= line.on && !reservedIn(books, document.id))
     .toSorted((a, b) => a.dueDate.localeCompare(b.dueDate));
 
 /** Spreads a bank line over documents in the order given. What is left over stays owed. */
@@ -157,5 +207,15 @@ export function suggestMatch(books: Books, line: BankLine): Suggestion | null {
   return taken === undefined ? fromBooks(books, line) : taken;
 }
 
-const fromBooks = (books: Books, line: BankLine): Suggestion | null =>
-  fromPayouts(books, line) ?? fromClearing(books, line) ?? fromDocuments(books, line) ?? fromHabit(books, line);
+/** Plaid puts the beginning of its number on the statement, so nothing else can be meant. */
+function fromMarks(books: Books, line: BankLine): Suggestion | null {
+  const words = plain(line.description).split(" ");
+  const item = waitingItems(books).find(({ side, mark }) => side === sideOf(line) && mark !== undefined && words.includes(mark.toLowerCase()));
+  return item && netOf(item) === sizeOf(line) ? clearing([item], "Plaid's number is on this line", true) : null;
+}
+
+function fromBooks(books: Books, line: BankLine): Suggestion | null {
+  const settled = fromMarks(books, line) ?? fromPayouts(books, line) ?? fromRuns(books, line) ?? fromClearing(books, line);
+  if (settled?.isExact) return settled;
+  return fromReturns(books, line) ?? settled ?? fromDocuments(books, line) ?? fromHabit(books, line);
+}

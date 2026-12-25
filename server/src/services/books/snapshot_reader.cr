@@ -14,7 +14,7 @@ module Northstar
         periods = books.periods
         selection = Selection.new(org_id)
         selection.add_open_work(books.now, periods.find(&.status.open?))
-        snapshot(books, periods, slice(org_id, selection))
+        snapshot(books, periods, slice(org_id, selection), books.now - Books::PAYMENTS_AT_HAND)
       end
     end
 
@@ -24,7 +24,7 @@ module Northstar
         books = Books.view(org_id, &.itself)
         selection = Selection.new(org_id)
         Selection::List.each { |list| selection.add(list, "TRUE") }
-        snapshot(books, books.periods, slice(org_id, selection))
+        snapshot(books, books.periods, slice(org_id, selection), Time::UNIX_EPOCH)
       end
     end
 
@@ -69,12 +69,13 @@ module Northstar
       DATABASE.transaction(isolation: :repeatable_read, read_only: true) { yield } || raise "The books could not be read"
     end
 
-    private def snapshot(books : Books, periods : Array(Period), slice : Slice) : Snapshot
+    private def snapshot(books : Books, periods : Array(Period), slice : Slice, since : Time) : Snapshot
       org_id = books.org_id
       Snapshot.new(
         company: books.organization.name,
         people: books.people,
         vendors: books.vendors,
+        vendor_accounts: books.vendor_accounts,
         periods: periods,
         policy: books.policy,
         letterhead: books.letterhead,
@@ -90,6 +91,11 @@ module Northstar
         bank_lines: slice.bank_lines,
         card_batches: slice.card_batches,
         bill_payments: slice.bill_payments,
+        sweeps: slice.sweeps,
+        plaid: books.plaid_money,
+        ways: books.ways,
+        payment_runs: books.payment_runs(since),
+        last_run: books.last_run_number,
         payouts: slice.payouts,
         movements: slice.movements,
         documents: unfinished_documents(org_id),
@@ -118,6 +124,7 @@ module Northstar
         bank_lines: in_order(among(org_id, :bank_lines, ids[Selection::List::BankLines])).all(as: BankLine),
         card_batches: in_order(among(org_id, :card_batches, ids[Selection::List::CardBatches])).all(as: CardBatch),
         bill_payments: in_order(among(org_id, :bill_payments, ids[Selection::List::BillPayments])).where(reversal_id: nil).all(as: BillPayment),
+        sweeps: in_order(among(org_id, :sweeps, ids[Selection::List::Sweeps])).all(as: Sweep),
         payouts: in_order(among(org_id, :payouts, ids[Selection::List::Payouts])).all(as: Payout),
         movements: in_order(among(org_id, :movements, ids[Selection::List::Movements])).all(as: Movement),
       )

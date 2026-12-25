@@ -30,6 +30,8 @@ module Northstar
         Northstar.refuse("not_reversible", "Opening balances are taken back as a whole, under Settings.")
       when .bill_payment?
         Northstar.refuse("not_reversible", "Take this payment back from its bill.")
+      when .sweep?
+        Northstar.refuse("not_reversible", "This is taken back when Plaid says that the money did not move.")
       when .movement?
         Northstar.refuse("not_reversible", "Take this back under Bank.")
       when .bill?
@@ -39,6 +41,9 @@ module Northstar
       end
       Northstar.refuse("not_reversible", "This entry was already reversed.") if @books.reversal_of(entry.id)
       bill = @books.bill(entry.source.id) || Northstar.refuse("not_found", "The bill behind this entry is missing.")
+      if number = @books.reserved_in(bill.id)
+        Northstar.refuse("not_reversible", "This bill is in payment #{number}, which was not sent yet. Cancel that first.")
+      end
       Northstar.refuse("not_reversible", "This bill has been paid. Take the payment back first.") if bill.paid > 0
       bill
     end

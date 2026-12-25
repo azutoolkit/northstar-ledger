@@ -6,6 +6,7 @@ import { linkStyle } from "@/features/shared/link-style";
 import { Page } from "@/features/shared/page";
 import { Automation, Limits } from "./policy-settings";
 import { Account } from "./account";
+import { BankFileSettings } from "./bank-file";
 import { Connections } from "./connections";
 import { Company } from "./company";
 import { Customers } from "./customers";
@@ -32,6 +33,13 @@ export function SettingsScreen() {
               <p className="px-3 text-pretty text-muted">{ON_SERVER ? "A sample company has nothing to connect. A real one" : "Connections need the server. With it, a company"} connects Square or PayPal here, so customers pay invoices online, its bank, so transactions come in by themselves, and its accounting software, so entries go there. <Link href="/export" className={`text-ink ${linkStyle}`}>Download the journal as a file</Link></p>
             </Group>
           )}
+          {isOwner && (ON_SERVER && !sample ? (
+            <BankFileSettings />
+          ) : (
+            <Group title="Paying vendors">
+              <p className="px-3 text-pretty text-muted">A sample company writes made-up bank files. In a real one you enter here what your bank wants in them.</p>
+            </Group>
+          ))}
           <Customers customers={customers} />
           {ON_SERVER && !sample ? (
             <>

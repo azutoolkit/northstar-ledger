@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { type BankFile, writeBankFile } from "@/ledger/bank-file";
+import { isBankingDay } from "@/ledger/banking-days";
+import { cents } from "@/ledger/money";
 import { readSpan } from "@/ledger/spans";
 import { totalsOf } from "@/ledger/statements";
 import { activityOf } from "@/ledger/activity";
@@ -6,7 +9,7 @@ import type { Books, Slice } from "@/ledger/books";
 import { applyCommand } from "@/ledger/commands";
 import type { BankMatch } from "@/ledger/bank";
 import { type History, pageOf } from "@/ledger/history";
-import type { IsoDate } from "@/ledger/calendar";
+import { type IsoDate, addDays } from "@/ledger/calendar";
 import { journalCsv } from "@/ledger/journal-csv";
 import { suggestMatch } from "@/ledger/matching";
 import { assess } from "@/ledger/policy";
@@ -14,10 +17,13 @@ import { searchBooks } from "@/ledger/search";
 import { closureOf, workingSet } from "@/ledger/working-set";
 import { NOW, TODAY } from "./clock";
 import { callFor, pathOf, pathTo } from "./http-client";
+import { sampleFile } from "./sample-file";
 import { sampleBooks } from "./seed";
 import { serviceBooks } from "./service-books";
 import { ServiceWalker } from "./service-walker";
 import { BankWalker } from "./bank-walker";
+import { paymentBooks } from "./payment-books";
+import { PaymentWalker } from "./payment-walker";
 import { takenBackBooks } from "./taken-back-books";
 import { Walker } from "./walker";
 
@@ -34,18 +40,40 @@ const SERVICE_WALKS = "../../server/spec/fixtures/service-walks.json";
 /** The same from a company whose bank took lines back. */
 const BANK_WALKS = "../../server/spec/fixtures/bank-walks.json";
 
+/** The same from a company that pays its vendors. */
+const PAYMENT_WALKS = "../../server/spec/fixtures/payment-walks.json";
+
 /** The same span of the sample's journal, as both sides write it for a spreadsheet. */
 const JOURNAL_FILE = "../../server/spec/fixtures/journal.csv";
+
+/** What a bank is sent, and the days it does not work. */
+const BANK_FILES = "../../server/spec/fixtures/bank-files.json";
+const FIRST_DAY: IsoDate = "2026-01-01";
+const DAYS = 8 * 366;
+
+const bankFile = (count: number, balanced: boolean): BankFile => ({
+  settings: {
+    bankName: "First Bank of Portland", routing: "021000021", originId: "123456789", companyId: balanced ? "123456789" : "1234567890", companyName: "Meridian Goods, Inc.",
+    ...(balanced ? { balancedBy: { routing: "021000021", number: "777000", kind: "SAVINGS" } } : {}),
+  },
+  number: 1000 + count, createdOn: "2026-12-24", createdAt: "0930", modifier: "B", payOn: "2026-12-28",
+  payments: Array.from({ length: count }, (_, index) => ({
+    holder: ["Café Brûlé & Söhne", "Sam Rivera", "Ørsted ﬁlms ß / Straße 7", "日本 Paper"][index % 4] ?? "",
+    account: { routing: ["011401533", "091000019", "322271627"][index % 3] ?? "", number: String(5_550_042 + index), kind: index % 5 === 0 ? "SAVINGS" as const : "CHECKING" as const },
+    business: index % 3 !== 1, amount: cents(123_456 + index * 1_001), reference: `INV_${index}/2026 – a long one`,
+  })),
+});
 
 const WALK_COUNT = 18;
 const SERVICE_WALK_COUNT = 9;
 const BANK_WALK_COUNT = 6;
+const PAYMENT_WALK_COUNT = 12;
 const STEPS = 60;
 const JUDGE_EVERY = 10;
 
 /** Only what differs from the start, so the file stays small enough to read. */
 function changes(from: Books, to: Books, rows: readonly Row[]) {
-  const LISTS = ["vendors", ...rows, "customers"] as const;
+  const LISTS = ["vendors", ...rows, "customers", "paymentRuns"] as const;
   const before = new Map<string, string>();
   for (const list of LISTS) for (const item of from[list]) before.set(`${list}/${item.id}`, JSON.stringify(item));
   const policy = JSON.stringify(from.policy) === JSON.stringify(to.policy) ? {} : { policy: to.policy };
@@ -53,12 +81,13 @@ function changes(from: Books, to: Books, rows: readonly Row[]) {
   // Only a payment to a vendor that was taken back ever leaves.
   const kept = new Set(to.billPayments.map(({ id }) => id));
   const gone = from.billPayments.map(({ id }) => id).filter((id) => !kept.has(id));
-  const { balances, lastEntry, lastInvoice, bankBalance } = to;
-  return { ...policy, ...letterhead, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
+  const { balances, lastEntry, lastInvoice, lastRun, bankBalance } = to;
+  return { ...policy, ...letterhead, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, lastRun, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
 }
 type Row = keyof Slice;
 /** Without the lists that only a company with a payment service has, which would say the same in every step. */
 const PLAIN = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments"] as const satisfies readonly Row[];
+const PAYING = [...PLAIN, "sweeps"] as const satisfies readonly Row[];
 const ONLINE = [...PLAIN, "payouts", "movements"] as const satisfies readonly Row[];
 
 const exactly = (match: BankMatch): string | undefined => (match.kind === "clearing" ? match.itemIds[0] : match.kind === "payout" ? match.payoutId : undefined);
@@ -132,6 +161,12 @@ describe("what the server is held to", () => {
     await expect(journalCsv(sampleBooks().journal, "2026-10-01" as IsoDate, "2026-12-31" as IsoDate)).toMatchFileSnapshot(JOURNAL_FILE);
   });
 
+  it("files for a bank, and the days it does not work", async () => {
+    const files = [bankFile(1, false), bankFile(6, false), bankFile(6, true), bankFile(100, true)].map((file) => ({ file, written: writeBankFile(file) }));
+    const closed = Array.from({ length: DAYS }, (_, index) => addDays(FIRST_DAY, index)).filter((day) => !isBankingDay(day));
+    await expect(`${JSON.stringify({ files, days: { from: FIRST_DAY, count: DAYS, closed } })}\n`).toMatchFileSnapshot(BANK_FILES);
+  });
+
   it("walks that reach every command, done and refused", async () => {
     const walks = Array.from({ length: WALK_COUNT }, (_, index) => walk(index + 1, sampleBooks(), new Walker(index + 1), PLAIN));
     const steps = walks.flatMap((each) => each.steps);
@@ -180,5 +215,38 @@ describe("what the server is held to", () => {
     const cancelled = steps.filter((step) => "outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "cancel");
     expect(cancelled.length).toBeGreaterThan(5);
     await expect(`${JSON.stringify({ start, walks })}\n`).toMatchFileSnapshot(BANK_WALKS);
+  });
+
+  it("walks of a company that pays its vendors", async () => {
+    const start = paymentBooks();
+    const walks = Array.from({ length: PAYMENT_WALK_COUNT }, (_, index) => walk(index + 1, start, new PaymentWalker(index + 1), PAYING));
+    const steps = walks.flatMap((each) => each.steps);
+    const reached = new Set(steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "payments" ? [`${step.type} ${step.outcome.run.status}`] : [])));
+    expect([...reached].sort()).toEqual([
+      "cancel_payments CANCELLED", "cancel_payments SENT", "confirm_file SENT", "prepare_payments PREPARED", "release_payments PREPARED", "release_payments RELEASED",
+    ]);
+    const refusals = steps.flatMap((step) => ("error" in step ? [step.error.message.replace(/\d+(,\d+)*/g, "0")] : []));
+    const wanted = [
+      "This payment does not exist.", "This payment changed while you were looking. Review it again.", "One of these bills does not exist.", "The amount must be above zero.",
+      "Choose the bills to pay.", "There is no file for this payment.", "The same bill is chosen twice.", "This payment was prepared already.",
+      "This bill is in payment 0, which was not sent yet. Cancel that first.", "This payment does not wait to be released.", "You already released this. It needs a second person.",
+      "This was sent already.", "This was cancelled already.", "Only a released file can have been sent.", "A payment cannot be dated in the future.", "This is before the payment was released.",
+      "This payment came back already.", "Match the line that took this payment first.", "A payment on this line came back. Undo the match of its return first.",
+    ];
+    expect(wanted.filter((told) => !refusals.includes(told))).toEqual([]);
+    expect(refusals.some((told) => told.startsWith("Nobody has confirmed where "))).toBe(true);
+    const returned = steps.filter((step) => "outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "returned");
+    expect(returned.length).toBeGreaterThan(3);
+    const sweeps = new Set(start.sweeps.map(({ id }) => id));
+    const settled = steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "clearing" ? step.outcome.line.match.how.itemIds.filter((id) => sweeps.has(id)) : []));
+    expect(new Set(settled)).toEqual(sweeps);
+    // Some of its bills were paid already.
+    expect(steps.some((step) => step.type === "cancel_payments" && "outcome" in step && step.outcome.kind === "payments" && step.outcome.run.status === "SENT")).toBe(true);
+    // The file of the one that waits.
+    const released = applyCommand(start, { type: "release_payments", runId: "run-waiting", revision: 1 }, { actorId: "elena", now: NOW });
+    if (!released.ok) throw new Error(released.error.message);
+    const file = sampleFile(released.value.books, "run-waiting");
+    if (!file.ok) throw new Error(file.error.message);
+    await expect(`${JSON.stringify({ start, walks, file: file.value })}\n`).toMatchFileSnapshot(PAYMENT_WALKS);
   });
 });

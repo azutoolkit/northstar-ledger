@@ -19,7 +19,9 @@ module Northstar
       invoice = @books.invoices_of(entry).find { |candidate| !candidate.state.issued? || candidate.due != candidate.total }
       return "Invoice #{invoice.called} has been paid or credited since. Take that back first." if invoice
       bill = @books.bills_of(entry).find { |candidate| candidate.due != candidate.amount }
-      "Bill #{bill.number} has been paid since. Take that back first." if bill
+      return "Bill #{bill.number} has been paid since. Take that back first." if bill
+      bill = @books.bills_of(entry).find { |candidate| @books.reserved_in(candidate.id) }
+      "Bill #{bill.number} is in a payment that has not left. Cancel that first." if bill
     end
 
     private def months : Array(Day)

@@ -11,6 +11,8 @@ const VIEWS: readonly { readonly name: string; readonly path: string; readonly k
   { name: "queue", path: "/" },
   { name: "ledger", path: "/ledger" },
   { name: "bills", path: "/bills" },
+  { name: "bills being paid", path: "/bills?pay=bills" },
+  { name: "payments", path: "/payments" },
   { name: "invoices", path: "/invoices" },
   { name: "new invoice", path: "/invoices?invoice=new" },
   { name: "draft invoice", path: "/invoices?invoice=inv-halcyon" },
@@ -50,19 +52,26 @@ for (const colorScheme of ["light", "dark"] as const) {
   }
 }
 
+const NARROW = {
+  pages: ["/", "/overview", "/ledger", "/bills", "/payments", "/invoices", "/bank", "/settings"],
+  drawers: ["/bank?line=line-41", "/?proposal=p-cascadia", "/bills?pay=bills", "/invoices?invoice=new", "/invoices?invoice=inv-bluebird-2026-11-20"],
+} as const;
+
 for (const width of [320, 390, 768, 2560]) {
-  test(`nothing scrolls sideways at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    for (const path of ["/", "/overview", "/ledger", "/bills", "/invoices", "/bank", "/bank?line=line-41", "/?proposal=p-cascadia", "/invoices?invoice=new", "/invoices?invoice=inv-bluebird-2026-11-20", "/settings"]) {
-      await enterSample(page);
-      await page.goto(path);
-      await settle(page);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      // A drawer clips what does not fit, so the page itself never shows it.
-      const clipped = await page.getByRole("dialog").locator("button, input:not(.sr-only), select, label, td").evaluateAll((elements) =>
-        elements.filter((element) => element.getBoundingClientRect().right > innerWidth).map((element) => element.textContent),
-      );
-      expect(clipped).toEqual([]);
-    }
-  });
+  for (const [kind, paths] of Object.entries(NARROW)) {
+    test(`none of the ${kind} scrolls sideways at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      for (const path of paths) {
+        await enterSample(page);
+        await page.goto(path);
+        await settle(page);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        // A drawer clips what does not fit, so the page itself never shows it.
+        const clipped = await page.getByRole("dialog").locator("button, input:not(.sr-only), select, label, td").evaluateAll((elements) =>
+          elements.filter((element) => element.getBoundingClientRect().right > innerWidth).map((element) => element.textContent),
+        );
+        expect(clipped).toEqual([]);
+      }
+    });
+  }
 }

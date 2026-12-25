@@ -7,9 +7,12 @@ module Northstar
     # Nil when all is well.
     def self.of(books : Books) : ExportTrouble?
       connection = books.accounting_connection || return
-      refused = books.export_of(connection).try { |export| books.missing_entries(export) } || 0
+      export = books.export_of(connection)
+      refused = export ? books.missing_entries(export) : 0
+      first_day = export.try(&.first_day)
+      unmatched = export && first_day ? books.unmatched_entries(export, first_day) : 0_i64
       broken, ends_on = connection.status.broken?, certificate_end(books, connection)
-      ExportTrouble.new(service: connection.service, refused: refused, broken: broken, ends_on: ends_on) if broken || refused > 0 || ends_on
+      ExportTrouble.new(service: connection.service, refused: refused, broken: broken, ends_on: ends_on, unmatched: (unmatched if unmatched > 0)) if broken || refused > 0 || ends_on || unmatched > 0
     end
 
     # The day the certificate at NetSuite ends, once that is near.

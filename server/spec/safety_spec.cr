@@ -81,6 +81,13 @@ module Northstar::Specs
       end
     end
 
+    it "needs the number of a company that pays through Plaid, and an account there" do
+      given = {"DATABASE_URL" => SERVER_URL, "PLAID_CLIENT_ID" => "id", "PLAID_SECRET" => "secret"}
+      ending("serve", given.merge({"PLAID_TRANSFER_COMPANY" => "Marsh & Daughters"})).should match(/refused: .*number of a company/)
+      ending("serve", given.merge({"PLAID_TRANSFER_COMPANY" => "1", "PLAID_SECRET" => ""})).should match(/refused: .*needs PLAID_CLIENT_ID/)
+      ending("serve", given.merge({"PLAID_TRANSFER_COMPANY" => "1"})).should eq("running")
+    end
+
     it "in production needs a password for Redis, and no sample" do
       ending("work", DATABASE_URL: SERVER_URL).should match(/refused: .*REDIS_URL needs a password/)
       ending("serve", DATABASE_URL: SERVER_URL, NORTHSTAR_SAMPLE: "true").should contain("cannot be on in production")

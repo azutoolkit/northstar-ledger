@@ -10,6 +10,8 @@ module Northstar
     BANK
     BILL
     BILL_PAYMENT
+    # Money that moved between the bank and Plaid.
+    SWEEP
     # Money that moved at a service, once somebody has said what it was.
     MOVEMENT
     REVERSAL

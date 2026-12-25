@@ -7,6 +7,7 @@ import { type ReactNode, createContext, useCallback, useContext, useLayoutEffect
 import { type Books, type Slice, findById } from "@/ledger/books";
 import { type Command, type Outcome, applyCommand, subjectOf } from "@/ledger/commands";
 import type { History } from "@/ledger/history";
+import { isLeavingNow } from "@/ledger/payment-runs";
 import { type Result, fail, ok } from "@/ledger/result";
 import { type Ref, withMore } from "@/ledger/working-set";
 import { type LedgerClient, type Request, Unreachable } from "./client";
@@ -16,7 +17,7 @@ import { SignedOut } from "./server";
 export const BOOKS_KEY = ["books"] as const;
 /** How often to look again while the server is still busy with something it was given. */
 const WHILE_WORKING_MS = 1500;
-const isWorking = ({ documents, matching }: Books): boolean => matching === true || documents.some((document) => document.status === "RECEIVED");
+const isWorking = (books: Books): boolean => books.matching === true || books.documents.some((document) => document.status === "RECEIVED") || isLeavingNow(books);
 const COMMAND_KEY = ["command"] as const;
 /** What the last few commands were about stays at hand, so Undo works after the list has moved on. */
 const SUBJECTS_AT_HAND = 6;
@@ -55,7 +56,7 @@ interface Ledger {
   readonly mayChange: boolean;
   readonly reload: () => void;
   /** Checks the command against the books on screen, shows its result at once, and sends it. */
-  readonly run: (command: Command) => Result<Outcome>;
+  readonly run: (command: Command, code?: string) => Result<Outcome>;
   /** What a command would do, or why it would be refused, without doing it. */
   readonly preview: (command: Command) => Result<Outcome>;
   readonly past: HistoryState;
@@ -202,14 +203,14 @@ function LedgerState({ client, actorId, mayChange, onProblem, children }: Ledger
   }, [books, actorId]);
 
   const run = useCallback(
-    (command: Command): Result<Outcome> => {
+    (command: Command, code?: string): Result<Outcome> => {
       const { books, actorId } = onScreen.current;
       if (!books) return fail("not_found", "The books are still loading.");
       const applied = applyCommand(books, command, { actorId, now: now() });
       if (!applied.ok) return applied;
       const subject = subjectOf(command);
       if (subject) setSubjects((current) => [subject, ...current.filter((other) => !sameRef(other, subject))].slice(0, SUBJECTS_AT_HAND));
-      mutate({ key: crypto.randomUUID(), actorId, command });
+      mutate({ key: crypto.randomUUID(), actorId, command, ...(code ? { code } : {}) });
       return ok(applied.value.outcome);
     },
     [mutate],

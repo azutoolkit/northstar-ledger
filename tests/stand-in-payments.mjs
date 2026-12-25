@@ -2,6 +2,8 @@
 // Start the server and the worker with SQUARE_URL, PAYPAL_URL, PLAID_URL and MERCURY_URL set to http://127.0.0.1:4181,
 // SQUARE_APP_ID=sq0idp-test, and anything as SQUARE_APP_SECRET, PLAID_CLIENT_ID and PLAID_SECRET. Every browser is a seller of
 // its own at Square. A PayPal secret is good when it is "good", and a token of Mercury when it begins with "good".
+// For payments through Plaid, make a company with `northstar company:create` first, and give its number to both as PLAID_TRANSFER_COMPANY.
+// The test of it needs the email of its owner as PLAID_OFFICE. It runs once for each start of all this.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 
@@ -117,6 +119,44 @@ const BANKS = {
   },
 };
 
+/** The part of Plaid that pays. It holds 500.00 at first, and what is moved there stays on its way. */
+const paying = { available: 500_00, events: [], permissions: new Map(), transfers: [], sweeps: [] };
+const dollars = (cents) => (cents / 100).toFixed(2);
+const centsOf = (amount) => Math.round(Number(amount) * 100);
+const once = (list, key, make) => list.find((one) => one.key === key) ?? list[list.push({ key, ...make() }) - 1];
+const happened = (event_type, ids) => paying.events.push({ event_id: paying.events.length + 1, event_type, transfer_id: "", sweep_id: null, failure_reason: null, ...ids });
+const transfer = (answer) => ({ body }) => ({ json: answer(JSON.parse(body)) });
+const pageOf = (all, { offset, count }) => all.slice(offset, offset + count);
+
+const TRANSFERS = {
+  "POST /transfer/migrate_account": transfer(({ account_number }) => ({ access_token: `vendor-${account_number}`, account_id: "vendor" })),
+  "POST /transfer/authorization/create": transfer(({ amount, idempotency_key: key }) => {
+    if (centsOf(amount) > paying.available) return { authorization: { id: "none", decision: "declined", decision_rationale: { code: "NSF" } } };
+    if (!paying.permissions.has(key)) paying.permissions.set(key, `auth-${randomUUID()}`);
+    return { authorization: { id: paying.permissions.get(key), decision: "approved", decision_rationale: null } };
+  }),
+  "POST /transfer/create": transfer(({ amount, authorization_id }) => ({
+    transfer: once(paying.transfers, authorization_id, () => {
+      const id = `transfer-${randomUUID()}`;
+      paying.available -= centsOf(amount);
+      happened("pending", { transfer_id: id });
+      return { id, authorization_id };
+    }),
+  })),
+  "POST /transfer/list": transfer((asked) => ({ transfers: pageOf(paying.transfers, asked) })),
+  "POST /transfer/ledger/get": transfer(() => ({ balance: { available: dollars(paying.available), pending: "0.00" } })),
+  "POST /transfer/ledger/deposit": transfer(({ amount, description, idempotency_key }) => ({
+    sweep: once(paying.sweeps, idempotency_key, () => {
+      const id = randomUUID();
+      happened("sweep.pending", { sweep_id: id });
+      return { id, description, amount: `-${amount}`, created: new Date().toISOString(), status: "pending" };
+    }),
+  })),
+  "POST /transfer/sweep/get": transfer(({ sweep_id }) => ({ sweep: paying.sweeps.find(({ id }) => id === sweep_id) })),
+  "POST /transfer/sweep/list": transfer((asked) => ({ sweeps: pageOf(paying.sweeps, asked) })),
+  "POST /transfer/event/sync": transfer(({ after_id }) => ({ transfer_events: paying.events.filter(({ event_id }) => event_id > after_id), has_more: false })),
+};
+
 const page = (title, body) => `<!doctype html><html lang="en"><title>${title}</title><main><h1>${title}</h1>${body}</main></html>`;
 const refuse = (status, code) => ({ status, json: { errors: [{ code }] } });
 
@@ -216,7 +256,7 @@ createServer(async (request, response) => {
     const isForgotten = id && /^\S+ \/v2\/(checkout\/)?orders\//.test(route) && !orders.has(id);
     return (isForgotten ? undefined : answers?.({ ...asked, account, id })) ?? refuse(404, "NOT_FOUND");
   };
-  const answer = (PUBLIC[route] ?? BANKS[route])?.(asked) ?? (account ? signedIn() : refuse(401, "UNAUTHORIZED"));
+  const answer = (PUBLIC[route] ?? BANKS[route] ?? TRANSFERS[route])?.(asked) ?? (account ? signedIn() : refuse(401, "UNAUTHORIZED"));
   response.writeHead(answer.status ?? 200, { "Content-Type": answer.html ? "text/html" : "application/json", ...answer.headers });
   response.end(answer.html ?? JSON.stringify(answer.json ?? {}));
 }).listen(4181, "127.0.0.1");

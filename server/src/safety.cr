@@ -44,11 +44,19 @@ module Northstar
 
     # Play money must not reach real books, and customers must not be sent to pay at another address.
     private def check_services : Nil
+      check_payer
       return unless Azu.strict_environment?
       wrong = Connections::NAMES.keys.map { |service| "#{service.upcase}_URL" }.find { |name| Azu::Env.fetch?(name) }
       refuse "Remove #{wrong}. It is for tests." if wrong
       return unless Connections.sandbox? || Azu::Env.fetch("SQUARE_APP_ID", "").starts_with?("sandbox-")
       refuse "This is production, and PAYMENTS_SANDBOX or SQUARE_APP_ID is for play money. Remove it."
+    end
+
+    # A company nobody pays for would only be found out when the first payment does not leave.
+    private def check_payer : Nil
+      company = Azu::Env.fetch?("PLAID_TRANSFER_COMPANY") || return
+      refuse "PLAID_TRANSFER_COMPANY is the number of a company, not #{company}. `northstar companies` lists them." unless company.matches?(/\A[1-9][0-9]{0,17}\z/)
+      refuse "PLAID_TRANSFER_COMPANY needs PLAID_CLIENT_ID and PLAID_SECRET." unless Connections::Plaid.app?
     end
 
     # Somebody who sends people to a real address means it, and forgot to say so.

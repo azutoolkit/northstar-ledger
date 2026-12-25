@@ -3,12 +3,13 @@ import type { SalesDocument } from "@/data/use-sales-documents";
 import { groupQueue } from "@/features/queue/groups";
 import { longDate, plural } from "@/features/shared/format";
 import { sizeOf, takenBackLater, unmatchedLines } from "@/ledger/bank";
-import { type Books, amountDue, customerName, vendorName } from "@/ledger/books";
+import { type Books, amountDue, customerName, findById, vendorName } from "@/ledger/books";
 import { type IsoDate, monthName } from "@/ledger/calendar";
 import { disagreements, monthToClose } from "@/ledger/closing";
 import type { CashAhead } from "@/ledger/forecast";
 import { invoiceDue } from "@/ledger/invoices";
-import { formatMoney, sumBy } from "@/ledger/money";
+import { cents, formatMoney, sumBy } from "@/ledger/money";
+import { type PaymentItem, type PaymentRun, reservedIn } from "@/ledger/payment-runs";
 import { type Movement, type MovementKind, SERVICE_NAMES, undecidedMovements } from "@/ledger/payouts";
 
 export interface Concern {
@@ -55,13 +56,44 @@ function takenBackConcerns(books: Books): readonly Concern[] {
 /** Entries the accounting software does not have, and what will keep them from it. */
 function exportConcerns({ exportTrouble }: Books): readonly Concern[] {
   if (!exportTrouble) return [];
-  const { service, refused, broken, endsOn } = exportTrouble;
+  const { service, refused, unmatched = 0, broken, endsOn } = exportTrouble;
   const name = CALLED[service];
   return [
     ...(broken ? [{ title: `${name} has to be connected again`, names: ["No entries go there until then"], href: "/settings#accounting", isStop: true }] : []),
     ...(refused > 0 ? [{ title: `${name} refused ${plural(refused, "entry", "entries")}`, names: [], href: "/export", isStop: true }] : []),
+    ...(unmatched > 0 ? [{ title: `${plural(unmatched, "entry waits", "entries wait")} for an account in ${name}`, names: ["Choose where our new account goes"], href: "/export" }] : []),
     ...(endsOn ? [{ title: `The certificate for ${name} ends on ${longDate(endsOn)}`, names: ["No entries go there after that"], href: "/settings#accounting" }] : []),
   ];
+}
+
+/** Money that should have left and did not, or came back. A bill that is paid again is no concern any more. */
+function paymentConcerns(books: Books, actorId: string, today: IsoDate): readonly Concern[] {
+  const { paymentRuns, plaid, vendorAccounts } = books;
+  const at = (runs: readonly PaymentRun[]): string => (runs.length === 1 && runs[0] ? `/payments?payment=${runs[0].id}` : "/payments");
+  const called = (runs: readonly PaymentRun[]): readonly string[] => runs.map(({ number }) => `Payment ${number}`);
+  const failed = (became: PaymentItem["status"]) => {
+    const items = paymentRuns.flatMap((run) => run.items.filter(({ status, billId }) => {
+      const bill = findById(books.bills, billId);
+      return status === became && bill !== undefined && amountDue(bill) > 0 && !reservedIn(books, billId);
+    }).map((item) => ({ run, item })));
+    return { count: new Set(items.map(({ item }) => item.billId)).size, names: unique(items.map(({ item }) => vendorName(books, item.vendorId))), href: at([...new Set(items.map(({ run }) => run))]) };
+  };
+  const back = failed("RETURNED");
+  const refused = failed("REFUSED");
+  const stuck = paymentRuns.filter(({ trouble }) => trouble);
+  const prepared = paymentRuns.filter(({ status, releases }) => status === "PREPARED" && !releases.some(({ by }) => by === actorId));
+  const forgotten = paymentRuns.filter(({ way, status, payOn }) => way === "FILE" && status === "RELEASED" && payOn !== undefined && payOn <= today);
+  const unconfirmed = vendorAccounts.filter(({ status }) => status === "WAITING");
+  const concerns: readonly (Concern | false | undefined)[] = [
+    stuck.length > 0 && { title: `${plural(stuck.length, "payment does", "payments do")} not go out`, names: called(stuck), href: at(stuck), isStop: true },
+    back.count > 0 && { title: `${plural(back.count, "payment came", "payments came")} back`, names: back.names, href: back.href, isStop: true },
+    refused.count > 0 && { title: `${plural(refused.count, "payment was", "payments were")} refused`, names: refused.names, href: refused.href, isStop: true },
+    plaid?.difference !== undefined && { title: "Plaid and these books disagree", names: [`By ${formatMoney(cents(Math.abs(plaid.difference)))}`], href: "/payments", isStop: true },
+    forgotten.length > 0 && { title: `${plural(forgotten.length, "bank file was", "bank files were")} not confirmed`, names: called(forgotten), href: at(forgotten) },
+    prepared.length > 0 && { title: `${plural(prepared.length, "payment waits", "payments wait")} to be released`, names: called(prepared), href: at(prepared) },
+    unconfirmed.length > 0 && { title: `Bank details of ${plural(unconfirmed.length, "vendor", "vendors")} wait to be confirmed`, names: unconfirmed.map(({ vendorId }) => vendorName(books, vendorId)), href: "/bills" },
+  ];
+  return concerns.filter((concern): concern is Concern => Boolean(concern));
 }
 
 /** Contracts and invoices somebody uploaded, and nobody has looked at yet. */
@@ -87,15 +119,18 @@ export function concernsOf(books: Books, ahead: CashAhead, actorId: string, toda
   const month = monthToClose(books.periods);
   const out = ahead.days.find(({ balance }) => balance < 0);
   const vendors = (items: typeof yours): readonly string[] => unique(items.map(({ proposal }) => vendorName(books, proposal.vendorId)));
+  const payments = paymentConcerns(books, actorId, today);
   const concerns: readonly (Concern | false | undefined)[] = [
     wrong.length > 0 && { title: "The ledger and the documents disagree", names: wrong.map(({ account }) => account), href: "/close", isStop: true },
     out && { title: `Cash could run out on ${longDate(out.on)}`, names: ["If everybody pays on time and late invoices stay unpaid"], href: "/bills", isStop: true },
     ...takenBackConcerns(books),
     ...exportConcerns(books),
+    ...payments.filter(({ isStop }) => isStop),
     stopped.length > 0 && { title: `${plural(stopped.length, "bill was", "bills were")} stopped`, names: vendors(stopped), href: "/", isStop: true },
     yours.length > 0 && { title: `${plural(yours.length, "bill waits", "bills wait")} for a decision`, names: vendors(yours), href: "/" },
     waiting.length > 0 && { title: `${plural(waiting.length, "bill waits", "bills wait")} for a second person`, names: vendors(waiting), href: "/" },
     failed.length > 0 && { title: `${plural(failed.length, "file", "files")} could not be read`, names: failed.map(({ name }) => name), href: "/" },
+    ...payments.filter(({ isStop }) => !isStop),
     ...fileConcerns(files),
     ...movedConcerns(books),
     lateInvoices.length > 0 && {

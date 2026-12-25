@@ -53,6 +53,13 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
 - **An access that costs money ends through `LettingGo`,** in the transaction that ends the connection.
 - **Entries go out through `Exports::SendService` only.** It writes each down before it asks, and looks for the mark there before it
   sends one a second time. Refused is not lost: only a service that said no makes an entry `REFUSED`.
+- **Money leaves in two ways only.** `PaymentRuns::ReleaseService` writes a bank file, once. `Transfers::SendService` asks Plaid, after
+  `Transfers::NoteService` has written the payment down, and looks for it there before it asks a second time. The order in
+  `Transfers::RunService` is part of that: what has no answer comes before the news, or a payment that came back would be missed.
+- **Account numbers are never in a command, an answer, a log or a mail.** `VendorAccounts` and `BankFiles` do without a key, and codes
+  come in a header.
+- **What a stolen session must not be enough for goes through `SecondStep`:** releasing, inviting, changing what somebody may do, and
+  the limit. It forgets wrong codes only after a right one, never because a command was repeated.
 - **Keys that change with each renewal** are renewed through `Connections::FreshKeys`, which lets one worker do it and saves them first.
 - **A payment of an uploaded contract becomes a draft through `SalesDocuments::BillService` only,** which writes down which invoice it
   is on. What was read from the file stays as it was read.
@@ -69,7 +76,8 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
 
 Do not rename these with a type: the steps of `BillIntake`, the names of services (`square`, `paypal`, `plaid`, `mercury`, `quickbooks`, `xero`, `netsuite`), the queue `northstar`,
 the `kind` and `key` of outbox rows, what `Sealed` seals for, the marks that sent entries carry (`ExportMark`: change one, and
-entries go twice), the fields of answers (a repeated command gets the stored one), and migrations.
+entries go twice), the fields of answers (a repeated command gets the stored one), what Plaid and the bank see of a payment (its keys, `NS` and its number,
+the numbers in a bank file), the ids of payments (`paid-<run>-<bill>`), and migrations.
 `spec/moving_spec.cr` holds the steps, stored answers and the guards of every route.
 
 ## Before you say it is done

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { type ReactNode, useMemo } from "react";
 import { useLedger } from "@/data/use-ledger";
 import { type BankLine, DIRECT_ACCOUNTS, netOf, sideOf } from "@/ledger/bank";
-import type { Books } from "@/ledger/books";
+import { type Books, findById, vendorName } from "@/ledger/books";
 import { type Cents, formatMoney } from "@/ledger/money";
 import { SERVICE_NAMES, payoutDetail } from "@/ledger/payouts";
 import { type Action, useActions } from "@/features/command/actions";
@@ -44,6 +44,7 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
     ...(draft.counterpart ? [{ value: "cancel", label: "Taken back" } as const] : []),
     { value: "clearing", label: isIn ? "Expected" : "On its way" },
     ...(draft.payouts.length > 0 ? [{ value: "payout", label: "Payouts" } as const] : []),
+    ...(draft.returns.length > 0 ? [{ value: "returned", label: "Came back" } as const] : []),
     { value: "documents", label: isIn ? "Invoices" : "Bills" },
     { value: "account", label: "Other" },
   ];
@@ -97,6 +98,24 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
                 onToggle={() => draft.setPayoutId(payout.id)}
               />
             ))}
+          </Choices>
+        )}
+        {draft.kind === "returned" && (
+          <Choices label="Payments that may have come back" empty="No payment of this amount was made.">
+            {draft.returns.map((payment) => {
+              const bill = findById(books.bills, payment.billId);
+              return (
+                <Choice
+                  key={payment.id}
+                  only="returned"
+                  title={vendorName(books, bill?.vendorId ?? "")}
+                  detail={`Bill ${bill?.number ?? ""}, paid ${shortDate(payment.on)}`}
+                  amount={payment.amount}
+                  checked={draft.returnedId === payment.id}
+                  onToggle={() => draft.setReturnedId(payment.id)}
+                />
+              );
+            })}
           </Choices>
         )}
         {draft.kind === "documents" && (

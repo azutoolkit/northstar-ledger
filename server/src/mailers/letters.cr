@@ -18,6 +18,7 @@ module Northstar
       when "invoice"      then invoice(input["mailId"].as_s)
       when "link"         then link(input["personId"].as_s)
       when "reconnect"    then reconnect(input["personId"].as_s, input["service"].as_s)
+      when "unpaid"       then unpaid(input["personId"].as_s, input["runId"].as_s, input["billId"].as_s)
       when "certificate"  then certificate(input["personId"].as_s)
       when "disagreement" then disagreement(input["personId"].as_s, input["problems"].as_a.map(&.as_s))
       else                     raise "Unknown letter: #{letter}"
@@ -125,6 +126,27 @@ module Northstar
         #{name} does not let Northstar in any more. Until somebody connects it again, #{missing} Nothing is lost.
 
         #{Letters.address}/settings#connections
+        TEXT
+    end
+
+    # A payment through Plaid came back, or was never made. Nothing to say once the bill is paid another way.
+    private def unpaid(person_id : String, run_id : String, bill_id : String) : Azu::Mail::Message?
+      person = person(person_id) || return
+      email = person.email
+      return unless email && person.left_at.nil?
+      run = @books.payment_run(run_id) || return
+      item = run.items.find(&.bill_id.==(bill_id)) || return
+      bill = @books.bill(bill_id)
+      return if bill.nil? || bill.due == 0
+      vendor = named(@books.vendor(item.vendor_id).try(&.name))
+      happened = item.status.returned? ? "came back" : "was not made"
+      message email, "A payment to #{vendor} #{happened}", <<-TEXT
+        Hello #{person.name},
+
+        The payment of #{Money.format(item.amount)} US dollars from #{company} to #{vendor} #{happened}, so the bill is still owed.
+        The reason that was given: #{item.reason || "none"}
+
+        See what to do next: #{Letters.address}/payments?payment=#{run.id}
         TEXT
     end
 

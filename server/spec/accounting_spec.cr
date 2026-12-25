@@ -174,7 +174,7 @@ module Northstar::Specs
       shop.match({"1010" => nil})[0].should eq 200
       shop.state["accounts"].as_a.select(&.["outsideId"]?).map(&.["account"]).should eq ["4010"]
       refusal(shop.match({"1010" => "35"}, revision: 1))[0].should eq 409
-      refusal(shop.start)[1].should eq "Choose an account for Cash and 26 more first."
+      refusal(shop.start)[1].should eq "Choose an account for Cash and 27 more first."
     end
 
     it "are made there once, whatever happens in between" do
@@ -190,7 +190,7 @@ module Northstar::Specs
       refusal(shop.visitor.send("/v1/export/accounts/create", {accounts: codes}))[1].should eq "Xero did not answer. Try again in a moment."
       XERO.accounts.count(&.name.ends_with?("(Northstar)")).should eq 4
       status, state = shop.visitor.send("/v1/export/accounts/create", {accounts: codes})
-      {status, state["accounts"].as_a.count(&.["outsideId"]?), XERO.accounts.count(&.name.ends_with?("(Northstar)"))}.should eq({200, 28, 28})
+      {status, state["accounts"].as_a.count(&.["outsideId"]?), XERO.accounts.count(&.name.ends_with?("(Northstar)"))}.should eq({200, 29, 29})
       XERO.accounts.find!(&.name.== "Accounts Receivable (Northstar)").code.should eq "NS1020"
     end
 

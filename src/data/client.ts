@@ -1,3 +1,4 @@
+import type { AccountCode } from "@/ledger/accounts";
 import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
@@ -5,8 +6,10 @@ import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
 import type { InvoiceItem } from "@/ledger/invoices";
 import type { ListedDocument, OpeningBalances, OpeningState } from "@/ledger/opening";
+import type { Cents } from "@/ledger/money";
 import type { LedgerError } from "@/ledger/result";
 import type { SpanTotals } from "@/ledger/statements";
+import type { VendorDetails } from "@/ledger/vendor-accounts";
 import type { Ref } from "@/ledger/working-set";
 
 /** The ledger looked at the request and said no. Trying again unchanged gives the same answer. */
@@ -29,6 +32,8 @@ export interface Request {
   readonly key: string;
   readonly actorId: string;
   readonly command: Command;
+  /** From an authenticator app. It is not part of the command, because a command is remembered. */
+  readonly code?: string;
 }
 
 interface Asked {
@@ -132,6 +137,13 @@ export interface WorkClient {
   /** Makes a link. An earlier one stops working. */
   renewLink(request: Asked & { readonly invoiceId: string }): Promise<Delivery>;
   invoicePdf(readerId: string, invoiceId: string): Promise<Blob>;
+  /** Says what a difference between Plaid and the books was. */
+  explainPlaid(request: Asked & { readonly amount: Cents; readonly account: AccountCode }): Promise<void>;
+  /** Writes down where a vendor wants to be paid. The numbers are never sent back. */
+  enterAccount(request: Asked & { readonly vendorId: string; readonly details: VendorDetails }): Promise<void>;
+  /** `number` is what the vendor said on the telephone. */
+  confirmAccount(request: Asked & { readonly vendorId: string; readonly accountId: string; readonly routing: string; readonly number: string }): Promise<void>;
+  removeAccount(request: Asked & { readonly vendorId: string; readonly accountId: string }): Promise<void>;
 }
 
 /** Everything the interface needs from whoever keeps the books. */
@@ -150,6 +162,8 @@ export interface LedgerClient {
   totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals>;
   /** Every line of the journal in a span of days, as the text of a CSV file. */
   journalFile(readerId: string, from: IsoDate, to: IsoDate): Promise<string>;
+  /** What somebody brings to the bank for a released payment. */
+  paymentFile(readerId: string, runId: string): Promise<string>;
   /** The newest few of everything that mentions a text. */
   search(readerId: string, text: string): Promise<Slice>;
   execute(request: Request): Promise<Outcome>;

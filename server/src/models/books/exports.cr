@@ -15,6 +15,14 @@ module Northstar
       )
       SQL
 
+    # One of ours with an account that goes nowhere. The export is the fourth argument.
+    UNMATCHED = <<-SQL
+      EXISTS (
+        SELECT 1 FROM journal_lines line WHERE line.org_id = $1 AND line.entry_id = ours.id
+          AND line.account NOT IN (SELECT account FROM export_accounts WHERE org_id = $1 AND export_id = $4 AND outside_id IS NOT NULL)
+      )
+      SQL
+
     def accounting_connection : Connection?
       connections.find { |one| one.accounting? && !one.status.disconnected? }
     end
@@ -94,13 +102,26 @@ module Northstar
         SQL
     end
 
-    # Entries nobody asked about yet, the first ones first. One that takes back another waits until that one is there.
+    def unmatched_entries(export : Export, first_day : Day) : Int64
+      # Usually every account has its counterpart, and then no entry has to be looked at.
+      matched = export_accounts(export)
+      return 0_i64 if Chart::ACCOUNTS.all? { |account| matched.has_key?(account.code) }
+      DATABASE.with_connection(&.query_one(<<-SQL, org_id, Dates::WIRE.format(first_day), export.opening, export.id, as: Int64))
+        #{EXPORTED}
+        SELECT count(*) FROM ours WHERE #{UNMATCHED}
+          AND NOT EXISTS (SELECT 1 FROM exported_entries sent WHERE sent.org_id = $1 AND sent.export_id = $4 AND sent.entry_id = ours.id)
+        SQL
+    end
+
+    # Entries nobody asked about yet, the first ones first. One that takes back another waits until that one is there, and one with an
+    # account that has no counterpart, such as an account that is new here, until somebody chose one.
     def next_exports(export : Export, first_day : Day, most : Int32) : Array(String)
       ids_from(<<-SQL, Dates::WIRE.format(first_day), export.opening, export.id, most)
         #{EXPORTED}
         SELECT ours.id FROM ours
         WHERE NOT EXISTS (SELECT 1 FROM exported_entries sent WHERE sent.org_id = $1 AND sent.export_id = $4 AND sent.entry_id = ours.id)
           AND NOT EXISTS (SELECT 1 FROM exported_entries sent WHERE sent.org_id = $1 AND sent.export_id = $4 AND sent.entry_id = ours.reverses_id AND sent.status <> 'SENT')
+          AND NOT #{UNMATCHED}
         ORDER BY ours.number LIMIT $5
         SQL
     end

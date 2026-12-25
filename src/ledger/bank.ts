@@ -1,10 +1,11 @@
 import { ACCOUNTS, type Account, type AccountCode } from "./accounts";
 import { type Books, customerName, vendorName } from "./books";
-import type { IsoDate } from "./calendar";
+import { type IsoDate, daysBetween } from "./calendar";
 import { invoiceNumber } from "./invoices";
 import { type JournalLine, balanceOf, credit, debit } from "./journal";
 import type { Service } from "./payouts";
 import { type Cents, ZERO, cents, subtract, sumBy } from "./money";
+import type { Way } from "./payment-runs";
 
 /** What a bank line turned out to be. */
 export type BankMatch =
@@ -16,6 +17,8 @@ export type BankMatch =
   | { readonly kind: "bills"; readonly allocations: readonly { readonly billId: string; readonly amount: Cents }[] }
   /** Everything in a payout of a service. */
   | { readonly kind: "payout"; readonly payoutId: string }
+  /** A payment to a vendor that did not arrive. */
+  | { readonly kind: "returned"; readonly paymentId: string }
   /** Something with no document, such as a bank fee. */
   | { readonly kind: "account"; readonly account: AccountCode }
   /** The bank took a line back, and the two undo each other. Both carry this, and nothing is posted. */
@@ -60,6 +63,26 @@ export interface BillPayment {
   readonly amount: Cents;
   readonly entryId: string;
   readonly bankLineId?: string;
+  /** How it was sent from here. Missing for one that was only written down. */
+  readonly via?: Way;
+  /** The day it came back. It pays nothing any more, and stays as part of what happened. */
+  readonly returnedOn?: IsoDate;
+  /** The bank line that brought it back. */
+  readonly returnedLineId?: string;
+}
+
+/**
+ * Money between the bank and Plaid, which pays vendors from what lies there. Its id is Plaid's own, and the bank shows how that begins.
+ */
+export interface Sweep {
+  readonly id: string;
+  readonly on: IsoDate;
+  /** Above zero went to Plaid, below zero came back. */
+  readonly amount: Cents;
+  readonly entryId: string;
+  readonly bankLineId?: string;
+  /** The day it turned out that it had not moved. */
+  readonly failedOn?: IsoDate;
 }
 
 /** Money that has left one side and not yet shown up at the bank. */
@@ -77,7 +100,12 @@ export interface ClearingItem {
   readonly bankLineId?: string | undefined;
   /** It lies at a service, and comes with a payout. */
   readonly service?: Service | undefined;
+  /** What the bank writes on its line, and on no other. */
+  readonly mark?: string;
 }
+
+/** How much of a sweep's id Plaid puts on a bank statement. */
+const MARK_LENGTH = 8;
 
 /**
  * Where money without a document may go: what is owed besides bills is paid straight from the bank. Control accounts are left
@@ -96,13 +124,18 @@ export function clearingItems(books: Books): readonly ClearingItem[] {
   const cards = books.cardBatches.map(({ id, on, amount, fee, entryId, bankLineId }): ClearingItem => ({
     id, side: "in", name: "Card sales", detail: "Weekly payout", on, amount, fee, entryId, bankLineId,
   }));
-  const bills = books.billPayments.map(({ id, billId, on, amount, entryId, bankLineId }): ClearingItem => {
+  // Plaid pays from what lies there, so the bank never shows those.
+  const bills = books.billPayments.filter(({ via }) => via !== "PLAID").map(({ id, billId, on, amount, entryId, bankLineId }): ClearingItem => {
     const bill = books.bills.find((candidate) => candidate.id === billId);
     return {
       id, side: "out", name: vendorName(books, bill?.vendorId ?? ""), detail: `Bill ${bill?.number ?? ""}`, on, amount, fee: ZERO, entryId, bankLineId,
     };
   });
-  return [...payments, ...cards, ...bills].sort((a, b) => a.on.localeCompare(b.on));
+  const sweeps = books.sweeps.filter(({ failedOn }) => failedOn === undefined).map(({ id, on, amount, entryId, bankLineId }): ClearingItem => ({
+    id, side: amount > 0 ? "out" : "in", name: "Plaid", detail: amount > 0 ? "Money to pay vendors" : "Money that came back", on, amount: cents(Math.abs(amount)), fee: ZERO, entryId, bankLineId,
+    mark: id.slice(0, MARK_LENGTH),
+  }));
+  return [...payments, ...cards, ...bills, ...sweeps].sort((a, b) => a.on.localeCompare(b.on));
 }
 
 /** "Oakline Grocers, invoice 1008" */
@@ -131,6 +164,17 @@ export const takenBackLater = (books: Books): readonly { readonly line: BankLine
 /** The line that this one takes back, or the one that takes this back. */
 export const counterpartOf = (books: Books, line: BankLine): BankLine | undefined =>
   books.bankLines.find((other) => other.id === line.takesBack || other.takesBack === line.id);
+
+/** What may take this line back although the bank does not say so: the nearest open one of the opposite amount. */
+export const oppositeOf = (books: Books, line: BankLine): BankLine | undefined =>
+  counterpartOf(books, line)
+    ? undefined
+    : books.bankLines
+        .filter((other) => !other.match && other.amount + line.amount === 0 && !counterpartOf(books, other))
+        .sort((one, two) => Math.abs(daysBetween(one.on, line.on)) - Math.abs(daysBetween(two.on, line.on)))[0];
+
+/** What lies at Plaid, or is on its way there. */
+export const moneyAtPlaid = (books: Books): Cents => balanceOf(books, "1015");
 
 export const cashBalance = (books: Books): Cents => balanceOf(books, "1010");
 

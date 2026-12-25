@@ -1,10 +1,12 @@
 require "./changing"
+require "./returning"
 
 module Northstar
   # Says what a line of the bank statement was.
   class BankLines::MatchService
     include CommandService
     include BankLines::Changing
+    include BankLines::Returning
 
     # The most a deposit may fall short and still be called a fee. Beyond it, something else is wrong.
     MAX_FEE_PERCENT = 10
@@ -33,6 +35,7 @@ module Northstar
       in InvoicesMatch then pay_invoices(line, how.allocations)
       in BillsMatch    then pay_bills(line, how.allocations)
       in PayoutMatch   then Explained.new([settle_payout(line, how.payout_id)])
+      in ReturnedMatch then Explained.new([bring_back(line, how.payment_id)])
       in AccountMatch  then Explained.new([post_direct(line, how.account)])
       in CancelMatch   then cancel(line, how.line_id)
       in BankMatch     then raise "Unknown match #{how.class}"
@@ -42,13 +45,21 @@ module Northstar
     # The bank took one of these back, so together they are nothing.
     private def cancel(line : BankLine, other_id : String) : Explained
       other = @books.bank_line(other_id) || Northstar.refuse("not_found", "The other bank line does not exist.")
-      unless @books.counterpart_of(line).try(&.id) == other.id
-        Northstar.refuse("invalid_input", "Only a line and the one that takes it back cancel each other out.")
-      end
+      check_opposite(line, other)
       Northstar.refuse("wrong_state", "Undo the match of the other line first.") if other.match
       made = MatchMade.new(how: CancelMatch.new(line.id), by: @actor_id, at: @now, entry_ids: [] of String, created_payments: [] of CreatedPayment)
       @books.save_bank_line(other.copy_with(match: made, revision: other.revision + 1))
       Explained.new([] of JournalEntry)
+    end
+
+    # Where only a person says that these belong together, this hides as much money as any other line put aside without a document.
+    private def check_opposite(line : BankLine, other : BankLine) : Nil
+      known = @books.counterpart_of(line)
+      return if known.try(&.id) == other.id
+      unless known.nil? && @books.counterpart_of(other).nil? && line.amount + other.amount == 0
+        Northstar.refuse("invalid_input", "Only a line and the one that takes it back cancel each other out.")
+      end
+      OwnersLimit.check(@books, @actor_id, line.size)
     end
 
     private def settle(line : BankLine, item_ids : Array(String), accept_fee : Bool) : JournalEntry

@@ -43,13 +43,13 @@ const at = (person: Person): string => `/v1/people/${encodeURIComponent(person.i
 /** Who may get into the company's books. Only an owner may change it. */
 export const teamOf = (personId: string) => {
   /** Changes to a company are remembered under a key, like every command. */
-  const command = (method: Method, path: string, body: object = {}): Promise<Response> =>
-    ask(method, path, body, { ...pageOf(personId), "Idempotency-Key": crypto.randomUUID() });
+  const command = (method: Method, path: string, body: object = {}, code = ""): Promise<Response> =>
+    ask(method, path, body, { ...pageOf(personId), "Idempotency-Key": crypto.randomUUID(), ...(code ? { "X-Northstar-Code": code } : {}) });
   return {
     members: async (): Promise<readonly TeamMember[]> => (await (await ask("GET", "/v1/people", undefined, pageOf(personId))).json()) as readonly TeamMember[],
-    invite: async (name: string, email: string, access: Access): Promise<void> => void (await command("POST", "/v1/people", { name, email, access })),
+    invite: async (name: string, email: string, access: Access, code: string): Promise<void> => void (await command("POST", "/v1/people", { name, email, access }, code)),
     inviteAgain: async (person: Person): Promise<void> => void (await command("POST", `${at(person)}/invitation`)),
-    change: async (person: Person, access: Access): Promise<void> => void (await command("PUT", at(person), { access })),
+    change: async (person: Person, access: Access, code: string): Promise<void> => void (await command("PUT", at(person), { access }, code)),
     renameCompany: async (name: string): Promise<void> => void (await command("PUT", "/v1/company", { name })),
     remove: async (person: Person): Promise<void> => void (await command("DELETE", at(person))),
   };
@@ -71,7 +71,7 @@ export const securityOf = (personId: string) => {
     /** Answers recovery codes, which are never shown again. */
     turnOnCodes: async (password: string, secret: string, code: string): Promise<readonly string[]> =>
       ((await (await change("/v1/two-step", { password, secret, code })).json()) as { codes: string[] }).codes,
-    turnOffCodes: async (password: string): Promise<void> => void (await change("/v1/two-step/off", { password })),
+    turnOffCodes: async (password: string, code: string): Promise<void> => void (await change("/v1/two-step/off", { password, code })),
   };
 };
 

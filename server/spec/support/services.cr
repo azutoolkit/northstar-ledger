@@ -2,6 +2,7 @@ require "./fake_square"
 require "./fake_paypal"
 require "./fake_mercury"
 require "./fake_plaid"
+require "./fake_transfers"
 require "./fake_quickbooks"
 require "./fake_xero"
 require "./fake_netsuite"
@@ -32,6 +33,16 @@ module Northstar::Specs
     yield
   ensure
     settings.try(&.each_key { |name| ENV.delete(name) })
+  end
+
+  # A server whose one company with Plaid Transfer is this one.
+  def self.paying_through_plaid(org_id : Int64, &) : Nil
+    settings = {"PLAID_TRANSFER_COMPANY" => org_id.to_s, "PLAID_URL" => PLAID.url, "PLAID_CLIENT_ID" => FakePlaid::ID, "PLAID_SECRET" => FakePlaid::SECRET}
+    before = settings.keys.to_h { |name| {name, ENV[name]?} }
+    settings.each { |name, value| ENV[name] = value }
+    yield
+  ensure
+    before.try(&.each { |name, value| ENV[name] = value })
   end
 
   # Every row of a company in every table, and all of the few tables that belong to none.

@@ -14,6 +14,7 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { useToasts } from "@/ui/toast";
 import type { Exporting } from "./export-screen";
+import { accountOf } from "@/ledger/accounts";
 import { type Draft, Matching, chosenFor } from "./matching";
 
 /** Does something, and says so when it went well. */
@@ -42,6 +43,7 @@ export function Standing({ state, firstDay, isOwner, exports, changed }: Standin
   };
   const { all = 0, sent = 0, refused = 0, held = 0, early = 0, lastSentAt } = counts ?? {};
   const waiting = all - sent - refused - held;
+  const unmatched = state.accounts.filter(({ outsideId }) => !outsideId);
 
   return (
     <div className="space-y-14">
@@ -58,7 +60,12 @@ export function Standing({ state, firstDay, isOwner, exports, changed }: Standin
             {trouble ?? `No company in ${name} is chosen.`} Nothing goes out until then. <Link href="/settings#accounting" className={`text-ink ${linkStyle}`}>Go to settings</Link>
           </p>
         )}
-        {live && waiting > 0 && <p className="mt-3 text-muted">The rest follows by itself. You can leave this page.</p>}
+        {unmatched.length > 0 && (
+          <p className="mt-3 max-w-2xl text-pretty text-stop">
+            {unmatched.map(({ account }) => accountOf(account).name).join(", ")} {unmatched.length === 1 ? "has" : "have"} no account in {name} yet. Entries that need one wait. Choose it below, under Change accounts.
+          </p>
+        )}
+        {live && waiting > 0 && unmatched.length === 0 && <p className="mt-3 text-muted">The rest follows by itself. You can leave this page.</p>}
         {early > 0 && (
           <p className="mt-3 max-w-2xl text-pretty text-muted">
             {plural(early, "entry", "entries")} posted since the export began {early === 1 ? "is" : "are"} not sent, because of a date before {monthName(firstDay)}{opening ? "" : ", or because opening balances stay out"}. Enter {early === 1 ? "it" : "them"} in {name} by hand.
@@ -142,7 +149,7 @@ function Accounts({ state, name, busy, does, exports }: AccountsProps) {
   if (!isOpen) {
     return (
       <Group title="Accounts" aside={<Button onClick={() => setIsOpen(true)}>Change accounts</Button>}>
-        <p className="max-w-2xl px-3 text-pretty text-muted">Every account here has one in {name}. A change counts for entries that go from then on.</p>
+        <p className="max-w-2xl px-3 text-pretty text-muted">{state.accounts.every(({ outsideId }) => outsideId) && `Every account here has one in ${name}. `}A change counts for entries that go from then on.</p>
       </Group>
     );
   }
