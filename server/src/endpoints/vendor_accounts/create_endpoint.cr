@@ -8,7 +8,7 @@ module Northstar
     def call : Azu::Response::Json(VendorAccounts::ChangeResponse)
       input = create_request
       numbers = BankAccount.new(routing: input.routing, number: input.number, kind: input.kind)
-      changing { |member| VendorAccounts::CreateService.new(member).call(params["id"], input.holder, numbers, input.business) }
+      changing { |member| VendorAccounts::CreateService.new(member).call(params["id"], input.holder, numbers, input.business?) }
     end
   end
 end
