@@ -48,6 +48,16 @@ class AddVendorPayments < CQL::Migration(20261225000020)
       SQL
     schema.exec "CREATE TRIGGER vendor_account_is_fixed BEFORE UPDATE ON vendor_accounts FOR EACH ROW EXECUTE FUNCTION keep_vendor_account()"
     add_payment_runs
+    # What the company's bank tells it to write into its files, with its own account number, so all of it is sealed.
+    schema.exec <<-SQL
+      CREATE TABLE bank_file_settings (
+        org_id BIGINT PRIMARY KEY REFERENCES organizations,
+        sealed TEXT NOT NULL,
+        saved_by TEXT NOT NULL,
+        saved_at TIMESTAMPTZ NOT NULL,
+        FOREIGN KEY (org_id, saved_by) REFERENCES people
+      )
+      SQL
     schema.exec <<-SQL
       ALTER TABLE bill_payments
         ADD COLUMN via TEXT CHECK (via IN ('FILE', 'PLAID')),
@@ -74,6 +84,7 @@ class AddVendorPayments < CQL::Migration(20261225000020)
         released_at TIMESTAMPTZ,
         pay_on DATE,
         sent_on DATE,
+        sealed_file TEXT,
         revision INTEGER NOT NULL CHECK (revision > 0),
         position BIGINT GENERATED ALWAYS AS IDENTITY,
         PRIMARY KEY (org_id, id),
@@ -81,7 +92,8 @@ class AddVendorPayments < CQL::Migration(20261225000020)
         FOREIGN KEY (org_id, prepared_by) REFERENCES people,
         CHECK (status NOT IN ('RELEASED', 'SENT') OR released_at IS NOT NULL),
         CHECK (status <> 'PREPARED' OR released_at IS NULL),
-        CHECK ((status = 'SENT') = (sent_on IS NOT NULL))
+        CHECK ((status = 'SENT') = (sent_on IS NOT NULL)),
+        CONSTRAINT released_file_is_kept CHECK (sealed_file IS NULL OR (way = 'FILE' AND status = 'RELEASED'))
       )
       SQL
     schema.exec "CREATE INDEX payment_runs_open ON payment_runs (org_id) WHERE status IN ('PREPARED', 'RELEASED')"
@@ -126,6 +138,7 @@ class AddVendorPayments < CQL::Migration(20261225000020)
       BEGIN
         IF (NEW.org_id, NEW.id, NEW.number, NEW.way, NEW.prepared_by, NEW.prepared_at)
             IS DISTINCT FROM (OLD.org_id, OLD.id, OLD.number, OLD.way, OLD.prepared_by, OLD.prepared_at)
+          OR (OLD.sealed_file IS NOT NULL AND NEW.sealed_file IS NOT NULL AND NEW.sealed_file <> OLD.sealed_file)
           OR (OLD.released_at IS NOT NULL AND (NEW.released_at, NEW.pay_on) IS DISTINCT FROM (OLD.released_at, OLD.pay_on))
           OR (OLD.status IN ('SENT', 'CANCELLED') AND NEW.status <> OLD.status)
           OR (OLD.status = 'RELEASED' AND NEW.status = 'PREPARED')
@@ -158,7 +171,7 @@ class AddVendorPayments < CQL::Migration(20261225000020)
   def down
     schema.exec "DROP INDEX bill_payments_amount"
     schema.exec "ALTER TABLE bill_payments DROP COLUMN returned_line_id, DROP COLUMN returned_on, DROP COLUMN via"
-    schema.exec "DROP TABLE payment_releases, payment_run_items, payment_runs"
+    schema.exec "DROP TABLE bank_file_settings, payment_releases, payment_run_items, payment_runs"
     schema.exec "DROP FUNCTION keep_payment_run, keep_payment_item"
     schema.exec "DROP TABLE vendor_accounts"
     schema.exec "DROP FUNCTION keep_vendor_account"

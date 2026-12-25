@@ -4,7 +4,7 @@ import { type Bill, type Books, amountDue, findById, vendorName } from "./books"
 import { type IsoDate, dateOf } from "./calendar";
 import type { Applied, Context } from "./commands";
 import { type JournalEntry, credit, debit, post } from "./journal";
-import { type Cents, add, formatMoney } from "./money";
+import { type Cents, add, cents, formatMoney } from "./money";
 import { MOST_PAYMENTS, type PaymentItem, type PaymentRun, type Way, movedVendors, needsSecond, reservedIn, whyReserved } from "./payment-runs";
 import { type Result, fail, ok } from "./result";
 import { payableAccount } from "./vendor-accounts";
@@ -52,7 +52,10 @@ function finish(books: Books, did: PaymentCommand["type"], before: PaymentRun, c
   return ok({ books: saveRun(books, run), outcome: { kind: "payments", did, run, entries } });
 }
 
-function itemFor(books: Books, { billId, revision, amount }: Payable, today: IsoDate): Result<PaymentItem> {
+/** Ten digits are all the format has room for. */
+const MOST_IN_A_FILE = cents(99_999_999_99);
+
+function itemFor(books: Books, way: Way, { billId, revision, amount }: Payable, today: IsoDate): Result<PaymentItem> {
   const bill = findById(books.bills, billId);
   if (!bill) return fail("not_found", "One of these bills does not exist.");
   const name = `Bill ${bill.number} of ${vendorName(books, bill.vendorId)}`;
@@ -61,6 +64,7 @@ function itemFor(books: Books, { billId, revision, amount }: Payable, today: Iso
   if (!Number.isInteger(amount) || amount <= 0) return fail("invalid_input", "The amount must be above zero.");
   if (amount > amountDue(bill)) return fail("overpaid", `Only ${formatMoney(amountDue(bill))} is still owed on bill ${bill.number}.`);
   if (bill.billDate > today) return fail("invalid_input", `${name} is dated in the future.`);
+  if (way === "FILE" && amount > MOST_IN_A_FILE) return fail("invalid_input", `A bank file takes at most ${formatMoney(MOST_IN_A_FILE)} for one bill.`);
   const reserved = reservedIn(books, billId);
   if (reserved) return fail("wrong_state", whyReserved(reserved));
   const account = payableAccount(books, bill.vendorId);
@@ -78,7 +82,7 @@ function prepare(books: Books, { type, runId, way, payments }: Extract<PaymentCo
   if (findById(books.paymentRuns, runId)) return fail("stale", "This payment was prepared already.");
   const items: PaymentItem[] = [];
   for (const payment of payments) {
-    const item = itemFor(books, payment, dateOf(now));
+    const item = itemFor(books, way, payment, dateOf(now));
     if (!item.ok) return item;
     items.push(item.value);
   }

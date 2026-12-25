@@ -15,6 +15,11 @@ module Northstar
       end
     end
 
+    # Banks take plain capitals only. Nothing may be left of a name in other letters.
+    def self.plain(text : String) : String
+      text.unicode_normalize(:nfkd).gsub(/\p{M}/, "").upcase.gsub(/[^A-Z0-9 .&\/-]+/, " ").gsub(/ +/, " ").strip
+    end
+
     @traced = 0
     @settings : BankFileSettings
 
@@ -113,10 +118,8 @@ module Northstar
       day.to_s("%y%m%d")
     end
 
-    # Banks take plain capitals only.
     private def words(text : String, width : Int32) : String
-      plain = text.unicode_normalize(:nfkd).gsub(/\p{M}/, "").upcase.gsub(/[^A-Z0-9 .&\/-]+/, " ").gsub(/ +/, " ").strip
-      plain[0, width].ljust(width)
+      BankFileWriter.plain(text)[0, width].ljust(width)
     end
 
     # Refuses what does not fit: a number that lost a digit is another number.

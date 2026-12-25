@@ -7,6 +7,11 @@ module Northstar
 
     NOW = Time.utc(2026, 12, 24, 14, 20)
 
+    # `src/data/sample-file.ts` has the same. No bank has this number.
+    BANK_FILE = BankFileSettings.new(
+      bank_name: "Sample Bank", routing: "123456780", origin_id: "123456780", company_id: "1234567890", company_name: "Sample Company", balanced_by: nil,
+    )
+
     def call(snapshot : Snapshot = Snapshot.from_json(BOOKS)) : Int64
       DATABASE.transaction do
         org_id = add_organization(snapshot)
@@ -78,6 +83,7 @@ module Northstar
       snapshot.proposals.each { |proposal| books.add_proposal(proposal) }
       snapshot.card_batches.each { |batch| books.add_card_batch(batch) }
       snapshot.bill_payments.each { |payment| books.add_bill_payment(payment) }
+      books.save_bank_file_settings(BANK_FILE, by: snapshot.people.find!(&.owner?).id) if snapshot.ways.includes?(PaymentWay::FILE.to_s)
       snapshot.payment_runs.each { |run| add_payment_run(books, run) }
       # A made-up one is known outside by the id it has here.
       snapshot.payouts.each { |payout| books.add_payout(payout, outside_id: payout.id, account_id: "sample") }

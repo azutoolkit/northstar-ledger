@@ -218,6 +218,12 @@ export class HttpLedgerClient implements LedgerClient {
     return response.text();
   }
 
+  async paymentFile(readerId: string, runId: string): Promise<string> {
+    const response = await this.send(readerId, "GET", `/v1/payment-runs/${segment(runId)}/file`);
+    if (!response.ok) throw await refusalIn(response);
+    return response.text();
+  }
+
   async search(readerId: string, text: string): Promise<Slice> {
     // In the body, because addresses end up in logs. It changes nothing, so its key means nothing.
     return (await (await this.command(readerId, crypto.randomUUID(), "POST", "/v1/search", { q: text })).json()) as Slice;

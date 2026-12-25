@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { actAs, drawer, expectAccessible, openRow, row, savedBooks, visit } from "./support";
 
@@ -25,6 +26,13 @@ test("two bills are paid with one file", async ({ page }) => {
   await expect(sheet.getByText("Ready for the bank")).toBeVisible();
   await expect(sheet.getByText("Bank pays on")).toBeVisible();
   await expect.poll(async () => (await savedBooks(page))?.paymentRuns.map(({ status }) => status)).toEqual(["RELEASED"]);
+  const downloading = page.waitForEvent("download");
+  await sheet.getByRole("button", { name: "Download file" }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe("payment-1.txt");
+  const lines = (await readFile(await download.path(), "ascii")).split("\r\n");
+  expect(lines[0]).toMatch(/^101 123456780/);
+  expect(lines.filter((line) => line.startsWith("6")).map((line) => [line.slice(12, 29).trim(), Number(line.slice(29, 39))])).toEqual([["555007016", 1_100_00], ["555001178", 89_00]]);
   await sheet.getByRole("button", { name: "I uploaded it" }).click();
   await expect(sheet.getByText(/^Sent .*2 bills paid$/)).toBeVisible();
   await expect.poll(() => paidOn(page, "LH-57951")).toBe(89_00);

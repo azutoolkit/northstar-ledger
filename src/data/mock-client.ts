@@ -9,6 +9,7 @@ import { type SpanTotals, totalsOf } from "@/ledger/statements";
 import { type Ref, closureOf, workingSet } from "@/ledger/working-set";
 import { Refused, type Request, type SampleClient, Unreachable } from "./client";
 import { NOW, TODAY } from "./clock";
+import { sampleFile } from "./sample-file";
 import { sampleBooks } from "./seed";
 
 /** The number goes up when the shape of the books changes, so an older save is left alone instead of misread. */
@@ -73,6 +74,13 @@ export class MockLedgerClient implements SampleClient {
   async journalFile(_readerId: string, from: IsoDate, to: IsoDate): Promise<string> {
     await this.arrive();
     return journalCsv(this.read().books.journal, from, to);
+  }
+
+  async paymentFile(_readerId: string, runId: string): Promise<string> {
+    await this.arrive();
+    const file = sampleFile(this.read().books, runId);
+    if (!file.ok) throw new Refused(file.error);
+    return file.value;
   }
 
   async search(_readerId: string, text: string): Promise<Slice> {

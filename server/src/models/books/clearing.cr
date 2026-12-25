@@ -23,9 +23,9 @@ module Northstar
     end
 
     private def clearing_items_where(**condition) : Array(ClearingItem)
-      payments = rows(:invoice_payments).where(**condition).where(reversal_id: nil).all(as: InvoicePayment)
-      batches = rows(:card_batches).where(**condition).all(as: CardBatch)
-      bills = rows(:bill_payments).where(**condition).where(reversal_id: nil).all(as: BillPayment)
+      payments = ordered(:invoice_payments).where(**condition).where(reversal_id: nil).all(as: InvoicePayment)
+      batches = ordered(:card_batches).where(**condition).all(as: CardBatch)
+      bills = ordered(:bill_payments).where(**condition).where(reversal_id: nil).all(as: BillPayment)
       payments.map { |item| ClearingItem.new(item.id, true, item.amount, item.fee || 0_i64, item.bank_line_id, item.service) } +
         batches.map { |item| ClearingItem.new(item.id, true, item.amount, item.fee, item.bank_line_id) } +
         bills.map { |item| ClearingItem.new(item.id, false, item.amount, 0_i64, item.bank_line_id) }

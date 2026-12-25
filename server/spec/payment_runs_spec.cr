@@ -64,6 +64,7 @@ module Northstar::Specs
       @owner.sign_in(@office.email)
       TwoSteps::CreateService.new.call(@office.member(@owner.cookie), PASSWORD, @secret, code(-1))
       Books.change(@office.org_id) do |books|
+        books.save_bank_file_settings(Samples::CreateService::BANK_FILE, by: @office.person_id)
         run = PaymentRun.new(
           id: "run", number: 1, way: PaymentWay::FILE, status: PaymentRunStatus::PREPARED, prepared_by: @office.person_id, prepared_at: books.now,
           released_at: nil, pay_on: nil, sent_on: nil, revision: 1,

@@ -5,6 +5,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { now, today } from "@/data/clock";
 import { useSession } from "@/data/session";
 import { useLedger } from "@/data/use-ledger";
+import { usePaymentFile } from "@/data/use-payment-file";
 import { type Books, personName, vendorName } from "@/ledger/books";
 import { dateOf, isIsoDate, isPeriodOpen } from "@/ledger/calendar";
 import { formatMoney } from "@/ledger/money";
@@ -15,7 +16,9 @@ import { linkStyle } from "@/features/shared/link-style";
 import { Money } from "@/features/shared/money";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
+import { saveFile } from "@/ui/save-file";
 import { DrawerLayout } from "@/ui/sheet";
+import { useToasts } from "@/ui/toast";
 import { PaymentStatusText } from "./payment-status";
 import { usePaymentCommands } from "./use-payment-commands";
 import { WAY_NAMES } from "./way-names";
@@ -119,8 +122,25 @@ function Release({ books, run, cancel }: StepProps) {
   );
 }
 
+/** Asks for the file and hands it to the browser. Whoever has it can say next that it was uploaded. */
+function useDownload(run: PaymentRun) {
+  const ask = usePaymentFile();
+  const { show } = useToasts();
+  const [state, setState] = useState<"none" | "asking" | "here">("none");
+  const download = async () => {
+    setState("asking");
+    const file = await ask(run.id);
+    setState(file.ok ? "here" : "none");
+    if (file.ok) saveFile(new Blob([file.value], { type: "text/plain" }), `payment-${run.number}.txt`);
+    else show({ text: file.error.message, tone: "problem" });
+  };
+  return { state, download: () => void download() };
+}
+
 function Uploaded({ books, run, cancel }: StepProps) {
   const send = usePaymentCommands();
+  const { state, download } = useDownload(run);
+  const isHere = state === "here";
   const [date, setDate] = useState<string>(today());
   const error = !isIsoDate(date)
     ? "Enter a date"
@@ -135,13 +155,16 @@ function Uploaded({ books, run, cancel }: StepProps) {
   };
   return (
     <form noValidate onSubmit={submit} className="space-y-3">
-      <p className="text-pretty text-muted">Say so once your bank has the file. Its bills count as paid from then on.</p>
+      <p className="text-pretty text-muted">
+        {run.payOn && run.payOn > today() ? `Upload it at your bank before ${longDate(run.payOn)}, and early enough for its cut-off time.` : "The day this file asks for has come. Your bank pays on the next one it can, or asks for a new file."} Then say so here, and its bills count as paid.
+      </p>
       <Field label="Uploaded on" error={error}>
         {(control) => <input {...control} type="date" value={date} onChange={(event) => setDate(event.target.value)} />}
       </Field>
       <div className="flex flex-wrap justify-end gap-2">
         {cancel}
-        <Button type="submit" variant="primary" disabled={Boolean(error)}>I uploaded it</Button>
+        <Button variant={isHere ? "secondary" : "primary"} disabled={state === "asking"} onClick={download}>Download file</Button>
+        <Button type="submit" variant={isHere ? "primary" : "secondary"} disabled={Boolean(error)}>I uploaded it</Button>
       </div>
     </form>
   );

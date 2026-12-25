@@ -17,6 +17,7 @@ import { searchBooks } from "@/ledger/search";
 import { closureOf, workingSet } from "@/ledger/working-set";
 import { NOW, TODAY } from "./clock";
 import { callFor, pathOf, pathTo } from "./http-client";
+import { sampleFile } from "./sample-file";
 import { sampleBooks } from "./seed";
 import { serviceBooks } from "./service-books";
 import { ServiceWalker } from "./service-walker";
@@ -235,6 +236,11 @@ describe("what the server is held to", () => {
     expect(refusals.some((told) => told.startsWith("Nobody has confirmed where "))).toBe(true);
     const returned = steps.filter((step) => "outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "returned");
     expect(returned.length).toBeGreaterThan(3);
-    await expect(`${JSON.stringify({ start, walks })}\n`).toMatchFileSnapshot(PAYMENT_WALKS);
+    // The file of the one that waits.
+    const released = applyCommand(start, { type: "release_payments", runId: "run-waiting", revision: 1 }, { actorId: "elena", now: NOW });
+    if (!released.ok) throw new Error(released.error.message);
+    const file = sampleFile(released.value.books, "run-waiting");
+    if (!file.ok) throw new Error(file.error.message);
+    await expect(`${JSON.stringify({ start, walks, file: file.value })}\n`).toMatchFileSnapshot(PAYMENT_WALKS);
   });
 });

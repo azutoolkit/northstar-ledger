@@ -13,6 +13,15 @@ module Northstar
       PaymentRuns::ChangeResponse.new(did: did, run: run, entries: entries)
     end
 
+    # Somebody may have changed where a vendor is paid since the payment was put together.
+    private def check_accounts(run : PaymentRun) : Nil
+      run.items.select(&.open?).each do |item|
+        vendor = @books.vendor(item.vendor_id) || raise "Vendor #{item.vendor_id} is missing"
+        next if payable_account(vendor).try(&.id) == item.account_id
+        Northstar.refuse("bank_unverified", "The bank details of #{vendor.name} changed since. Cancel this payment and prepare it again.")
+      end
+    end
+
     # Where the vendor may be paid from here, or nil while that is not settled.
     private def payable_account(vendor : Vendor) : VendorAccount?
       account = @books.vendor_account(vendor.id, VendorAccountStatus::CONFIRMED)

@@ -8,6 +8,8 @@ module Northstar
 
     # A bank file holds more, and nobody looks through more than this before releasing it.
     MOST = 100
+    # Ten digits are all the format has room for.
+    MOST_IN_A_FILE = 99_999_999_99_i64
 
     NOT_SET_UP = {
       PaymentWay::FILE  => "Set up the bank file under Settings first.",
@@ -16,7 +18,7 @@ module Northstar
 
     def call(id : String, way : PaymentWay, payables : Array(Payable)) : PaymentRuns::ChangeResponse
       check(id, way, payables)
-      items = payables.map { |payable| item(payable) }
+      items = payables.map { |payable| item(payable, way) }
       run = PaymentRun.new(
         id: id, number: @books.last_run_number + 1, way: way, status: PaymentRunStatus::PREPARED, prepared_by: @actor_id, prepared_at: @now,
         released_at: nil, pay_on: nil, sent_on: nil, items: items, revision: 1,
@@ -33,10 +35,10 @@ module Northstar
       Northstar.refuse("stale", "This payment was prepared already.") if @books.payment_run(id)
     end
 
-    private def item(payable : Payable) : PaymentItem
+    private def item(payable : Payable, way : PaymentWay) : PaymentItem
       bill = @books.bill(payable.bill_id) || Northstar.refuse("not_found", "One of these bills does not exist.")
       vendor = @books.vendor(bill.vendor_id) || raise "Vendor #{bill.vendor_id} is missing"
-      check_bill(bill, "Bill #{bill.number} of #{vendor.name}", payable)
+      check_bill(bill, way, "Bill #{bill.number} of #{vendor.name}", payable)
       if number = @books.reserved_in(bill.id)
         Northstar.refuse("wrong_state", "This bill is in payment #{number}, which was not sent yet. Cancel that first.")
       end
@@ -47,12 +49,13 @@ module Northstar
       )
     end
 
-    private def check_bill(bill : Bill, name : String, payable : Payable) : Nil
+    private def check_bill(bill : Bill, way : PaymentWay, name : String, payable : Payable) : Nil
       Northstar.refuse("stale", "#{name} changed while you were looking. Review it again.") if bill.revision != payable.revision
       Northstar.refuse("wrong_state", "#{name} was taken back.") if bill.voided
       Northstar.refuse("invalid_input", "The amount must be above zero.") if payable.amount <= 0
       Northstar.refuse("overpaid", "Only #{Money.format(bill.due)} is still owed on bill #{bill.number}.") if payable.amount > bill.due
       Northstar.refuse("invalid_input", "#{name} is dated in the future.") if bill.bill_date > Dates.of(@now)
+      Northstar.refuse("invalid_input", "A bank file takes at most #{Money.format(MOST_IN_A_FILE)} for one bill.") if way.file? && payable.amount > MOST_IN_A_FILE
     end
   end
 end

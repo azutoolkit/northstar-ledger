@@ -294,9 +294,17 @@ module Northstar
       timestamptz :released_at, null: true
       date :pay_on, null: true
       date :sent_on, null: true
+      text :sealed_file, null: true
       integer :revision
       bigint :position, null: true
       primary_key [:org_id, :id]
+    end
+
+    table :bank_file_settings do
+      primary :org_id, Int64, auto_increment: false
+      text :sealed
+      text :saved_by
+      timestamptz :saved_at
     end
 
     table :payment_run_items do

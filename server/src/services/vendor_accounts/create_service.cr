@@ -10,6 +10,7 @@ module Northstar
 
     def call(vendor_id : String, holder : String, numbers : BankAccount, business : Bool) : VendorAccounts::ChangeResponse
       name = Names.clean(holder, LONGEST_HOLDER) || Northstar.refuse("invalid_input", "Write the name on the account, without a link.")
+      Northstar.refuse("invalid_input", "Write the name on the account in Latin letters, as banks do.") if BankFileWriter.plain(name).empty?
       Northstar.refuse("invalid_input", "This is not the routing number of a bank in the United States.") unless BankAccount.routing?(numbers.routing)
       Northstar.refuse("invalid_input", "An account number has 4 to 17 digits.") unless BankAccount.number?(numbers.number)
       change(vendor_id) do |books, vendor|

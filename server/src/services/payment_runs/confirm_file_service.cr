@@ -18,6 +18,7 @@ module Northstar
         entries << paid.entry
         item.copy_with(status: PaymentItemStatus::PAID, payment_id: paid.payment.id)
       end
+      @books.forget_payment_file(run)
       finish("confirm_file", run.copy_with(status: PaymentRunStatus::SENT, sent_on: on, items: items), entries)
     end
 

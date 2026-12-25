@@ -16,8 +16,7 @@ module Northstar
 
     # How the vendors of these books can be paid.
     def ways : Array(String)
-      # No bank ever sees what a sample writes.
-      organization.fixed_now ? [PaymentWay::FILE.to_s] : [] of String
+      bank_file_settings_row ? [PaymentWay::FILE.to_s] : [] of String
     end
 
     def payment_run(id : String) : PaymentRun?
@@ -70,6 +69,11 @@ module Northstar
         status: run.status.to_s, released_at: run.released_at, pay_on: run.pay_on, sent_on: run.sent_on, revision: run.revision,
       ).commit
       run.items.each { |item| save_payment_item(run.id, item) }
+    end
+
+    # Whoever finds the file later could still bring it to the bank.
+    def forget_payment_file(run : PaymentRun) : Nil
+      update(:payment_runs, run.id).set(sealed_file: nil).commit
     end
 
     def add_release(run_id : String, decision : Decision) : Nil

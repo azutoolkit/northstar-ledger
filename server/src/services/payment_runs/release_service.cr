@@ -18,17 +18,10 @@ module Northstar
       @books.add_release(run.id, release)
       run = run.copy_with(releases: run.releases + [release])
       return finish("release_payments", run) if run.releases.size < 2 && second_needed?(run)
-      finish("release_payments", run.copy_with(
-        status: PaymentRunStatus::RELEASED, released_at: @now, pay_on: run.way.file? ? BankingDays.after(Dates.of(@now)) : nil,
-      ))
-    end
-
-    private def check_accounts(run : PaymentRun) : Nil
-      run.items.select(&.open?).each do |item|
-        vendor = @books.vendor(item.vendor_id) || raise "Vendor #{item.vendor_id} is missing"
-        next if payable_account(vendor).try(&.id) == item.account_id
-        Northstar.refuse("bank_unverified", "The bank details of #{vendor.name} changed since. Cancel this payment and prepare it again.")
-      end
+      pay_on = BankingDays.after(Dates.of(@now)) if run.way.file?
+      released = finish("release_payments", run.copy_with(status: PaymentRunStatus::RELEASED, released_at: @now, pay_on: pay_on))
+      @books.keep_payment_file(run, PaymentRuns::WriteFileService.new(@books, @now).call(run, pay_on)) if pay_on
+      released
     end
 
     # Where only one person may release payments, that person is enough.
