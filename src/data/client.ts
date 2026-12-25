@@ -29,6 +29,8 @@ export interface Request {
   readonly key: string;
   readonly actorId: string;
   readonly command: Command;
+  /** From an authenticator app. It is not part of the command, because a command is remembered. */
+  readonly code?: string;
 }
 
 interface Asked {

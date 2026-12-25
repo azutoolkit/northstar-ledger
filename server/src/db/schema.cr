@@ -276,8 +276,49 @@ module Northstar
       text :entry_id
       text :bank_line_id, null: true
       text :reversal_id, null: true
+      text :via, null: true
+      date :returned_on, null: true
+      text :returned_line_id, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
+    end
+
+    table :payment_runs do
+      bigint :org_id
+      text :id
+      integer :number
+      text :way
+      text :status
+      text :prepared_by
+      timestamptz :prepared_at
+      timestamptz :released_at, null: true
+      date :pay_on, null: true
+      date :sent_on, null: true
+      integer :revision
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :payment_run_items do
+      bigint :org_id
+      text :run_id
+      text :bill_id
+      text :account_id
+      bigint :amount_cents
+      text :status
+      text :payment_id, null: true
+      text :reason, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :run_id, :bill_id]
+    end
+
+    table :payment_releases do
+      bigint :org_id
+      text :run_id
+      text :person_id
+      timestamptz :released_at
+      bigint :position, null: true
+      primary_key [:org_id, :run_id, :person_id]
     end
 
     table :invoices do

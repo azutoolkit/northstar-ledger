@@ -55,7 +55,7 @@ interface Ledger {
   readonly mayChange: boolean;
   readonly reload: () => void;
   /** Checks the command against the books on screen, shows its result at once, and sends it. */
-  readonly run: (command: Command) => Result<Outcome>;
+  readonly run: (command: Command, code?: string) => Result<Outcome>;
   /** What a command would do, or why it would be refused, without doing it. */
   readonly preview: (command: Command) => Result<Outcome>;
   readonly past: HistoryState;
@@ -202,14 +202,14 @@ function LedgerState({ client, actorId, mayChange, onProblem, children }: Ledger
   }, [books, actorId]);
 
   const run = useCallback(
-    (command: Command): Result<Outcome> => {
+    (command: Command, code?: string): Result<Outcome> => {
       const { books, actorId } = onScreen.current;
       if (!books) return fail("not_found", "The books are still loading.");
       const applied = applyCommand(books, command, { actorId, now: now() });
       if (!applied.ok) return applied;
       const subject = subjectOf(command);
       if (subject) setSubjects((current) => [subject, ...current.filter((other) => !sameRef(other, subject))].slice(0, SUBJECTS_AT_HAND));
-      mutate({ key: crypto.randomUUID(), actorId, command });
+      mutate({ key: crypto.randomUUID(), actorId, command, ...(code ? { code } : {}) });
       return ok(applied.value.outcome);
     },
     [mutate],

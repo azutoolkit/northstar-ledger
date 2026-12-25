@@ -8,6 +8,24 @@ module Northstar
       bill
     end
 
+    # A bill in a payment that may still be sent would be paid twice.
+    private def check_free(bill : Bill, code : String = "wrong_state") : Nil
+      return unless number = @books.reserved_in(bill.id)
+      Northstar.refuse(code, "This bill is in payment #{number}, which was not sent yet. Cancel that first.")
+    end
+
+    # The money is on its way, and the bank does not show it yet. `id` also keeps it from being posted twice.
+    private def pay(bill : Bill, amount : Cents, on : Day, id : String, via : PaymentWay? = nil) : Bills::ChangeResponse
+      vendor = @books.vendor(bill.vendor_id).try(&.name) || "Unknown vendor"
+      entry = journal.post EntryDraft.new(
+        posting_date: on, source: Source.new(type: SourceType::BILL_PAYMENT, id: bill.id), description: "Payment to #{vendor}, bill #{bill.number}",
+        lines: [JournalLine.debit("2010", amount), JournalLine.credit("2020", amount)], idempotency_key: id,
+      )
+      payment = BillPayment.new(id: id, bill_id: bill.id, on: on, amount: amount, entry_id: entry.id, bank_line_id: nil, via: via)
+      @books.add_bill_payment(payment)
+      Bills::ChangeResponse.new(did: "record_bill_payment", bill: store(bill, bill.paid + amount), payment: payment, entry: entry)
+    end
+
     private def store(bill : Bill, paid : Cents) : Bill
       changed = bill.copy_with(paid: paid, revision: bill.revision + 1)
       @books.save_bill(changed)

@@ -14,7 +14,7 @@ module Northstar
         periods = books.periods
         selection = Selection.new(org_id)
         selection.add_open_work(books.now, periods.find(&.status.open?))
-        snapshot(books, periods, slice(org_id, selection))
+        snapshot(books, periods, slice(org_id, selection), books.now - Books::PAYMENTS_AT_HAND)
       end
     end
 
@@ -24,7 +24,7 @@ module Northstar
         books = Books.view(org_id, &.itself)
         selection = Selection.new(org_id)
         Selection::List.each { |list| selection.add(list, "TRUE") }
-        snapshot(books, books.periods, slice(org_id, selection))
+        snapshot(books, books.periods, slice(org_id, selection), Time::UNIX_EPOCH)
       end
     end
 
@@ -69,7 +69,7 @@ module Northstar
       DATABASE.transaction(isolation: :repeatable_read, read_only: true) { yield } || raise "The books could not be read"
     end
 
-    private def snapshot(books : Books, periods : Array(Period), slice : Slice) : Snapshot
+    private def snapshot(books : Books, periods : Array(Period), slice : Slice, since : Time) : Snapshot
       org_id = books.org_id
       Snapshot.new(
         company: books.organization.name,
@@ -91,6 +91,9 @@ module Northstar
         bank_lines: slice.bank_lines,
         card_batches: slice.card_batches,
         bill_payments: slice.bill_payments,
+        ways: books.ways,
+        payment_runs: books.payment_runs(since),
+        last_run: books.last_run_number,
         payouts: slice.payouts,
         movements: slice.movements,
         documents: unfinished_documents(org_id),

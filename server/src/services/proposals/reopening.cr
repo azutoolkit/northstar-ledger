@@ -39,6 +39,9 @@ module Northstar
       end
       Northstar.refuse("not_reversible", "This entry was already reversed.") if @books.reversal_of(entry.id)
       bill = @books.bill(entry.source.id) || Northstar.refuse("not_found", "The bill behind this entry is missing.")
+      if number = @books.reserved_in(bill.id)
+        Northstar.refuse("not_reversible", "This bill is in payment #{number}, which was not sent yet. Cancel that first.")
+      end
       Northstar.refuse("not_reversible", "This bill has been paid. Take the payment back first.") if bill.paid > 0
       bill
     end

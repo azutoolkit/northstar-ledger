@@ -4,8 +4,9 @@ import { type Bill, type Books, GROWING, type Proposal, type Slice, amountDue } 
 import { type IsoDate, addDays } from "./calendar";
 import { monthToClose } from "./closing";
 import { invoiceDue } from "./invoices";
-import { lastLike } from "./matching";
+import { lastLike, returnable } from "./matching";
 import { newestFirst, placeOfBill } from "./order";
+import type { PaymentRun } from "./payment-runs";
 import { addedAlongside, duplicateOf, recentBills, similarBills, similarProposals } from "./policy";
 
 export type { Slice } from "./books";
@@ -113,7 +114,7 @@ class Selection {
     this.add("journal", this.books.journal.filter((entry) => posted.has(entry.id)));
     this.add("invoices", this.books.invoices.filter((invoice) => invoice.payments.some(isSettled)));
     this.add("cardBatches", this.books.cardBatches.filter(isSettled));
-    this.addPaidBills(this.books.billPayments.filter(isSettled));
+    this.addPaidBills(this.books.billPayments.filter((payment) => isSettled(payment) || ids.has(payment.returnedLineId ?? "")));
     this.addPayouts(this.books.payouts.filter(isSettled));
   }
 
@@ -184,6 +185,10 @@ function billsAroundClosing(books: Books): readonly Bill[] {
   return [...months.values()].flatMap((bills) => bills.slice(0, 1));
 }
 
+const DAYS_OF_PAYMENTS = 90;
+const isRecent = ({ status, preparedAt }: PaymentRun, now: string): boolean =>
+  status === "PREPARED" || status === "RELEASED" || Date.parse(preparedAt) >= Date.parse(now) - DAYS_OF_PAYMENTS * 24 * 3_600_000;
+
 /** The part of the books that matters now. */
 export function workingSet(books: Books, now: string): Books {
   const since = new Date(Date.parse(now) - HOURS_AT_HAND * 3_600_000).toISOString();
@@ -201,11 +206,12 @@ export function workingSet(books: Books, now: string): Books {
   });
   selection.add("cardBatches", books.cardBatches.filter(isWaiting));
   selection.addPaidBills(books.billPayments.filter(isWaiting));
+  selection.addPaidBills(unmatched.flatMap((line) => returnable(books, line)));
   selection.addPayouts([...waitingPayouts(books), ...payoutsWithRest(books)]);
   selection.addMovements(books.movements.filter(({ bankLineId }) => bankLineId === undefined));
   selection.add("bills", billsAroundClosing(books));
   selection.add("bankLines", unmatched.flatMap((line) => lastLike(books, line) ?? []));
-  return { ...books, ...selection.slice };
+  return { ...books, ...selection.slice, paymentRuns: books.paymentRuns.filter((run) => isRecent(run, now)) };
 }
 
 /** Lays more of the same books over a part of them. What both have is taken from the part, which is newer. */

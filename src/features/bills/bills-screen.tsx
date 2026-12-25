@@ -1,18 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useHistory, useOpened } from "@/data/use-ledger";
+import { useHistory, useLedger, useOpened } from "@/data/use-ledger";
 import { type Bill, type Books, amountDue, findById, vendorName } from "@/ledger/books";
 import { type History, rowsOf } from "@/ledger/history";
 import { sumBy } from "@/ledger/money";
 import { useActions } from "@/features/command/actions";
+import { PayBills } from "@/features/payments/pay-bills";
 import { DocumentRow } from "@/features/shared/document-row";
+import { BUTTON_LINK } from "@/features/shared/link-style";
 import { Missing } from "@/features/shared/missing";
 import { Money } from "@/features/shared/money";
 import { More } from "@/features/shared/more";
 import { Page } from "@/features/shared/page";
 import { useOpenItem } from "@/features/shared/use-open-item";
 import { useRowFocus } from "@/features/shared/use-row-focus";
+import { Button } from "@/ui/button";
 import { Segmented } from "@/ui/field";
 import { Drawer } from "@/ui/sheet";
 import { EmptyState } from "@/ui/states";
@@ -37,15 +41,33 @@ const HISTORY = {
 
 export function BillsScreen() {
   const [filter, setFilter] = useState<Filter>("unpaid");
+  const { mayChange } = useLedger();
+  const item = useOpenItem("bill", "pay");
   return (
-    <Page title="Bills" aside={<Segmented label="Show bills" value={filter} options={FILTERS} onChange={setFilter} />}>
-      {(books) => <Bills books={books} filter={filter} />}
+    <Page
+      title="Bills"
+      aside={
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented label="Show bills" value={filter} options={FILTERS} onChange={setFilter} />
+          <Link href="/payments" className={BUTTON_LINK}>Payments</Link>
+          {mayChange && <Button onClick={() => item.open("bills", "pay")}>Pay bills</Button>}
+        </div>
+      }
+    >
+      {(books) => <Bills books={books} filter={filter} item={item} mayPay={mayChange} />}
     </Page>
   );
 }
 
-function Bills({ books, filter }: { readonly books: Books; readonly filter: Filter }) {
-  const { id: openId, open, close } = useOpenItem("bill");
+interface BillsProps {
+  readonly books: Books;
+  readonly filter: Filter;
+  readonly item: ReturnType<typeof useOpenItem<"bill" | "pay">>;
+  readonly mayPay: boolean;
+}
+
+function Bills({ books, filter, item: { name, id, open, close }, mayPay }: BillsProps) {
+  const openId = name === "bill" ? id : null;
   const past = useHistory(HISTORY[filter]);
   const bills = useMemo(() => {
     const history = HISTORY[filter];
@@ -88,8 +110,8 @@ function Bills({ books, filter }: { readonly books: Books; readonly filter: Filt
         </ul>
       )}
       <More past={past} />
-      <Drawer open={openId !== null} onClose={close} onClosed={restore}>
-        {bill ? <BillDetails key={`${bill.id}-${bill.revision}`} books={books} bill={bill} /> : <Missing state={state} title="This bill does not exist" />}
+      <Drawer open={openId !== null || (name === "pay" && mayPay)} onClose={close} onClosed={restore}>
+        {name === "pay" && id ? <PayBills key={id} books={books} first={id} /> : bill ? <BillDetails key={`${bill.id}-${bill.revision}`} books={books} bill={bill} /> : <Missing state={state} title="This bill does not exist" />}
       </Drawer>
     </>
   );

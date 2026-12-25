@@ -47,6 +47,9 @@ module Northstar
       add_habits lines
       add List::CardBatches, WAITING
       add_paid_bills "#{WAITING} AND #{STANDS}"
+      add_paid_bills <<-SQL, lines
+        id IN (SELECT payment.id FROM bank_lines line JOIN bill_payments payment ON #{Books::RETURNABLE} WHERE line.org_id = $1 AND line.id = ANY($2))
+        SQL
       add_payouts found(List::Payouts, "(#{WAITING} AND status = 'SENT') OR (bank_line_id IS NOT NULL AND left_cents <> 0 AND passed_on IS NULL)")
       add_movements found(List::Movements, WAITING)
       add_bills_around(closing) if closing
@@ -123,7 +126,7 @@ module Northstar
         SQL
       add List::Invoices, "id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND bank_line_id = ANY($2) AND #{STANDS})", ids
       add List::CardBatches, "bank_line_id = ANY($2)", ids
-      add_paid_bills "bank_line_id = ANY($2) AND #{STANDS}", ids
+      add_paid_bills "(bank_line_id = ANY($2) OR returned_line_id = ANY($2)) AND #{STANDS}", ids
       add_payouts found(List::Payouts, "bank_line_id = ANY($2)", ids)
     end
 

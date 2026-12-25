@@ -54,6 +54,13 @@ module Northstar
       end
     end
 
+    # As it was prepared, then as it is.
+    private def add_payment_run(books : Books, run : PaymentRun) : Nil
+      books.add_payment_run(run)
+      run.releases.each { |release| books.add_release(run.id, release) }
+      books.save_payment_run(run)
+    end
+
     private def add_period(org_id : Int64, period : Period) : Nil
       DATABASE.insert.into(:accounting_periods)
         .values(org_id: org_id, start_date: period.start, end_date: period.end, status: PeriodStatus::OPEN.to_s).commit
@@ -71,6 +78,7 @@ module Northstar
       snapshot.proposals.each { |proposal| books.add_proposal(proposal) }
       snapshot.card_batches.each { |batch| books.add_card_batch(batch) }
       snapshot.bill_payments.each { |payment| books.add_bill_payment(payment) }
+      snapshot.payment_runs.each { |run| add_payment_run(books, run) }
       # A made-up one is known outside by the id it has here.
       snapshot.payouts.each { |payout| books.add_payout(payout, outside_id: payout.id, account_id: "sample") }
       snapshot.invoices.each do |invoice|

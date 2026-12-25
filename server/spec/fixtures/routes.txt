@@ -65,6 +65,10 @@ POST /v1/opening/list owner forbidden 2097152
 POST /v1/opening/take-back owner forbidden 65536
 POST /v1/password viewer forbidden 16384
 POST /v1/password-resets public  16384
+POST /v1/payment-runs bookkeeper forbidden 65536
+POST /v1/payment-runs/:id/cancel bookkeeper forbidden 65536
+POST /v1/payment-runs/:id/confirm bookkeeper forbidden 65536
+POST /v1/payment-runs/:id/release bookkeeper forbidden 65536
 POST /v1/people owner forbidden 65536
 POST /v1/people/:id/invitation owner forbidden 65536
 POST /v1/periods/:start/lock bookkeeper forbidden 65536

@@ -5,6 +5,7 @@ import { invoiceNumber } from "./invoices";
 import { type JournalLine, balanceOf, credit, debit } from "./journal";
 import type { Service } from "./payouts";
 import { type Cents, ZERO, cents, subtract, sumBy } from "./money";
+import type { Way } from "./payment-runs";
 
 /** What a bank line turned out to be. */
 export type BankMatch =
@@ -16,6 +17,8 @@ export type BankMatch =
   | { readonly kind: "bills"; readonly allocations: readonly { readonly billId: string; readonly amount: Cents }[] }
   /** Everything in a payout of a service. */
   | { readonly kind: "payout"; readonly payoutId: string }
+  /** A payment to a vendor that did not arrive. */
+  | { readonly kind: "returned"; readonly paymentId: string }
   /** Something with no document, such as a bank fee. */
   | { readonly kind: "account"; readonly account: AccountCode }
   /** The bank took a line back, and the two undo each other. Both carry this, and nothing is posted. */
@@ -60,6 +63,12 @@ export interface BillPayment {
   readonly amount: Cents;
   readonly entryId: string;
   readonly bankLineId?: string;
+  /** How it was sent from here. Missing for one that was only written down. */
+  readonly via?: Way;
+  /** The day it came back. It pays nothing any more, and stays as part of what happened. */
+  readonly returnedOn?: IsoDate;
+  /** The bank line that brought it back. */
+  readonly returnedLineId?: string;
 }
 
 /** Money that has left one side and not yet shown up at the bank. */

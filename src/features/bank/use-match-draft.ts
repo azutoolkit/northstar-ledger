@@ -6,12 +6,12 @@ import { ACCOUNTS, type AccountCode } from "@/ledger/accounts";
 import { type BankLine, type BankMatch, type ClearingItem, counterpartOf, shortfallOf, sideOf, sizeOf, waitingItems } from "@/ledger/bank";
 import type { Books } from "@/ledger/books";
 import { combinedLines } from "@/ledger/journal";
-import { allocate, isPlausibleFee, openDocuments, paying, suggestMatch } from "@/ledger/matching";
+import { allocate, isPlausibleFee, openDocuments, paying, returnable, suggestMatch } from "@/ledger/matching";
 import { type Cents, subtract, sumBy } from "@/ledger/money";
 import { waitingPayouts } from "@/ledger/payouts";
 import type { BankCommand } from "@/ledger/reconciling";
 
-export type Kind = "clearing" | "payout" | "documents" | "account" | "cancel";
+export type Kind = "clearing" | "payout" | "documents" | "returned" | "account" | "cancel";
 
 const kindOf = ({ kind }: BankMatch): Kind => (kind === "invoices" || kind === "bills" ? "documents" : kind);
 
@@ -42,9 +42,12 @@ export function useMatchDraft(books: Books, line: BankLine) {
   const counterpart = useMemo(() => counterpartOf(books, line), [books, line]);
   const payouts = useMemo(() => waitingPayouts(books).filter(({ amount }) => amount > 0 === line.amount > 0), [books, line]);
 
+  const returns = useMemo(() => returnable(books, line), [books, line]);
+
   const [kind, setKind] = useState<Kind>(suggested ? kindOf(suggested) : counterpart && line.takesBack ? "cancel" : items.length > 0 ? "clearing" : "account");
   const [itemIds, setItemIds] = useState<readonly string[]>(suggested?.kind === "clearing" ? suggested.itemIds : []);
   const [payoutId, setPayoutId] = useState(suggested?.kind === "payout" ? suggested.payoutId : "");
+  const [returnedId, setReturnedId] = useState(suggested?.kind === "returned" ? suggested.paymentId : "");
   const [documentIds, setDocumentIds] = useState(documentsIn(suggested));
   const [account, setAccount] = useState<AccountCode | "">(suggested?.kind === "account" ? suggested.account : "");
   const [acceptFee, setAcceptFee] = useState(suggested?.kind === "clearing" && suggested.acceptFee);
@@ -56,6 +59,7 @@ export function useMatchDraft(books: Books, line: BankLine) {
     clearing: { kind: "clearing", itemIds: chosenItems.map((item) => item.id), acceptFee } as const,
     payout: payoutId === "" ? null : ({ kind: "payout", payoutId } as const),
     documents: paying(line, allocations),
+    returned: returnedId === "" ? null : ({ kind: "returned", paymentId: returnedId } as const),
     account: account === "" ? null : ({ kind: "account", account } as const),
     cancel: counterpart ? ({ kind: "cancel", lineId: counterpart.id } as const) : null,
   }[kind];
@@ -65,7 +69,7 @@ export function useMatchDraft(books: Books, line: BankLine) {
   const entries = result?.ok && result.value.kind === "bank" ? result.value.entries : [];
 
   return {
-    kind, setKind, counterpart, items, payouts, payoutId, setPayoutId, documents, allocations, itemIds, documentIds, account, acceptFee, setAcceptFee,
+    kind, setKind, counterpart, items, payouts, payoutId, setPayoutId, returns, returnedId, setReturnedId, documents, allocations, itemIds, documentIds, account, acceptFee, setAcceptFee,
     toggleItem: (id: string) => setItemIds(toggled(itemIds, id)),
     toggleDocument: (id: string) => setDocumentIds(toggled(documentIds, id)),
     chooseAccount: (code: string) => setAccount(ACCOUNTS.find((candidate) => candidate.code === code)?.code ?? ""),

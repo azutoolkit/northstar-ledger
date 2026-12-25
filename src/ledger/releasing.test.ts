@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+import { NOW, TODAY } from "@/data/clock";
+import { payableBills, paymentBooks } from "@/data/payment-books";
+import { sampleBooks } from "@/data/seed";
+import { type Books, amountDue, findById } from "./books";
+import { addDays } from "./calendar";
+import { disagreements } from "./closing";
+import { type Command, applyCommand } from "./commands";
+import { balanceOf } from "./journal";
+import { suggestMatch } from "./matching";
+import { type Cents, cents } from "./money";
+import { needsSecond, totalOf } from "./payment-runs";
+import { workingSet } from "./working-set";
+
+const HOUR = 3_600_000;
+const later = (hours: number): string => new Date(Date.parse(NOW) + hours * HOUR).toISOString();
+
+const run = (books: Books, command: Command, actorId = "elena", now: string = NOW) => applyCommand(books, command, { actorId, now });
+const must = (books: Books, command: Command, actorId?: string, now?: string): Books => {
+  const result = run(books, command, actorId, now);
+  if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+  return result.value.books;
+};
+const refusal = (books: Books, command: Command, actorId?: string) => {
+  const result = run(books, command, actorId);
+  return result.ok ? "nothing" : result.error.message;
+};
+
+const LIMIT = cents(500_00);
+const sample = must(sampleBooks(), { type: "change_policy", changes: { dualApprovalAbove: LIMIT } });
+const [first, second] = payableBills(sample).filter((bill) => amountDue(bill) >= 400_00);
+if (!first || !second) throw new Error("The sample has too few bills to pay");
+
+const prepare = (runId: string, billId: string, amount: Cents): Command => ({ type: "prepare_payments", runId, way: "FILE", payments: [{ billId, revision: findById(sample.bills, billId)?.revision ?? 0, amount }] });
+const release = (runId: string, revision = 1): Command => ({ type: "release_payments", runId, revision });
+const statusOf = (books: Books, id: string) => findById(books.paymentRuns, id)?.status;
+
+describe("releasing a payment", () => {
+  it("takes one person up to the limit, and a second above it", () => {
+    const small = must(must(sample, prepare("a", first.id, LIMIT)), release("a"));
+    expect(statusOf(small, "a")).toBe("RELEASED");
+    const large = must(must(sample, prepare("a", first.id, cents(LIMIT + 1))), release("a"));
+    expect(statusOf(large, "a")).toBe("PREPARED");
+    expect(refusal(large, release("a", 2))).toBe("You already released this. It needs a second person.");
+    expect(statusOf(must(large, release("a", 2), "tom"), "a")).toBe("RELEASED");
+  });
+
+  it("counts together what one person released alone within a day, even when it was called off", () => {
+    let books = must(must(sample, prepare("a", first.id, cents(300_00))), release("a"));
+    books = must(must(books, { type: "cancel_payments", runId: "a", revision: 2 }), prepare("b", second.id, cents(300_00)));
+    const waiting = findById(books.paymentRuns, "b");
+    if (!waiting) throw new Error("It was not prepared");
+    expect(needsSecond(books, waiting, "elena", NOW)).toBe(true);
+    expect(needsSecond(books, waiting, "tom", NOW)).toBe(false);
+    expect(needsSecond(books, waiting, "elena", later(23))).toBe(true);
+    expect(needsSecond(books, waiting, "elena", later(24))).toBe(false);
+  });
+
+  it("is enough from the only person who may", () => {
+    const alone: Books = { ...sample, people: sample.people.map((person) => (person.id === "elena" ? person : { ...person, access: "VIEWER" })) };
+    expect(statusOf(must(must(alone, prepare("a", first.id, cents(LIMIT + 1))), release("a")), "a")).toBe("RELEASED");
+  });
+
+  it("stops when the vendor is paid somewhere else by now", () => {
+    const books = must(sample, prepare("a", first.id, cents(1_00)));
+    const moved: Books = { ...books, vendorAccounts: books.vendorAccounts.map((account) => (account.vendorId === first.vendorId ? { ...account, id: "another" } : account)) };
+    expect(refusal(moved, release("a"))).toMatch(/^The bank details of .* changed since\./);
+  });
+});
+
+describe("a bill in a payment", () => {
+  const books = must(sample, prepare("a", first.id, cents(1_00)));
+
+  it("is not paid twice, or taken back", () => {
+    const told = "This bill is in payment 1, which was not sent yet. Cancel that first.";
+    expect(refusal(books, prepare("b", first.id, cents(1_00)))).toBe(told);
+    expect(refusal(books, { type: "record_bill_payment", billId: first.id, revision: first.revision, amount: cents(1_00), on: TODAY })).toBe(told);
+    if (first.entryId) expect(refusal(books, { type: "reverse", entryId: first.entryId })).toBe(told);
+    const free = must(books, { type: "cancel_payments", runId: "a", revision: 1 });
+    expect(refusal(free, prepare("b", first.id, cents(1_00)))).toBe("nothing");
+  });
+
+  it("is paid once the file is at the bank", () => {
+    const sent = must(must(books, release("a")), { type: "confirm_file", runId: "a", revision: 2, on: TODAY });
+    expect(findById(sent.bills, first.id)?.paid).toBe(first.paid + 1_00);
+    expect(balanceOf(sent, "2020") - balanceOf(sample, "2020")).toBe(1_00);
+    expect(disagreements(sent)).toEqual([]);
+  });
+});
+
+describe("a payment that came back", () => {
+  const books = paymentBooks();
+  const back = findById(books.bankLines, "bank-back");
+  if (!back) throw new Error("The sample has no return");
+
+  it("is found by its amount and name, and never matched without a person", () => {
+    const suggested = suggestMatch(books, back);
+    expect(suggested).toMatchObject({ match: { kind: "returned" }, isExact: false });
+  });
+
+  it("is owed again, and the undo is refused once it was paid again", () => {
+    const match = suggestMatch(books, back)?.match;
+    if (match?.kind !== "returned") throw new Error("The return was not found");
+    const payment = findById(books.billPayments, match.paymentId);
+    const before = findById(books.bills, payment?.billId ?? "");
+    const returned = must(books, { type: "match_bank_line", lineId: back.id, revision: 1, match });
+    const bill = findById(returned.bills, before?.id ?? "");
+    if (!bill || !before) throw new Error("The bill is missing");
+    expect(bill.paid).toBe(before.paid - 101_00);
+    expect(findById(returned.paymentRuns, "run-earlier")?.items.map(({ status }) => status)).toEqual(["RETURNED", "PAID"]);
+    expect(disagreements(returned)).toEqual([]);
+    const undo: Command = { type: "unmatch_bank_line", lineId: back.id, revision: 2 };
+    expect(findById(must(returned, undo).bills, bill.id)?.paid).toBe(before.paid);
+    const again = must(returned, { type: "record_bill_payment", billId: bill.id, revision: bill.revision, amount: amountDue(bill), on: TODAY });
+    expect(refusal(again, undo)).toMatch(/was paid again or taken back since, so this payment stays returned\.$/);
+  });
+
+  it("matches a file that the bank shows as one line", () => {
+    const line = findById(books.bankLines, "bank-several");
+    const paid = findById(books.paymentRuns, "run-several");
+    if (!line || !paid) throw new Error("The sample has no such file");
+    expect(-line.amount).toBe(totalOf(paid));
+    expect(suggestMatch(books, line)).toMatchObject({ match: { kind: "clearing", itemIds: paid.items.map(({ paymentId }) => paymentId) }, isExact: true });
+  });
+
+  it("stays at hand for 90 days, and longer while it is open", () => {
+    const after = new Date(Date.parse(`${addDays(TODAY, 91)}T12:00:00Z`)).toISOString();
+    expect(workingSet(books, after).paymentRuns.map(({ id }) => id)).toEqual(["run-released", "run-waiting"]);
+  });
+});

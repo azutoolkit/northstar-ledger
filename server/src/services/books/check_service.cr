@@ -41,8 +41,20 @@ module Northstar
 
     MISPAID = <<-SQL
       SELECT bill.id FROM bills bill WHERE bill.org_id = $1 AND bill.paid_cents <> (
-        SELECT COALESCE(SUM(amount_cents), 0) FROM bill_payments WHERE org_id = bill.org_id AND bill_id = bill.id AND reversal_id IS NULL
+        SELECT COALESCE(SUM(amount_cents), 0) FROM bill_payments WHERE org_id = bill.org_id AND bill_id = bill.id AND reversal_id IS NULL AND returned_on IS NULL
       ) ORDER BY bill.id
+      SQL
+
+    # What a payment run says of its payments is what the books say of them.
+    MISSENT = <<-SQL
+      SELECT DISTINCT item.run_id FROM payment_run_items item JOIN payment_runs run ON run.org_id = item.org_id AND run.id = item.run_id
+      LEFT JOIN bill_payments payment ON payment.org_id = item.org_id AND payment.id = item.payment_id
+      WHERE item.org_id = $1 AND (
+        (item.status = 'PAID') <> COALESCE(payment.reversal_id IS NULL AND payment.returned_on IS NULL AND payment.id IS NOT NULL, FALSE) OR
+        payment.amount_cents <> item.amount_cents OR payment.bill_id <> item.bill_id OR
+        (payment.id IS NOT NULL AND payment.via IS DISTINCT FROM run.way) OR
+        (item.status = 'OPEN' AND run.status = 'CANCELLED') OR (item.status = 'DROPPED' AND run.status <> 'CANCELLED')
+      ) ORDER BY 1
       SQL
 
     # What came in and was not kept must be what went out or stayed.
@@ -92,6 +104,7 @@ module Northstar
         found << "#{Chart.find(account).name} is #{Money.format(balance)}, and its documents come to #{Money.format(expected)}"
       end
       found.concat ids(MISPAID, org_id).map { |id| "Bill #{id} does not agree with its payments" }
+      found.concat ids(MISSENT, org_id).map { |id| "Payment #{id} does not agree with what is in it" }
       found.concat ids(MISPAID_OUT, org_id).map { |id| "Payout #{id} does not agree with what is in it" }
       found.concat ids(MISCANCELLED, org_id).map { |id| "Bank line #{id} does not agree with the one it undoes" }
       found.concat ids(MISKEPT, org_id).map { |code| "The kept balance of #{Chart.find(code).name} is not the sum of its lines" }

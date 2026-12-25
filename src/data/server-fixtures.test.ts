@@ -21,6 +21,8 @@ import { sampleBooks } from "./seed";
 import { serviceBooks } from "./service-books";
 import { ServiceWalker } from "./service-walker";
 import { BankWalker } from "./bank-walker";
+import { paymentBooks } from "./payment-books";
+import { PaymentWalker } from "./payment-walker";
 import { takenBackBooks } from "./taken-back-books";
 import { Walker } from "./walker";
 
@@ -36,6 +38,9 @@ const SERVICE_WALKS = "../../server/spec/fixtures/service-walks.json";
 
 /** The same from a company whose bank took lines back. */
 const BANK_WALKS = "../../server/spec/fixtures/bank-walks.json";
+
+/** The same from a company that pays its vendors. */
+const PAYMENT_WALKS = "../../server/spec/fixtures/payment-walks.json";
 
 /** The same span of the sample's journal, as both sides write it for a spreadsheet. */
 const JOURNAL_FILE = "../../server/spec/fixtures/journal.csv";
@@ -61,12 +66,13 @@ const bankFile = (count: number, balanced: boolean): BankFile => ({
 const WALK_COUNT = 18;
 const SERVICE_WALK_COUNT = 9;
 const BANK_WALK_COUNT = 6;
+const PAYMENT_WALK_COUNT = 12;
 const STEPS = 60;
 const JUDGE_EVERY = 10;
 
 /** Only what differs from the start, so the file stays small enough to read. */
 function changes(from: Books, to: Books, rows: readonly Row[]) {
-  const LISTS = ["vendors", ...rows, "customers"] as const;
+  const LISTS = ["vendors", ...rows, "customers", "paymentRuns"] as const;
   const before = new Map<string, string>();
   for (const list of LISTS) for (const item of from[list]) before.set(`${list}/${item.id}`, JSON.stringify(item));
   const policy = JSON.stringify(from.policy) === JSON.stringify(to.policy) ? {} : { policy: to.policy };
@@ -74,8 +80,8 @@ function changes(from: Books, to: Books, rows: readonly Row[]) {
   // Only a payment to a vendor that was taken back ever leaves.
   const kept = new Set(to.billPayments.map(({ id }) => id));
   const gone = from.billPayments.map(({ id }) => id).filter((id) => !kept.has(id));
-  const { balances, lastEntry, lastInvoice, bankBalance } = to;
-  return { ...policy, ...letterhead, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
+  const { balances, lastEntry, lastInvoice, lastRun, bankBalance } = to;
+  return { ...policy, ...letterhead, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, lastRun, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
 }
 type Row = keyof Slice;
 /** Without the lists that only a company with a payment service has, which would say the same in every step. */
@@ -207,5 +213,28 @@ describe("what the server is held to", () => {
     const cancelled = steps.filter((step) => "outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "cancel");
     expect(cancelled.length).toBeGreaterThan(5);
     await expect(`${JSON.stringify({ start, walks })}\n`).toMatchFileSnapshot(BANK_WALKS);
+  });
+
+  it("walks of a company that pays its vendors", async () => {
+    const start = paymentBooks();
+    const walks = Array.from({ length: PAYMENT_WALK_COUNT }, (_, index) => walk(index + 1, start, new PaymentWalker(index + 1), PLAIN));
+    const steps = walks.flatMap((each) => each.steps);
+    const reached = new Set(steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "payments" ? [`${step.type} ${step.outcome.run.status}`] : [])));
+    expect([...reached].sort()).toEqual([
+      "cancel_payments CANCELLED", "confirm_file SENT", "prepare_payments PREPARED", "release_payments PREPARED", "release_payments RELEASED",
+    ]);
+    const refusals = steps.flatMap((step) => ("error" in step ? [step.error.message.replace(/\d+(,\d+)*/g, "0")] : []));
+    const wanted = [
+      "This payment does not exist.", "This payment changed while you were looking. Review it again.", "One of these bills does not exist.", "The amount must be above zero.",
+      "Choose the bills to pay.", "Payments through Plaid are not set up.", "The same bill is chosen twice.", "This payment was prepared already.",
+      "This bill is in payment 0, which was not sent yet. Cancel that first.", "This payment does not wait to be released.", "You already released this. It needs a second person.",
+      "This was sent already.", "This was cancelled already.", "Only a released file can have been sent.", "A payment cannot be dated in the future.", "This is before the payment was released.",
+      "This payment came back already.", "Match the line that took this payment first.", "A payment on this line came back. Undo the match of its return first.",
+    ];
+    expect(wanted.filter((told) => !refusals.includes(told))).toEqual([]);
+    expect(refusals.some((told) => told.startsWith("Nobody has confirmed where "))).toBe(true);
+    const returned = steps.filter((step) => "outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "returned");
+    expect(returned.length).toBeGreaterThan(3);
+    await expect(`${JSON.stringify({ start, walks })}\n`).toMatchFileSnapshot(PAYMENT_WALKS);
   });
 });

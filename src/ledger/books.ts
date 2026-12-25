@@ -6,6 +6,7 @@ import type { Ledger } from "./journal";
 import type { Letterhead } from "./letterhead";
 import type { Movement, Payout } from "./payouts";
 import { type Cents, ZERO, subtract } from "./money";
+import type { PaymentRun, Way } from "./payment-runs";
 import type { VendorAccount } from "./vendor-accounts";
 
 export interface Person {
@@ -154,6 +155,12 @@ export interface Books extends Ledger {
   readonly bankLines: readonly BankLine[];
   readonly cardBatches: readonly CardBatch[];
   readonly billPayments: readonly BillPayment[];
+  /** How vendors can be paid from here. */
+  readonly ways: readonly Way[];
+  /** Those that are open, and what was sent lately. */
+  readonly paymentRuns: readonly PaymentRun[];
+  /** The number of the last one, or 0. */
+  readonly lastRun: number;
   readonly payouts: readonly Payout[];
   readonly movements: readonly Movement[];
   readonly documents: readonly IncomingDocument[];

@@ -10,6 +10,9 @@ module Northstar::Specs
   # The same, by a company whose bank took lines back.
   BANK_WALKS = JSON.parse(File.read("#{__DIR__}/fixtures/bank-walks.json"))
 
+  # The same, by a company that pays its vendors.
+  PAYMENT_WALKS = JSON.parse(File.read("#{__DIR__}/fixtures/payment-walks.json"))
+
   # What the walk changed, laid over what the company started with.
   private def self.expected(start : JSON::Any, changes : JSON::Any) : JSON::Any
     books = start.as_h.dup
@@ -40,7 +43,11 @@ module Northstar::Specs
       end
       lines = snapshot.bank_lines.map do |line|
         exact = Matching.exact(line, waiting, payouts, books)
-        exact ? json({id: line.id, exact: exact.id}) : json({id: line.id})
+        case exact
+        in Array  then json({id: line.id, exact: exact.first.id})
+        in Payout then json({id: line.id, exact: exact.id})
+        in Nil    then json({id: line.id})
+        end
       end
       {proposals: proposals, bankLines: lines}
     end
@@ -144,6 +151,15 @@ module Northstar::Specs
     BANK_WALKS["walks"].as_a.each do |walk|
       it "agree on every step of walk #{walk["seed"]} of a company whose bank took lines back", tags: ["walks", "part#{walk["seed"].as_i % 3}"] do
         start = BANK_WALKS["start"]
+        company = Company.new(Snapshot.from_json(start.to_json))
+        company.books.should eq start
+        follow(company, start, walk, LISTS)
+      end
+    end
+
+    PAYMENT_WALKS["walks"].as_a.each do |walk|
+      it "agree on every step of walk #{walk["seed"]} of a company that pays its vendors", tags: ["walks", "part#{walk["seed"].as_i % 3}"] do
+        start = PAYMENT_WALKS["start"]
         company = Company.new(Snapshot.from_json(start.to_json))
         company.books.should eq start
         follow(company, start, walk, LISTS)

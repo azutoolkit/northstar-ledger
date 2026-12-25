@@ -1,15 +1,17 @@
 import { type AccountCode, accountOf } from "./accounts";
-import { type BankLine, type BankMatch, type ClearingItem, type CreatedPayment, DIRECT_ACCOUNTS, clearingItems, counterpartOf, directLines, settlementLines, shortfallOf, sideOf, sizeOf } from "./bank";
-import { type Books, findById } from "./books";
+import { type BankLine, type BankMatch, type BillPayment, type ClearingItem, type CreatedPayment, DIRECT_ACCOUNTS, clearingItems, counterpartOf, directLines, settlementLines, shortfallOf, sideOf, sizeOf } from "./bank";
+import { type Bill, type Books, amountDue, findById } from "./books";
 import { type IsoDate, dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
 import { applyInvoiceCommand } from "./invoicing";
-import { type JournalEntry, type JournalLine, post, reversedLines } from "./journal";
+import { type JournalEntry, type JournalLine, credit, debit, post, reversedLines } from "./journal";
 import { checkOwnersLimit } from "./limits";
 import { MAX_FEE_PERCENT, isPlausibleFee } from "./matching";
-import { type Cents, ZERO, cents, formatMoney, subtract, sumBy } from "./money";
+import { type Cents, ZERO, add, cents, formatMoney, subtract, sumBy } from "./money";
 import { applyBillCommand } from "./paying";
+import { reservedIn, whyReserved } from "./payment-runs";
 import { type Payout, SERVICE_NAMES, contentsOf, feesIn, isUndecided, payoutLines } from "./payouts";
+import { noteReturn } from "./releasing";
 import { type Result, fail, ok } from "./result";
 
 interface OnLine {
@@ -216,6 +218,38 @@ function takeBack(books: Books, created: CreatedPayment, context: Context): Resu
   return applyBillCommand(books, { type: "reverse_bill_payment", billId: created.billId, revision, paymentId }, context);
 }
 
+/** A payment to a vendor came back at the bank. The bill is owed again, and the payment stays as part of what happened. */
+function bringBack(books: Books, line: BankLine, paymentId: string, context: Context): Result<Settled> {
+  const payment = findById(books.billPayments, paymentId);
+  const bill = payment && findById(books.bills, payment.billId);
+  if (!payment || !bill) return fail("not_found", "This payment does not exist.");
+  if (payment.returnedOn) return fail("already_decided", "This payment came back already.");
+  if (payment.via === "PLAID") return fail("wrong_state", "What came back from this payment lies at Plaid.");
+  if (payment.bankLineId === undefined) return fail("wrong_state", "Match the line that took this payment first.");
+  if (payment.amount !== line.amount) return fail("unbalanced", `This payment was ${formatMoney(payment.amount)}, and the bank shows ${formatMoney(line.amount)}.`);
+  const posted = postLine(books, line, "SETTLEMENT", [debit("1010", payment.amount), credit("2010", payment.amount)], context);
+  if (!posted.ok) return posted;
+  const { books: after, entries } = posted.value;
+  return ok({ books: noteReturn(owing(after, bill, { ...payment, returnedOn: line.on, returnedLineId: line.id }, subtract(bill.paid, payment.amount)), payment.id, true), entries });
+}
+
+const owing = (books: Books, bill: Bill, payment: BillPayment, paid: Cents): Books => ({
+  ...books,
+  bills: books.bills.map((one) => (one.id === bill.id ? { ...bill, paid, revision: bill.revision + 1 } : one)),
+  billPayments: books.billPayments.map((one) => (one.id === payment.id ? payment : one)),
+});
+
+/** The payment arrived after all, unless the bill was paid some other way since. */
+function sendAgain(books: Books, returned: BillPayment): Result<Books> {
+  const { returnedOn: _on, returnedLineId: _line, ...payment } = returned;
+  const bill = findById(books.bills, payment.billId);
+  if (!bill) return fail("not_found", "The bill of this payment does not exist.");
+  const reserved = reservedIn(books, bill.id);
+  if (reserved) return fail("wrong_state", whyReserved(reserved));
+  if (payment.amount > amountDue(bill)) return fail("wrong_state", `Bill ${bill.number} was paid again or taken back since, so this payment stays returned.`);
+  return ok(noteReturn(owing(books, bill, payment, add(bill.paid, payment.amount)), payment.id, false));
+}
+
 function postDirect(books: Books, line: BankLine, account: AccountCode, context: Context): Result<Settled> {
   if (!DIRECT_ACCOUNTS.some(({ code }) => code === account)) {
     return fail("invalid_input", `${accountOf(account).name} only changes through its own documents.`);
@@ -245,6 +279,8 @@ function explain(books: Books, line: BankLine, how: BankMatch, context: Context)
       return payDocuments(books, line, "bill", how.allocations.map(({ billId, amount }) => ({ id: billId, amount })), context);
     case "payout":
       return settlePayout(books, line, how.payoutId, context);
+    case "returned":
+      return bringBack(books, line, how.paymentId, context);
     case "account":
       return postDirect(books, line, how.account, context);
     case "cancel":
@@ -285,6 +321,9 @@ function unmatch(books: Books, command: Extract<BankCommand, { type: "unmatch_ba
   }
   const settledPayout = books.payouts.find((payout) => payout.bankLineId === rest.id);
   if (settledPayout?.passedOn) return fail("wrong_state", "Undo the match of the payout after this one first.");
+  if (books.billPayments.some(({ bankLineId, returnedLineId }) => bankLineId === rest.id && returnedLineId !== undefined)) {
+    return fail("wrong_state", "A payment on this line came back. Undo the match of its return first.");
+  }
   const entry = findById(books.journal, made.entryIds.at(-1) ?? "");
   if (!entry) return fail("not_found", "The entry behind this match is missing.");
   const posted = post(
@@ -300,6 +339,12 @@ function unmatch(books: Books, command: Extract<BankCommand, { type: "unmatch_ba
   const settledIds = [...clearingItems(books), ...books.payouts, ...books.movements].filter((item) => item.bankLineId === rest.id).map((item) => item.id);
   let current = mark({ ...books, ...posted.value.ledger }, settledIds, undefined);
   if (settledPayout) current = passOn(current, settledPayout, false);
+  const returned = current.billPayments.find(({ returnedLineId }) => returnedLineId === rest.id);
+  if (returned) {
+    const sent = sendAgain(current, returned);
+    if (!sent.ok) return sent;
+    current = sent.value;
+  }
   const entries = [posted.value.entry];
   for (const created of made.createdPayments) {
     const undone = takeBack(current, created, context);

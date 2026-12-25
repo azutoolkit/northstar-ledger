@@ -5546,6 +5546,11 @@
    "bankLineId": "line-37"
   }
  ],
+ "ways": [
+  "FILE"
+ ],
+ "paymentRuns": [],
+ "lastRun": 0,
  "payouts": [],
  "movements": []
 }

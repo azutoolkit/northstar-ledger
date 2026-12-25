@@ -55,6 +55,14 @@ export function callFor(command: Command): Call {
       return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments`, body: { revision: command.revision, amount: command.amount, on: command.on } };
     case "reverse_bill_payment":
       return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments/${segment(command.paymentId)}/reverse`, body: { revision: command.revision } };
+    case "prepare_payments":
+      return { method: "POST", path: "/v1/payment-runs", body: { id: command.runId, way: command.way, payments: command.payments } };
+    case "release_payments":
+      return { method: "POST", path: `/v1/payment-runs/${segment(command.runId)}/release`, body: { revision: command.revision } };
+    case "cancel_payments":
+      return { method: "POST", path: `/v1/payment-runs/${segment(command.runId)}/cancel`, body: { revision: command.revision } };
+    case "confirm_file":
+      return { method: "POST", path: `/v1/payment-runs/${segment(command.runId)}/confirm`, body: { revision: command.revision, on: command.on } };
     default:
       return invoiceCall(command);
   }
@@ -125,7 +133,8 @@ const CODES = {
 } as const satisfies Record<LedgerErrorCode, true>;
 
 /** What only the server can refuse, in words meant for people. */
-const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement", "not_a_list", "too_many_attempts", "wrong_number"]);
+const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement", "not_a_list", "too_many_attempts", "wrong_number", "code_required", "wrong_code"]);
+const ABOUT_CODES = new Set(["code_required", "wrong_code"]);
 
 const isCode = (code: unknown): code is LedgerErrorCode => typeof code === "string" && Object.hasOwn(CODES, code);
 
@@ -221,18 +230,18 @@ export class HttpLedgerClient implements LedgerClient {
     return response.json();
   }
 
-  async execute({ key, actorId, command }: Request): Promise<Outcome> {
+  async execute({ key, actorId, command, code }: Request): Promise<Outcome> {
     const { method, path, body } = callFor(command);
-    return (await (await this.command(actorId, key, method, path, body)).json()) as Outcome;
+    return (await (await this.command(actorId, key, method, path, body, code)).json()) as Outcome;
   }
 
-  private async command(actorId: string, key: string, method: string, path: string, body: object): Promise<Response> {
-    const response = await this.send(actorId, method, path, { key, body: JSON.stringify(body) });
+  private async command(actorId: string, key: string, method: string, path: string, body: object, code?: string): Promise<Response> {
+    const response = await this.send(actorId, method, path, { key, body: JSON.stringify(body), ...(code ? { code } : {}) });
     if (!response.ok) throw await refusalIn(response);
     return response;
   }
 
-  private async send(actorId: string, method: string, path: string, command?: { key: string; body: string }): Promise<Response> {
+  private async send(actorId: string, method: string, path: string, command?: { key: string; body: string; code?: string }): Promise<Response> {
     if (!this.options.reachable()) throw new Unreachable();
     const response = await this.options
       .fetch(path, {
@@ -241,6 +250,7 @@ export class HttpLedgerClient implements LedgerClient {
           ...OURS,
           "X-Northstar-Person": actorId,
           ...(command ? { "Content-Type": "application/json", "Idempotency-Key": command.key } : {}),
+          ...(command?.code ? { "X-Northstar-Code": command.code } : {}),
         },
         ...(command ? { body: command.body } : {}),
         cache: "no-store",
@@ -248,7 +258,8 @@ export class HttpLedgerClient implements LedgerClient {
       .catch(() => {
         throw new Unreachable();
       });
-    if (response.status === 401) {
+    // A wrong code is refused with the same status, and ends no session.
+    if (response.status === 401 && !ABOUT_CODES.has((await errorIn(response.clone())).code)) {
       this.options.onSignedOut();
       throw new SignedOut();
     }

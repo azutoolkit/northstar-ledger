@@ -419,6 +419,9 @@ export function sampleBooks(): Books {
     bankLines: [],
     cardBatches: [],
     billPayments: [],
+    ways: ["FILE"],
+    paymentRuns: [],
+    lastRun: 0,
     payouts: [],
     movements: [],
   };

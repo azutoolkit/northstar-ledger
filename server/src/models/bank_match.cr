@@ -8,7 +8,7 @@ module Northstar
     include JSON::Serializable
     extend JsonText
 
-    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, bills: BillsMatch, payout: PayoutMatch, account: AccountMatch, cancel: CancelMatch}
+    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, bills: BillsMatch, payout: PayoutMatch, returned: ReturnedMatch, account: AccountMatch, cancel: CancelMatch}
   end
 
   # Money already in the books that was on its way.
@@ -48,6 +48,16 @@ module Northstar
     getter payout_id : String
 
     def initialize(@payout_id)
+    end
+  end
+
+  # A payment to a vendor that did not arrive.
+  struct ReturnedMatch < BankMatch
+    getter kind : String = "returned"
+    @[JSON::Field(key: "paymentId")]
+    getter payment_id : String
+
+    def initialize(@payment_id)
     end
   end
 
