@@ -71,6 +71,39 @@ module Northstar::Specs
       told(credit(company, actor: "tom", amount: 1_000_000)).should eq("done")
       told(credit(company, "vc-2", number: "CR-2", amount: 1_000_001)).should eq("done")
     end
+
+    it "counts with the others of its vendor from the last 30 days, whoever typed them" do
+      company = Company.new
+      told(credit(company, actor: "tom", amount: 600_000)).should eq("done")
+      second = -> { told(credit(company, "vc-2", number: "CR-2", amount: 400_001, actor: "tom")) }
+      second.call.should contain("only an owner may do this")
+      told(credit(company, "vc-3", vendorId: "quill", number: "CR-3", amount: 600_000, actor: "tom")).should eq("done")
+      since = ->(from : Time::Span) { Books.view(company.org_id) { |books| books.credits_typed_since("brightline", books.now + from) } }
+      {since.call(-1.day), since.call(1.day)}.should eq({600_000, 0})
+    end
+
+    it "keeps the day on its paper when that month is locked" do
+      posted = credit(Company.new, on: "2026-11-20")
+      {posted["credit"]["on"], posted["entry"]["postingDate"]}.should eq({"2026-11-20", "2026-12-24"})
+    end
+
+    it "pays out no money that came before it" do
+      company = Company.new
+      credit(company, on: "2026-12-22", amount: 64_000)
+      how = {kind: "refunded", allocations: [{creditId: "vc-1", amount: 64_000}]}
+      told(JSON.parse(company.send("/v1/bank-lines/line-40/match", {revision: 1, how: how}).body)).should eq("Credit CR-1 is dated after this money came.")
+    end
+
+    it "does not let several of them explain a large deposit without an owner" do
+      company = Company.new
+      credit(company, amount: 32_000)
+      credit(company, "vc-2", vendorId: "quill", number: "CR-2", amount: 32_000)
+      sql "UPDATE organizations SET dual_approval_above_cents = 50000 WHERE id = $1", company.org_id
+      how = {kind: "refunded", allocations: [{creditId: "vc-1", amount: 32_000}, {creditId: "vc-2", amount: 32_000}]}
+      match = ->(actor : String) { told(JSON.parse(company.send("/v1/bank-lines/line-40/match", {revision: 1, how: how}, actor: actor).body)) }
+      match.call("tom").should contain("only an owner may do this")
+      match.call("elena").should eq("done")
+    end
   end
 
   describe "A credit on a bill" do

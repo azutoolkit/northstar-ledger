@@ -7,7 +7,7 @@ import { type Command, applyCommand } from "./commands";
 import { cashAhead } from "./forecast";
 import { suggestMatch } from "./matching";
 import { type Cents, cents } from "./money";
-import { assess } from "./policy";
+import { assess, creditsLikeTyped } from "./policy";
 import { creditLeft } from "./vendor-credits";
 
 const sample = sampleBooks();
@@ -56,9 +56,42 @@ describe("a typed credit", () => {
     expect(told(sample, typed({ amount: cents(0) }))).toBe("The amount must be above zero.");
     expect(told(sample, typed({ account: "2010" }))).toBe("A credit cannot be charged to Accounts Payable.");
     expect(told(sample, typed({ on: "2026-12-26" }))).toBe("A credit cannot be dated in the future.");
-    expect(told(sample, typed({ on: "2026-11-20" }))).toContain("closed");
     expect(told(sample, typed({ vendorId: "tidewater", number: "cr-204" }))).toBe("Credit CR-204 is already in the books.");
     expect(told(sample, typed({ creditId: "credit-p-cascadia-credit-r2" }))).toBe("This credit cannot be entered again.");
+  });
+
+  it("keeps the day on its paper when that month is locked, and is posted today", () => {
+    const { outcome } = must(sample, typed({ on: "2026-11-20" }));
+    expect(outcome).toMatchObject({ credit: { on: "2026-11-20" }, entry: { postingDate: TODAY } });
+  });
+
+  it("counts with the others of its vendor, whoever typed them", () => {
+    const { books } = must(sample, typed({ amount: cents(600_000) }), "tom");
+    const second = typed({ creditId: "vc-2", number: "C-2", amount: cents(400_001) });
+    expect(told(books, second, "tom")).toBe("Above 10,000.00, only an owner may do this.");
+    expect(told(books, second, "elena")).toBe("done");
+    expect(told(books, { ...second, vendorId: "quill" } as Command, "tom")).toBe("done");
+  });
+
+  it("does not let several vendors' credits explain a large deposit without an owner", () => {
+    const line = { id: "big", on: TODAY, description: "DEPOSIT", amount: cents(1_200_000), revision: 1 };
+    const first = must({ ...sample, bankLines: [...sample.bankLines, line] }, typed({ amount: cents(600_000) }), "tom").books;
+    const { books } = must(first, typed({ creditId: "vc-2", vendorId: "quill", number: "C-2", amount: cents(600_000) }), "tom");
+    const match: Command = { type: "match_bank_line", lineId: "big", revision: 1, match: { kind: "refunded", allocations: [{ creditId: "vc-1", amount: cents(600_000) }, { creditId: "vc-2", amount: cents(600_000) }] } };
+    expect(told(books, match, "tom")).toBe("Above 10,000.00, only an owner may do this.");
+    expect(told(books, match, "elena")).toBe("done");
+  });
+
+  it("is not paid out before its day", () => {
+    const { books } = must(sample, typed({ amount: cents(64_000) }));
+    const match: Command = { type: "match_bank_line", lineId: "line-40", revision: 1, match: { kind: "refunded", allocations: [{ creditId: "vc-1", amount: cents(64_000) }] } };
+    expect(told(books, match)).toBe("Credit C-1 is dated after this money came.");
+  });
+
+  it("is told apart from one that looks the same", () => {
+    const like = (number: string, amount: number, billDate: string) => creditsLikeTyped(sample, "tidewater", { number, amount: cents(amount), billDate });
+    expect([like("CR 204", 1, TODAY), like("9", 18_650, "2026-12-16"), like("9", 18_650, TODAY), like("", 18_650, "2026-12-16")]).toEqual([["CR-204"], ["CR-204"], [], []]);
+    expect(creditsLikeTyped(sample, "cascadia", { number: "cm 412", amount: cents(1), billDate: TODAY })).toEqual(["CM-412"]);
   });
 
   it("is for an owner above the limit", () => {

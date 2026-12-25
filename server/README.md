@@ -121,7 +121,8 @@ bill was split. If the lines do not add up to the total, there is no split. A cr
 **Credits from vendors.** `POST /v1/vendor-credits` records one that was typed in. A credit debits 2010 and credits the account it was
 bought on. Using it on a bill posts nothing, because both are in 2010: `vendor_credit_uses` holds what was used where, and
 PostgreSQL refuses more than is left of the credit or owed on the bill. What the vendor pays out instead is a match of the bank line
-(`refunded`). A credit that was used cannot be voided, nor a bill that has one on it.
+(`refunded`). Above the limit a typed credit is for an owner, together with what was typed in for that vendor in the last 30 days, and so is a
+bank line matched to typed credits. A credit that was used cannot be voided, nor a bill that has one on it.
 
 **Uploading a contract.** `POST /v1/sales-documents` takes a contract, a quote, an order or an invoice in the same kinds of
 files, for what a company bills its own customers. The worker has Claude read it (`jobs/sales_reading.cr`, at most two at a time),

@@ -259,12 +259,16 @@ function takeRefund(books: Books, line: BankLine, allocations: Extract<BankMatch
   for (const { creditId, amount } of allocations) {
     const credit = findById(books.vendorCredits, creditId);
     if (!credit) return fail("not_found", "One of these credits does not exist.");
+    if (line.on < credit.on) return fail("invalid_input", `Credit ${credit.number} is dated after this money came.`);
     if (!Number.isInteger(amount) || amount <= 0) return fail("invalid_input", "The amount must be above zero.");
     if (amount > creditLeft(credit)) return fail("overpaid", `Only ${formatMoney(creditLeft(credit))} is left of credit ${credit.number}.`);
   }
   const left = subtract(sizeOf(line), sumBy(allocations, ({ amount }) => amount));
   if (left > 0) return fail("unbalanced", `${formatMoney(left)} is left to match.`);
   if (left < 0) return fail("unbalanced", `This is ${formatMoney(cents(-left))} more than the bank received.`);
+  // Without this, credits typed in for several vendors would let anybody put a deposit on any account.
+  const allowed = checkOwnersLimit(books, context.actorId, sumBy(allocations.filter(({ creditId }) => findById(books.vendorCredits, creditId)?.proposalId === undefined), ({ amount }) => amount));
+  if (!allowed.ok) return allowed;
   const posted = postLine(books, line, "SETTLEMENT", [debit("1010", sizeOf(line)), credit("2010", sizeOf(line))], context);
   if (!posted.ok) return posted;
   const { entries } = posted.value;

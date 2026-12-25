@@ -102,6 +102,14 @@ export const similarBills = (books: Pick<Books, "bills">, proposal: Proposal): r
 export const similarCredits = (books: Pick<Books, "vendorCredits">, proposal: Proposal): readonly VendorCredit[] =>
   creditsLike(books, proposal).filter((credit) => sameNumber(credit, proposal) || isSimilar(onPaper(proposal), { ...credit, billDate: credit.on }));
 
+/** What may be the same as a credit somebody is typing in: one in the books, or one that waits. */
+export function creditsLikeTyped(books: Pick<Books, "vendorCredits" | "proposals">, vendorId: string, typed: OnPaper): readonly string[] {
+  if (typed.number.trim() === "") return [];
+  const recorded = books.vendorCredits.filter((credit) => credit.vendorId === vendorId && !credit.voided && isSimilar(typed, { ...credit, billDate: credit.on }));
+  const waiting = books.proposals.filter((proposal) => isCredit(proposal) && proposal.vendorId === vendorId && proposal.status === "PENDING" && isSimilar(typed, onPaper(proposal)));
+  return [...recorded.map(({ number }) => number), ...waiting.map(({ billNumber }) => billNumber)];
+}
+
 /** Others that wait or were rejected and may be the same bill. */
 export const similarProposals = (books: Pick<Books, "proposals">, proposal: Proposal): readonly Proposal[] =>
   books.proposals.filter(

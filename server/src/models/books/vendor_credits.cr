@@ -14,6 +14,15 @@ module Northstar
       rows(:vendor_credits).where(vendor_id: vendor_id, voided: false).where("lower(number) = lower(?)", number).first(as: VendorCredit)
     end
 
+    # What was typed in for this vendor since then, by anybody.
+    def credits_typed_since(vendor_id : String, from : Time) : Cents
+      DATABASE.with_connection(&.query_one(<<-SQL, org_id, vendor_id, from, as: Int64))
+        SELECT COALESCE(sum(credit.amount_cents), 0)::bigint FROM vendor_credits credit
+        JOIN journal_entries entry ON entry.org_id = credit.org_id AND entry.id = credit.entry_id
+        WHERE credit.org_id = $1 AND credit.vendor_id = $2 AND NOT credit.voided AND credit.proposal_id IS NULL AND entry.posted_at > $3
+        SQL
+    end
+
     # Whether another credit of this vendor may be the same one again.
     def similar_credit?(proposal : Proposal) : Bool
       any?(<<-SQL, *on_paper(proposal))

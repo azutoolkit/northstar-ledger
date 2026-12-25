@@ -8,6 +8,7 @@ module Northstar
 
     LONGEST_NUMBER =  60
     LONGEST_REASON = 200
+    TYPED_WINDOW   = 30.days
     # Those that come from the queue are named after their proposal, so a typed one can never take their place.
     ID = /\Avc-[A-Za-z0-9-]{1,60}\z/
 
@@ -16,8 +17,10 @@ module Northstar
       if known = @books.credit_numbered(credit.vendor_id, credit.number)
         Northstar.refuse("duplicate_bill", "Credit #{known.number} is already in the books.")
       end
-      OwnersLimit.check(@books, @actor_id, credit.amount)
-      recorded, entry = post_credit(credit, credit.on)
+      # Several small ones count as the one they add up to, whoever typed them in.
+      OwnersLimit.check(@books, @actor_id, @books.credits_typed_since(credit.vendor_id, @now - TYPED_WINDOW) + credit.amount)
+      # The paper keeps its own day, also when that month is locked.
+      recorded, entry = post_credit(credit, @books.period_open?(credit.on) ? credit.on : Dates.of(@now))
       VendorCredits::ChangeResponse.new(did: "record_vendor_credit", credit: recorded, entry: entry)
     end
 

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { today } from "@/data/clock";
 import { type Bill, type Books, amountDue, vendorName } from "@/ledger/books";
-import { type Cents, ZERO, formatMoney, subtract, sumBy } from "@/ledger/money";
+import { type Cents, ZERO, cents, formatMoney, parseMoney, subtract, sumBy } from "@/ledger/money";
 import { MOST_PAYMENTS, type Way, reservedIn } from "@/ledger/payment-runs";
 import { payableAccount, vendorAccount } from "@/ledger/vendor-accounts";
 import { type VendorCredit, creditLeft, openCredits } from "@/ledger/vendor-credits";
@@ -100,7 +100,7 @@ export function PayBills({ books, first }: PayBillsProps) {
           <legend className="sr-only">Bills to pay</legend>
           {ready.map((bill) => (
             <Payable key={bill.id} books={books} bill={bill} text={chosen[bill.id]} onToggle={() => toggle(bill)} onAmount={(text) => setChosen((all) => ({ ...all, [bill.id]: text }))}
-              onLess={(due) => setChosen(({ [bill.id]: before, ...rest }) => (before === undefined || due === 0 ? rest : { ...rest, [bill.id]: formatMoney(due) }))} />
+              onLess={(due) => setChosen(({ [bill.id]: before, ...rest }) => (before === undefined || due === 0 ? rest : { ...rest, [bill.id]: formatMoney(cents(Math.min(parseMoney(before) ?? due, due))) }))} />
           ))}
         </fieldset>
       )}

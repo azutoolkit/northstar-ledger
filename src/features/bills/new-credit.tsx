@@ -7,6 +7,7 @@ import { BILLABLE_ACCOUNTS, isAccountCode } from "@/ledger/accounts";
 import type { Books } from "@/ledger/books";
 import { isIsoDate } from "@/ledger/calendar";
 import { ZERO, parseMoney } from "@/ledger/money";
+import { creditsLikeTyped, recentBills } from "@/ledger/policy";
 import { creditLines } from "@/ledger/splitting";
 import type { VendorCreditCommand } from "@/ledger/vendor-credits";
 import { JournalPreview } from "@/features/shared/journal-preview";
@@ -35,10 +36,12 @@ export function NewCredit({ books, onDone }: { readonly books: Books; readonly o
   const result = command && preview(command);
   const problem = !command ? "Choose the vendor, the date and the account." : result && !result.ok ? result.error.message : null;
 
+  const [similar] = creditsLikeTyped(books, vendorId, { number, amount: amount ?? ZERO, billDate: on });
+
   /** An account is suggested from the last bill, and stays once it was chosen. */
   const chooseVendor = (id: string) => {
     setVendorId(id);
-    const last = books.bills.filter((bill) => bill.vendorId === id && !bill.voided).toSorted((a, b) => b.billDate.localeCompare(a.billDate))[0];
+    const [last] = recentBills(books, id);
     if (last && account === "") setAccount(last.account);
   };
   const submit = (event: FormEvent) => {
@@ -74,6 +77,9 @@ export function NewCredit({ books, onDone }: { readonly books: Books; readonly o
         <div className="col-span-2">
           <Field label="Reason">{(control) => <input {...control} autoComplete="off" maxLength={200} placeholder="Two cartons went back" value={reason} onChange={(event) => setReason(event.target.value)} />}</Field>
         </div>
+        <p role="status" className="col-span-2 text-pretty empty:hidden">
+          {similar && `Credit ${similar} of this vendor looks like the same one. Add this only if it is another.`}
+        </p>
         <p role="alert" className="col-span-2 text-pretty text-stop empty:hidden">{wasSent && amount ? problem : null}</p>
         <div className="col-span-2 flex justify-end"><Button type="submit" variant="primary">Add credit</Button></div>
       </form>

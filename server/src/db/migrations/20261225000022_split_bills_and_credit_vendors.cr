@@ -71,6 +71,16 @@ class SplitBillsAndCreditVendors < CQL::Migration(20261225000022)
       JOIN journal_entries entry ON entry.org_id = payment.org_id AND entry.source_type = 'SETTLEMENT' AND entry.source_id = payment.returned_line_id
       WHERE NOT EXISTS (SELECT 1 FROM journal_entries back WHERE back.org_id = entry.org_id AND back.reverses_id = entry.id)
       SQL
+    # Where the match was undone since, only the command still says which payment it was.
+    schema.exec <<-SQL
+      INSERT INTO bill_payment_returns (org_id, payment_id, entry_id, reversal_id)
+      SELECT payment.org_id, payment.id, entry.id, back.id FROM commands
+      JOIN bill_payments payment ON payment.org_id = commands.org_id AND payment.id = commands.command #>> '{with,how,paymentId}'
+      JOIN journal_entries entry ON entry.org_id = commands.org_id AND entry.id = commands.outcome #>> '{entries,0,id}' AND entry.source_type = 'SETTLEMENT'
+      JOIN journal_entries back ON back.org_id = entry.org_id AND back.reverses_id = entry.id
+      WHERE commands.command #>> '{with,how,kind}' = 'returned'
+      ON CONFLICT DO NOTHING
+      SQL
   end
 
   # `settled_cents` is what was used and paid out together, kept so that no more ever is than the credit was for. A use
@@ -144,7 +154,7 @@ class SplitBillsAndCreditVendors < CQL::Migration(20261225000022)
     schema.exec "CREATE INDEX credit_refunds_credit ON vendor_credit_refunds (org_id, credit_id)"
     schema.exec "CREATE INDEX credit_refunds_line ON vendor_credit_refunds (org_id, line_id)"
     schema.exec <<-SQL
-      CREATE FUNCTION keep_vendor_credit() RETURNS trigger LANGUAGE plpgsql AS $$
+      CREATE FUNCTION keep_vendor_credit() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
       BEGIN
         IF (NEW.vendor_id, NEW.number, NEW.on_date, NEW.amount_cents, NEW.account, NEW.split, NEW.reason, NEW.entry_id, NEW.proposal_id)
            IS DISTINCT FROM
@@ -161,7 +171,7 @@ class SplitBillsAndCreditVendors < CQL::Migration(20261225000022)
 
   private def unchanged(new_charge : String, old_charge : String) : String
     <<-SQL
-      CREATE OR REPLACE FUNCTION check_bill_unchanged() RETURNS trigger LANGUAGE plpgsql AS $$
+      CREATE OR REPLACE FUNCTION check_bill_unchanged() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
       BEGIN
         IF (NEW.vendor_id, NEW.number, NEW.bill_date, NEW.due_date, NEW.amount_cents, NEW.entry_id, #{new_charge})
            IS DISTINCT FROM

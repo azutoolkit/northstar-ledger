@@ -1,7 +1,7 @@
 import type { AccountCode } from "./accounts";
 import type { BankLine } from "./bank";
 import { type Bill, type Books, amountDue, findById, vendorName } from "./books";
-import { type IsoDate, dateOf } from "./calendar";
+import { type IsoDate, dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
 import { type JournalEntry, post } from "./journal";
 import { checkOwnersLimit } from "./limits";
@@ -118,6 +118,15 @@ export function postCredit(books: Books, { postingDate, ...credit }: NewCredit, 
   return ok({ books: { ...books, ...ledger, vendorCredits: [...books.vendorCredits, recorded] }, credit: recorded, entry });
 }
 
+const TYPED_WINDOW = 30 * 86_400_000;
+
+/** What was typed in for this vendor lately, by anybody. Several small credits count as the one they add up to. */
+function typedLately(books: Books, vendorId: string, now: string): Cents {
+  const typed = books.vendorCredits.filter((credit) => credit.vendorId === vendorId && credit.proposalId === undefined && !credit.voided);
+  const isLate = ({ entryId }: VendorCredit) => Date.parse(findById(books.journal, entryId)?.postedAt ?? "") > Date.parse(now) - TYPED_WINDOW;
+  return sumBy(typed.filter(isLate), ({ amount }) => amount);
+}
+
 /** No document shows that this credit exists, so a large one is for an owner. */
 function record(books: Books, command: Extract<VendorCreditCommand, { type: "record_vendor_credit" }>, context: Context): Result<Applied> {
   const { creditId: id, vendorId, on, amount, account } = command;
@@ -134,9 +143,10 @@ function record(books: Books, command: Extract<VendorCreditCommand, { type: "rec
   if (on > dateOf(context.now)) return fail("invalid_input", "A credit cannot be dated in the future.");
   const known = books.vendorCredits.find((credit) => !credit.voided && credit.vendorId === vendorId && credit.number.toLowerCase() === number.toLowerCase());
   if (known) return fail("duplicate_bill", `Credit ${known.number} is already in the books.`);
-  const allowed = checkOwnersLimit(books, context.actorId, amount);
+  const allowed = checkOwnersLimit(books, context.actorId, add(typedLately(books, vendorId, context.now), amount));
   if (!allowed.ok) return allowed;
-  const posted = postCredit(books, { ...charge.value, id, vendorId, number, on, postingDate: on, reason }, context);
+  // The paper keeps its own day, also when that month is locked.
+  const posted = postCredit(books, { ...charge.value, id, vendorId, number, on, postingDate: isPeriodOpen(books.periods, on) ? on : dateOf(context.now), reason }, context);
   if (!posted.ok) return posted;
   const { credit, entry } = posted.value;
   return ok({ books: posted.value.books, outcome: { kind: "vendor_credit", did: command.type, credit, entry } });
