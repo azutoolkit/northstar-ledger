@@ -138,7 +138,7 @@ function record(books: Books, command: Extract<VendorCreditCommand, { type: "rec
   if (!reason) return fail("invalid_input", `Say what the credit is for, in up to ${LONGEST_REASON} characters.`);
   if (!Number.isInteger(amount) || amount <= 0) return fail("invalid_input", "The amount must be above zero.");
   if (amount > MOST) return fail("invalid_input", "This is more than one credit can be for.");
-  const charge = settledCharge({ amount, account }, "credit");
+  const charge = settledCharge(books.accounts, { amount, account }, "credit");
   if (!charge.ok) return charge;
   if (on > dateOf(context.now)) return fail("invalid_input", "A credit cannot be dated in the future.");
   const known = books.vendorCredits.find((credit) => !credit.voided && credit.vendorId === vendorId && credit.number.toLowerCase() === number.toLowerCase());

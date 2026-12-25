@@ -20,7 +20,8 @@ module Northstar::Specs
     books["billPayments"] = JSON::Any.new(books["billPayments"].as_a.reject(&.["id"].in?(gone)))
     changes.as_h.each do |list, changed|
       next if list == "gone"
-      next books[list] = changed unless changed.as_a?
+      # Accounts have a number instead of an id, and are always sent whole.
+      next books[list] = changed if changed.as_a?.nil? || list == "accounts"
       items = books[list].as_a.dup
       changed.as_a.each do |item|
         index = items.index { |other| other["id"] == item["id"] }

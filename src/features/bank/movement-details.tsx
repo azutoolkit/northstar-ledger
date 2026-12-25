@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
-import { ACCOUNTS, type AccountCode, accountOf } from "@/ledger/accounts";
-import { DIRECT_ACCOUNTS } from "@/ledger/bank";
+import { AccountOptions } from "@/features/shared/account-options";
+import { type AccountCode, accountName, directAccounts, findAccount } from "@/ledger/accounts";
 import { type Books, customerName, findById } from "@/ledger/books";
 import type { MovementCommand } from "@/ledger/deciding";
 import { invoiceNumber } from "@/ledger/invoices";
@@ -105,7 +105,7 @@ export function MovementDetails({ books, movement, onDone }: MovementDetailsProp
             ...(invoice ? ([["Invoice", <Link key="invoice" href={`/invoices?invoice=${invoice.id}`} className={linkStyle}>{customerName(books, invoice.customerId)}, {invoiceNumber(invoice)}</Link>]] as const) : []),
             ...(movement.fee !== 0 ? ([[movement.fee > 0 ? "Fee" : "Fee given back", <Money key="fee" amount={cents(Math.abs(movement.fee))} />]] as const) : []),
             ["Payout", payoutId ? <Link key="payout" href={`/bank?payout=${payoutId}`} className={linkStyle}>{SERVICE_NAMES[service]} payout</Link> : "Not sent yet"],
-            ...(posted ? ([["Posted as", posted.to === "return" ? "A return, with its sales tax" : accountOf(posted.to).name]] as const) : []),
+            ...(posted ? ([["Posted as", posted.to === "return" ? "A return, with its sales tax" : accountName(books.accounts, posted.to)]] as const) : []),
           ]}
         />
       </div>
@@ -116,11 +116,9 @@ export function MovementDetails({ books, movement, onDone }: MovementDetailsProp
             <div className="mt-3">
               <Field label="Account">
                 {(control) => (
-                  <select {...control} value={account} onChange={(event) => setAccount(ACCOUNTS.find(({ code }) => code === event.target.value)?.code ?? "")}>
+                  <select {...control} value={account} onChange={(event) => setAccount(findAccount(books.accounts, event.target.value)?.code ?? "")}>
                     <option value="">Choose an account</option>
-                    {DIRECT_ACCOUNTS.map(({ code, name }) => (
-                      <option key={code} value={code}>{code} {name}</option>
-                    ))}
+                    <AccountOptions accounts={directAccounts(books.accounts)} />
                   </select>
                 )}
               </Field>

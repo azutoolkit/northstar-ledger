@@ -11,7 +11,8 @@ module Northstar
 
     class_property current : BillReader? { Documents::ClaudeReader.from_env }
 
-    abstract def read(content : IncomingDocuments::Content) : BillFacts
+    # `accounts` are those of the company a bill can be charged to.
+    abstract def read(content : IncomingDocuments::Content, accounts : Array(Account)) : BillFacts
   end
 end
 

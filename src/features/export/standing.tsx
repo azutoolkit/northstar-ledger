@@ -14,7 +14,8 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { useToasts } from "@/ui/toast";
 import type { Exporting } from "./export-screen";
-import { accountOf } from "@/ledger/accounts";
+import { useChart } from "@/data/use-ledger";
+import { accountName } from "@/ledger/accounts";
 import { type Draft, Matching, chosenFor } from "./matching";
 
 /** Does something, and says so when it went well. */
@@ -29,6 +30,7 @@ interface StandingProps extends Exporting {
 /** How far an export that has begun is, and what can still be changed about it. */
 export function Standing({ state, firstDay, isOwner, exports, changed }: StandingProps) {
   const { service, company, live, trouble, counts, startedAt, startedBy, unsent, opening } = state;
+  const chart = useChart();
   const { actor } = useSession();
   const { busy, problem, ask } = useAsking();
   const { show } = useToasts();
@@ -62,7 +64,7 @@ export function Standing({ state, firstDay, isOwner, exports, changed }: Standin
         )}
         {unmatched.length > 0 && (
           <p className="mt-3 max-w-2xl text-pretty text-stop">
-            {unmatched.map(({ account }) => accountOf(account).name).join(", ")} {unmatched.length === 1 ? "has" : "have"} no account in {name} yet. Entries that need one wait. Choose it below, under Change accounts.
+            {unmatched.map(({ account }) => accountName(chart, account)).join(", ")} {unmatched.length === 1 ? "has" : "have"} no account in {name} yet. Entries that need one wait. Choose it below, under Change accounts.
           </p>
         )}
         {live && waiting > 0 && unmatched.length === 0 && <p className="mt-3 text-muted">The rest follows by itself. You can leave this page.</p>}

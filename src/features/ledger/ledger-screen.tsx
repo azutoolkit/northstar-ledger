@@ -3,8 +3,8 @@
 import { ChevronDown, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
-import { useHistory } from "@/data/use-ledger";
-import { ACCOUNTS, type AccountCode, accountOf, isAccountCode } from "@/ledger/accounts";
+import { useHistory, useChart } from "@/data/use-ledger";
+import { type AccountCode, accountName, isAccountCode } from "@/ledger/accounts";
 import type { Books } from "@/ledger/books";
 import { rowsOf } from "@/ledger/history";
 import { type JournalEntry, balanceOf, effectOn } from "@/ledger/journal";
@@ -62,7 +62,7 @@ function Journal({ books, account }: { readonly books: Books; readonly account: 
       {account && (
         <div className="mb-8 px-3">
           <Money amount={balanceOf(books, account)} className="text-figure font-medium" />
-          <p className="mt-1 text-muted">{accountOf(account).name} balance</p>
+          <p className="mt-1 text-muted">{accountName(books.accounts, account)} balance</p>
         </div>
       )}
       {past.hasArrived && entries.length === 0 && <EmptyState title="Nothing posted here yet">No entry has touched this account.</EmptyState>}
@@ -101,6 +101,7 @@ interface AccountFilterProps {
 }
 
 function AccountFilter({ account, onChange }: AccountFilterProps) {
+  const accounts = useChart();
   return (
     <div className="flex items-center gap-1">
       {account && (
@@ -113,14 +114,14 @@ function AccountFilter({ account, onChange }: AccountFilterProps) {
         align="end"
         trigger={
           <button type="button" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 font-medium transition hover:bg-selected active:scale-[0.97]">
-            {account ? accountOf(account).name : "All accounts"}
+            {account ? accountName(accounts, account) : "All accounts"}
             <ChevronDown aria-hidden className="size-4 text-muted" />
           </button>
         }
       >
         {(closePopover) => (
           <ul>
-            {ACCOUNTS.map(({ code, name }) => (
+            {accounts.map(({ code, name }) => (
               <li key={code}>
                 <button
                   type="button"

@@ -39,12 +39,14 @@ module Northstar
 
     # Nothing when two have the name: which one is meant only a person knows. Under another account, only the last part counts.
     private def named(choices : Array(OutsideAccount), name : String) : OutsideAccount?
-      found = choices.select { |choice| plain(choice.name.split(':').last) == plain(name) }
+      wanted = plain(name)
+      return if wanted.empty?
+      found = choices.select { |choice| wanted.in?(plain(choice.name), plain(choice.name.split(':').last)) }
       found.first if found.size == 1
     end
 
     private def plain(name : String) : String
-      name.downcase.gsub("&", " and ").gsub(/[^a-z0-9]+/, " ").strip
+      name.downcase.gsub("&", " and ").gsub(/[^\p{L}\p{M}\p{N}]+/, " ").strip
     end
   end
 end

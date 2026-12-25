@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { type ReactNode, useMemo } from "react";
 import { useLedger } from "@/data/use-ledger";
-import { type BankLine, DIRECT_ACCOUNTS, netOf, sideOf } from "@/ledger/bank";
+import { AccountOptions } from "@/features/shared/account-options";
+import { directAccounts } from "@/ledger/accounts";
+import { type BankLine, netOf, sideOf } from "@/ledger/bank";
 import { type Books, findById, vendorName } from "@/ledger/books";
 import { type Cents, formatMoney } from "@/ledger/money";
 import { SERVICE_NAMES, payoutDetail } from "@/ledger/payouts";
@@ -158,9 +160,7 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
             {(control) => (
               <select {...control} value={draft.account} onChange={(event) => draft.chooseAccount(event.target.value)}>
                 <option value="">Choose an account</option>
-                {DIRECT_ACCOUNTS.map(({ code, name }) => (
-                  <option key={code} value={code}>{code} {name}</option>
-                ))}
+                <AccountOptions accounts={directAccounts(books.accounts)} all={books.accounts} chosen={draft.account} />
               </select>
             )}
           </Field>

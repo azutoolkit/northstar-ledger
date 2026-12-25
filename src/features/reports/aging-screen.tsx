@@ -9,7 +9,7 @@ import { longDate } from "@/features/shared/format";
 import { BUTTON_LINK } from "@/features/shared/link-style";
 import { Money } from "@/features/shared/money";
 import { Page } from "@/features/shared/page";
-import { accountOf } from "@/ledger/accounts";
+import { accountName } from "@/ledger/accounts";
 import { AGED_ACCOUNT, type Aging, type AgingSide, agingCsv, partiesOf, unexplained } from "@/ledger/aging";
 import type { Books } from "@/ledger/books";
 import { type IsoDate, addDays, isIsoDate, monthStart } from "@/ledger/calendar";
@@ -70,7 +70,8 @@ function Report({ books, side, on }: { readonly books: Books; readonly side: Agi
 function Aged({ books, aging }: { readonly books: Books; readonly aging: Aging }) {
   const { side, on, balance } = aging;
   const parties = partiesOf(aging, side === "receivables" ? books.customers : books.vendors);
-  const account = accountOf(AGED_ACCOUNT[side]);
+  const code = AGED_ACCOUNT[side];
+  const account = { code, name: accountName(books.accounts, code) };
   const isFor = SIDES.find(({ value }) => value === side)?.label;
   const download = () => saveFile(new Blob(["\uFEFF", agingCsv(aging, parties)], { type: "text/csv;charset=utf-8" }), `${side}-${on}.csv`);
   return (

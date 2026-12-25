@@ -4,6 +4,7 @@ import {
   QueryClient, QueryClientProvider, type UseQueryResult, useInfiniteQuery, useMutation, useMutationState, useQueries, useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import { type ReactNode, createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type Chart, SYSTEM_CHART } from "@/ledger/accounts";
 import { type Books, type Slice, findById } from "@/ledger/books";
 import { type Command, type Outcome, applyCommand, subjectOf } from "@/ledger/commands";
 import type { History } from "@/ledger/history";
@@ -73,6 +74,9 @@ export function useLedger(): Ledger {
   if (!ledger) throw new Error("useLedger needs a LedgerProvider");
   return ledger;
 }
+
+/** The company's accounts, for what is shown without the books at hand. */
+export const useChart = (): Chart => useLedger().books?.accounts ?? SYSTEM_CHART;
 
 /** Adds a list's history to the books for as long as the screen shows it. Pass the same object while nothing changes. */
 export function useHistory(history: History | null): HistoryState {

@@ -11,7 +11,7 @@ import { Page } from "@/features/shared/page";
 import type { Books } from "@/ledger/books";
 import { ZERO, formatMoney } from "@/ledger/money";
 import { type Span, neighbour, readSpan, spanAround, spanKey, spanName } from "@/ledger/spans";
-import { STATEMENTS, type SpanTotals, statementsCsv, unusedUp } from "@/ledger/statements";
+import { statementsOf, type SpanTotals, statementsCsv, unusedUp } from "@/ledger/statements";
 import { Button, IconButton } from "@/ui/button";
 import { saveFile } from "@/ui/save-file";
 import { EmptyState, SkeletonRows } from "@/ui/states";
@@ -76,7 +76,7 @@ interface StatementsProps {
 
 function Statements({ books, span, earlier, now, before }: StatementsProps) {
   const isRunning = span.to >= today();
-  const kept = unusedUp(now);
+  const kept = unusedUp(books.accounts, now);
   const names = { now: spanName(span), ...(earlier ? { before: spanName(earlier) } : {}) };
   return (
     <>
@@ -87,7 +87,7 @@ function Statements({ books, span, earlier, now, before }: StatementsProps) {
           <p className="text-muted">{isRunning ? `Not over yet. These are the books as of ${longDate(today())}.` : `In US dollars, as of ${longDate(today())}.`}</p>
         </div>
         <div className="flex items-center gap-1 print:hidden">
-          <IconButton label="Download as a spreadsheet" onClick={() => download(`statements-${spanKey(span)}.csv`, statementsCsv(names, now, before))}>
+          <IconButton label="Download as a spreadsheet" onClick={() => download(`statements-${spanKey(span)}.csv`, statementsCsv(books.accounts, names, now, before))}>
             <Download className="size-4" />
           </IconButton>
           <IconButton label="Print or save as PDF" onClick={() => window.print()}>
@@ -101,7 +101,7 @@ function Statements({ books, span, earlier, now, before }: StatementsProps) {
         </p>
       )}
       <div className="mt-10 space-y-14 print:space-y-0">
-        {STATEMENTS.map((statement) => (
+        {statementsOf(books.accounts).map((statement) => (
           <StatementTable key={statement.title} statement={statement} now={now} before={before} span={span} earlier={earlier} />
         ))}
       </div>

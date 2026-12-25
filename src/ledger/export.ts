@@ -1,12 +1,7 @@
-import { ACCOUNTS, type AccountCode, accountOf } from "./accounts";
+import { type AccountCode, type Chart, isResult } from "./accounts";
 import type { IsoDate } from "./calendar";
 import { type Cents, ZERO, add, subtract, sumBy } from "./money";
 import type { SpanTotals } from "./statements";
-
-/** Accounts a year's result is made of. The others stand in the balance sheet. */
-export const isResult = (code: AccountCode): boolean => ["Revenue", "Expense"].includes(accountOf(code).category);
-
-const RESULTS = ACCOUNTS.map(({ code }) => code).filter(isResult);
 
 interface Days {
   readonly from: IsoDate;
@@ -24,10 +19,12 @@ export function daysBefore(firstDay: IsoDate): { readonly month: Days; readonly 
  * There a year's result moves into retained earnings when the year ends. Here no entry ever does that, so it is worked out.
  * Opening balances count as brought along to their day, and what they say about results belongs to the year they are in.
  */
-export function startingBalances(month: SpanTotals, year?: SpanTotals): Readonly<Record<AccountCode, Cents>> {
+export function startingBalances(accounts: Chart, month: SpanTotals, year?: SpanTotals): Readonly<Record<AccountCode, Cents>> {
+  const codes = accounts.map(({ code }) => code);
+  const results = codes.filter(isResult);
   const before = (code: AccountCode): Cents => month.brought[code] ?? ZERO;
   const thisYear = (code: AccountCode): Cents => (year ? subtract(before(code), year.brought[code] ?? ZERO) : ZERO);
-  const earlier = subtract(sumBy(RESULTS, before), sumBy(RESULTS, thisYear));
+  const earlier = subtract(sumBy(results, before), sumBy(results, thisYear));
   const balance = (code: AccountCode): Cents => (isResult(code) ? thisYear(code) : code === "3020" ? add(before(code), earlier) : before(code));
-  return Object.fromEntries(ACCOUNTS.map(({ code }) => [code, balance(code)])) as Record<AccountCode, Cents>;
+  return Object.fromEntries(codes.map((code) => [code, balance(code)])) as Record<AccountCode, Cents>;
 }

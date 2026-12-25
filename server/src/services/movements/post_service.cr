@@ -52,9 +52,7 @@ module Northstar
     end
 
     private def to_account(movement : Movement, account : String) : Array(JournalLine)
-      unless Chart.direct?(account)
-        Northstar.refuse("invalid_input", "#{Chart.find(account).name} only changes through its own documents.")
-      end
+      @books.chart.check_direct(account)
       size = movement.amount.abs
       OwnersLimit.check(@books, @actor_id, size)
       held, other = JournalLine.debit("1030", size), JournalLine.credit(account, size)

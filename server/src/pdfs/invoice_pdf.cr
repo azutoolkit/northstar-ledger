@@ -94,7 +94,7 @@ module Northstar
       end
     end
 
-    private def amounts(item : InvoiceItem) : Nil
+    private def amounts(item : PaperItem) : Nil
       @pdf.text_right(item.quantity.format, QUANTITY, @y)
       @pdf.text_right(Money.format(item.unit_price), PRICE, @y)
       @pdf.text_right(Money.format(item.total), RIGHT, @y)

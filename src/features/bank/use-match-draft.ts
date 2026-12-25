@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
-import { ACCOUNTS, type AccountCode } from "@/ledger/accounts";
+import { type AccountCode, findAccount } from "@/ledger/accounts";
 import { type BankLine, type BankMatch, type ClearingItem, counterpartOf, oppositeOf, shortfallOf, sideOf, sizeOf, waitingItems } from "@/ledger/bank";
 import type { Books } from "@/ledger/books";
 import { combinedLines } from "@/ledger/journal";
@@ -78,7 +78,7 @@ export function useMatchDraft(books: Books, line: BankLine) {
     toggleItem: (id: string) => setItemIds(toggled(itemIds, id)),
     toggleDocument: (id: string) => setDocumentIds(toggled(documentIds, id)),
     toggleCredit: (id: string) => setCreditIds(toggled(creditIds, id)),
-    chooseAccount: (code: string) => setAccount(ACCOUNTS.find((candidate) => candidate.code === code)?.code ?? ""),
+    chooseAccount: (code: string) => setAccount(findAccount(books.accounts, code)?.code ?? ""),
     fee: kind === "clearing" ? possibleFee(chosenItems, line) : null,
     reason: suggestion?.reason,
     lines: combinedLines(entries),

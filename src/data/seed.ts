@@ -1,3 +1,4 @@
+import { SYSTEM_CHART } from "@/ledger/accounts";
 import type { AccountCode } from "@/ledger/accounts";
 import type { BankLine } from "@/ledger/bank";
 import { suggestMatch } from "@/ledger/matching";
@@ -406,6 +407,7 @@ const TYPED_CREDIT = commandStep("2026-12-16", {
 export function sampleBooks(): Books {
   const empty: Books = {
     company: "Fernhill Coffee",
+    accounts: SYSTEM_CHART,
     people: PEOPLE,
     vendors: VENDORS,
     vendorAccounts: VENDOR_ACCOUNTS,

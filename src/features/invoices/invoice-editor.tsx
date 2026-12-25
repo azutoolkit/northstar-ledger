@@ -4,10 +4,12 @@ import { Plus, X } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
 import { useSalesDocuments } from "@/data/use-sales-documents";
+import { isAccountCode, revenueAccounts } from "@/ledger/accounts";
 import { type Books, customerName, personName } from "@/ledger/books";
 import { type Invoice, invoiceTotal, issueLines, salesTax, subtotal } from "@/ledger/invoices";
 import { MAX_ITEMS } from "@/ledger/invoicing";
 import { formatMoney } from "@/ledger/money";
+import { AccountOptions } from "@/features/shared/account-options";
 import { Section } from "@/features/shared/facts";
 import { longDate, shortDate } from "@/features/shared/format";
 import { linkStyle } from "@/features/shared/link-style";
@@ -102,7 +104,7 @@ export function InvoiceEditor({ books, invoice, onDone, onOpenFile }: InvoiceEdi
       )}
       <form id="invoice-form" ref={form} noValidate onSubmit={onSubmit}>
         <Terms books={books} draft={draft} showErrors={tried} />
-        <Items draft={draft} showErrors={tried} />
+        <Items books={books} draft={draft} showErrors={tried} />
         {books.policy.salesTaxBps > 0 && (
           <Switch
             label={`Charge ${percent(books.policy.salesTaxBps)} sales tax`}
@@ -185,7 +187,8 @@ function Terms({ books, draft, showErrors }: PartProps & { readonly books: Books
   );
 }
 
-function Items({ draft, showErrors }: PartProps) {
+function Items({ books, draft, showErrors }: PartProps & { readonly books: Books }) {
+  const accounts = revenueAccounts(books.accounts);
   const { typed, errors, setItem, addItem, removeItem } = draft;
   return (
     <Section title="Items">
@@ -226,6 +229,18 @@ function Items({ draft, showErrors }: PartProps) {
                     <p className="figures truncate leading-9">{formatMoney(typedItemTotal(item))}</p>
                   </div>
                 </div>
+                {/* Most companies sell one kind of thing, and are not asked. */}
+                {(accounts.length > 1 || wrong?.account) && (
+                  <div className="mt-3">
+                    <Field label="Account" error={wrong?.account}>
+                      {(control) => (
+                        <select {...control} value={item.account} onChange={(event) => { const chosen = event.target.value; if (isAccountCode(chosen)) setItem(item.key, { account: chosen }); }}>
+                          <AccountOptions accounts={accounts} all={books.accounts} chosen={item.account} />
+                        </select>
+                      )}
+                    </Field>
+                  </div>
+                )}
               </fieldset>
             </li>
           );

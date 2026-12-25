@@ -1,4 +1,4 @@
-import { type AccountCode, accountOf } from "./accounts";
+import { type AccountCode, accountName } from "./accounts";
 import { type ClearingItem, unmatchedLines, waitingItems } from "./bank";
 import { type Books, type Proposal, type Vendor, amountDue, findById, isCredit } from "./books";
 import { type IsoDate, type Period, addDays, dateOf, daysBetween, monthName } from "./calendar";
@@ -39,7 +39,7 @@ export function disagreements(books: Books): readonly Disagreement[] {
   ];
   return expected.flatMap(([code, documents]) => {
     const ledger = balanceOf(books, code);
-    return ledger === documents ? [] : [{ account: accountOf(code).name, ledger, documents }];
+    return ledger === documents ? [] : [{ account: accountName(books.accounts, code), ledger, documents }];
   });
 }
 

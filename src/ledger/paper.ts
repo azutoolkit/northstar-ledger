@@ -5,6 +5,9 @@ import { type Invoice, type InvoiceItem, amountCredited, amountPaid, invoiceDue,
 import type { Color } from "./letterhead";
 import type { Cents } from "./money";
 
+/** What an item says on paper. Which account it is for concerns nobody but the company. */
+type PaperItem = Omit<InvoiceItem, "account">;
+
 /** An invoice as its customer sees it, and nothing else of the books. `server/src/ledger/paper.cr` makes the same. */
 export interface Paper {
   readonly company: string;
@@ -16,7 +19,7 @@ export interface Paper {
   readonly number: string;
   readonly issueDate: IsoDate;
   readonly dueDate: IsoDate;
-  readonly items: readonly InvoiceItem[];
+  readonly items: readonly PaperItem[];
   readonly taxBps: number;
   readonly subtotal: Cents;
   readonly tax: Cents;
@@ -39,7 +42,7 @@ export function paperOf({ letterhead, customers }: Pick<Books, "letterhead" | "c
     number: invoiceNumber(invoice),
     issueDate: invoice.issueDate,
     dueDate: invoice.dueDate,
-    items: invoice.items,
+    items: invoice.items.map(({ description, quantity, unitPrice }) => ({ description, quantity, unitPrice })),
     taxBps: invoice.taxBps,
     subtotal: subtotal(invoice),
     tax: salesTax(invoice),

@@ -1,7 +1,8 @@
 "use client";
 
 import { motion } from "motion/react";
-import { accountOf } from "@/ledger/accounts";
+import { useChart } from "@/data/use-ledger";
+import { accountName } from "@/ledger/accounts";
 import { type JournalLine, checkLines, totalCredit, totalDebit } from "@/ledger/journal";
 import { SETTLE } from "@/ui/motion";
 import { Money } from "./money";
@@ -16,6 +17,7 @@ interface JournalPreviewProps {
  * proof, so it is drawn only when the entry balances.
  */
 export function JournalPreview({ lines, caption }: JournalPreviewProps) {
+  const accounts = useChart();
   const balanced = checkLines(lines).ok;
   return (
     <table className="w-full border-separate border-spacing-0">
@@ -29,12 +31,12 @@ export function JournalPreview({ lines, caption }: JournalPreviewProps) {
       </thead>
       <tbody>
         {lines.map((line) => {
-          const { code, name } = accountOf(line.account);
+          const code = line.account;
           return (
             <tr key={`${code}-${line.debit > 0 ? "debit" : "credit"}`}>
               <th scope="row" className="py-2 pr-3 text-left font-normal">
                 <span className="figures mr-2 hidden text-muted sm:inline">{code}</span>
-                {name}
+                {accountName(accounts, code)}
               </th>
               <td className="py-2 text-right">{line.debit > 0 && <Money amount={line.debit} />}</td>
               <td className="py-2 text-right">{line.credit > 0 && <Money amount={line.credit} />}</td>

@@ -155,6 +155,27 @@ module Northstar::Specs
         ledger.balances.should eq({"Accounts Receivable (Northstar)" => 1400, "Another income" => -1400})
       end
 
+      it "of an account the company added wait until it is matched, and one retired unused asks for nothing" do
+        shop = Exporting.new(ledger).connect
+        shop.start
+        shop.work
+        shop.visitor.command("/v1/accounts", {code: "4030", name: "Repairs"})[0].should eq 200
+        shop.visitor.command("/v1/accounts", {code: "65001", name: "Sampling costs"})[0].should eq 200
+        shop.visitor.command("/v1/accounts/65001", {name: "Sampling costs", retired: true}, "PUT")[0].should eq 200
+        listed = shop.state["accounts"].as_a.map(&.["account"].as_s)
+        {listed.includes?("4030"), listed.includes?("65001")}.should eq({true, false})
+        today = Dates::WIRE.format(shop.today)
+        terms = {customerId: "c1", issueDate: today, dueDate: today, items: [{description: "Repair", quantity: 1, unitPrice: 500, account: "4030"}], taxBps: 0}
+        shop.visitor.command("/v1/invoices/repair/finalize", {revision: 0, terms: terms})[0].should eq 200
+        shop.work
+        Books.view(shop.office.org_id) { |books| Exports::Trouble.of(books).try(&.unmatched) }.should eq 1
+        other = ledger.add("Repairs there", ledger.accounts.find!(&.name.==("Sales Revenue (Northstar)")).kind, "RP2")
+        shop.visitor.send("/v1/export/accounts/refresh")
+        shop.match({"4030" => other.id})[0].should eq 200
+        shop.work
+        ledger.balances["Repairs there"].should eq -500
+      end
+
       it "wait while an account that is new here has none there, and hold up no other" do
         shop = Exporting.new(ledger).connect
         shop.start

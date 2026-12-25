@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { accountOf } from "@/ledger/accounts";
+import { accountName } from "@/ledger/accounts";
 import { type Books, vendorName } from "@/ledger/books";
 import { sumBy } from "@/ledger/money";
 import { partsOf } from "@/ledger/splitting";
@@ -34,7 +34,7 @@ export function CreditDetails({ books, credit }: { readonly books: Books; readon
         items={[
           ["Dated", longDate(credit.on)],
           ["Reason", credit.reason],
-          [credit.split ? "Accounts" : "Account", partsOf(credit).map(({ account }) => accountOf(account).name).join(", ")],
+          [credit.split ? "Accounts" : "Account", partsOf(credit).map(({ account }) => accountName(books.accounts, account)).join(", ")],
           ["Amount", <Money key="amount" amount={credit.amount} />],
           ["Used", <Money key="used" amount={sumBy(credit.uses, ({ amount }) => amount)} />],
           ...(credit.refunds.length > 0 ? ([["Paid out", <Money key="refunded" amount={sumBy(credit.refunds, ({ amount }) => amount)} />]] as const) : []),

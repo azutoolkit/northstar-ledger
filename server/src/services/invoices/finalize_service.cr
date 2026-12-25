@@ -19,11 +19,10 @@ module Northstar
     end
 
     private def issue_lines(invoice : Invoice) : Array(JournalLine)
-      with_amounts [
-        JournalLine.debit("1020", invoice.total),
-        JournalLine.credit("4010", invoice.subtotal),
-        JournalLine.credit("2100", invoice.tax),
-      ]
+      # One line for each account, in the order of the items.
+      earned = invoice.items.group_by { |item| item.account || InvoiceItem::USUAL }
+      revenue = earned.map { |account, items| JournalLine.credit(account, items.sum(&.total)) }
+      with_amounts [JournalLine.debit("1020", invoice.total)] + revenue + [JournalLine.credit("2100", invoice.tax)]
     end
 
     private def next_number : Int32

@@ -60,8 +60,9 @@ module Northstar
     # A vendor's usual account, unless there is none yet or the last bill had several. A person looks at every split.
     private def charged(vendor : Vendor, facts : BillFacts) : {String, Array(Part)?}
       last = @books.recent_bills(vendor.id).first?
-      return {last.account, nil} if last && last.split.nil?
-      over_lines(facts) || {last.try(&.account) || guess_of(facts) || FALLBACK, nil}
+      usual = known(last.try(&.account))
+      return {usual, nil} if usual && last.try(&.split).nil?
+      over_lines(facts) || {usual || guess_of(facts) || FALLBACK, nil}
     end
 
     # What each line was for, when that is known of all of them and comes to the bill.
@@ -78,7 +79,7 @@ module Northstar
     end
 
     private def known(account : String?) : String?
-      account.try { |code| code if Chart::BY_CODE.has_key?(code) && Chart.billable?(code) }
+      account.try { |code| code if @books.chart.billable?(code) }
     end
 
     # The bill's own date, unless its month is closed or it has not come yet.

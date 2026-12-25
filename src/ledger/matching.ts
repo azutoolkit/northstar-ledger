@@ -1,3 +1,4 @@
+import { directAccounts, findAccount } from "./accounts";
 import { type BankLine, type BankMatch, type BillPayment, type ClearingItem, counterpartOf, itemLabel, netOf, sideOf, sizeOf, waitingItems } from "./bank";
 import { type Books, amountDue, customerName, findById, vendorName } from "./books";
 import { type IsoDate, daysBetween } from "./calendar";
@@ -211,7 +212,7 @@ export function lastLike(books: Pick<Books, "bankLines">, line: BankLine): BankL
 
 function fromHabit(books: Books, line: BankLine): Suggestion | null {
   const before = lastLike(books, line);
-  return before?.match?.how.kind === "account" ? { match: before.match.how, reason: "The same as last time", isExact: false } : null;
+  return before?.match?.how.kind === "account" && findAccount(directAccounts(books.accounts), before.match.how.account) ? { match: before.match.how, reason: "The same as last time", isExact: false } : null;
 }
 
 /**

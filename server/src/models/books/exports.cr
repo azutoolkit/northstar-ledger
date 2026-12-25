@@ -102,10 +102,17 @@ module Northstar
         SQL
     end
 
+    # Those an entry can have. What is retired and was never booked to needs no counterpart, but the profit of earlier years
+    # belongs on Retained Earnings there, where nothing is ever booked here.
+    def exported_accounts : Array(Account)
+      booked = ids_from("SELECT account FROM account_balances WHERE org_id = $1").to_set
+      chart.reject { |account| account.retired && account.code != "3020" && !account.code.in?(booked) }
+    end
+
     def unmatched_entries(export : Export, first_day : Day) : Int64
       # Usually every account has its counterpart, and then no entry has to be looked at.
       matched = export_accounts(export)
-      return 0_i64 if Chart::ACCOUNTS.all? { |account| matched.has_key?(account.code) }
+      return 0_i64 if exported_accounts.all? { |account| matched.has_key?(account.code) }
       DATABASE.with_connection(&.query_one(<<-SQL, org_id, Dates::WIRE.format(first_day), export.opening, export.id, as: Int64))
         #{EXPORTED}
         SELECT count(*) FROM ours WHERE #{UNMATCHED}

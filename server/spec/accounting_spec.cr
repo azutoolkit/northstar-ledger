@@ -180,7 +180,7 @@ module Northstar::Specs
     it "are made there once, whatever happens in between" do
       shop = Exporting.new(XERO)
       shop.sign_in
-      codes = Chart::ACCOUNTS.map(&.code)
+      codes = Chart::SYSTEM.map(&.code)
       XERO.failures = 0
       made = 0
       XERO.meanwhile = ->(asked : FakeService::Asked) do

@@ -7,12 +7,12 @@ module Northstar
 
     def call : Azu::Response::Json(HistoryPage)
       input = list_request
-      read { |org_id| Books::SnapshotReader.page(org_id, history(input), input.after.try { |after| Books::Place.parse(after) }) }
+      read { |org_id| Books::SnapshotReader.page(org_id, history(org_id, input), input.after.try { |after| Books::Place.parse(after) }) }
     end
 
-    private def history(input : ListRequest) : Books::History
+    private def history(org_id : Int64, input : ListRequest) : Books::History
       account = input.account
-      Northstar.refuse("invalid_input", "There is no such account.") if account && !Chart::BY_CODE.has_key?(account)
+      Northstar.refuse("invalid_input", "There is no such account.") if account && Books.view(org_id, &.chart).find?(account).nil?
       Books::History.entries(account)
     end
   end

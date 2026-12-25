@@ -40,7 +40,7 @@ module Northstar
     end
 
     private def add_parties(org_id : Int64, snapshot : Snapshot) : Nil
-      Companies.add_chart(org_id)
+      Companies.add_chart(org_id, snapshot.accounts)
       snapshot.people.each do |person|
         DATABASE.insert.into(:people).values(org_id: org_id, id: person.id, name: person.name, role: person.role, kind: person.kind, access: person.access.try(&.to_s)).commit
       end

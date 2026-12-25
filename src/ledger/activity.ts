@@ -1,4 +1,4 @@
-import { type AccountCode, accountOf } from "./accounts";
+import { type AccountCode, categoryOf, isResult } from "./accounts";
 import { type IsoDate, monthStart } from "./calendar";
 import { type JournalEntry, openingIds } from "./journal";
 import { type Cents, ZERO, add, subtract, sumBy } from "./money";
@@ -10,8 +10,6 @@ export interface MonthActivity {
 }
 
 const MONTHS = 6;
-
-const isResult = (code: AccountCode): boolean => ["Revenue", "Expense"].includes(accountOf(code).category);
 
 /** This month and those before it, the oldest first. A month without entries is there too. Opening balances were earned elsewhere. */
 export function activityOf(journal: readonly JournalEntry[], today: IsoDate): readonly MonthActivity[] {
@@ -34,13 +32,13 @@ export interface AccountSpending {
 
 /** Where the money went, by expense account. */
 export const spendingBy = ({ net }: MonthActivity): readonly AccountSpending[] =>
-  (Object.entries(net) as [AccountCode, Cents][]).filter(([code]) => accountOf(code).category === "Expense").map(([account, amount]) => ({ account, amount }));
+  (Object.entries(net) as [AccountCode, Cents][]).filter(([code]) => categoryOf(code) === "Expense").map(([account, amount]) => ({ account, amount }));
 
 export const spendingOf = (month: MonthActivity): Cents => sumBy(spendingBy(month), ({ amount }) => amount);
 
 /** Sales less returns. */
 export const revenueOf = ({ net }: MonthActivity): Cents =>
-  subtract(ZERO, sumBy((Object.entries(net) as [AccountCode, Cents][]).filter(([code]) => accountOf(code).category === "Revenue"), ([, amount]) => amount));
+  subtract(ZERO, sumBy((Object.entries(net) as [AccountCode, Cents][]).filter(([code]) => categoryOf(code) === "Revenue"), ([, amount]) => amount));
 
 /**
  * What is left of the revenue. Below zero, more was spent than earned. It is no profit: what stock cost is not in it,

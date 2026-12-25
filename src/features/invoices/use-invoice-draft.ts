@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { today } from "@/data/clock";
+import { type AccountCode, revenueAccounts } from "@/ledger/accounts";
 import { type Books, findById } from "@/ledger/books";
 import { addDays, isIsoDate, isPeriodOpen } from "@/ledger/calendar";
 import type { Invoice, InvoiceItem, InvoiceTerms } from "@/ledger/invoices";
@@ -16,6 +17,7 @@ interface TypedItem {
   readonly description: string;
   readonly quantity: string;
   readonly unitPrice: string;
+  readonly account: AccountCode;
 }
 
 /** What is typed, which may not make sense yet. */
@@ -28,7 +30,7 @@ interface Typed {
   readonly items: readonly TypedItem[];
 }
 
-type ItemErrors = Partial<Record<"description" | "quantity" | "unitPrice", string>>;
+type ItemErrors = Partial<Record<"description" | "quantity" | "unitPrice" | "account", string>>;
 
 interface DraftErrors {
   readonly customerId?: string;
@@ -44,7 +46,10 @@ interface DraftErrors {
  */
 const unsaved = new Map<string, Typed>();
 
-const blankItem = (): TypedItem => ({ key: crypto.randomUUID(), description: "", quantity: "1", unitPrice: "" });
+/** What an item is for when it does not say. */
+const USUAL: AccountCode = "4010";
+
+const blankItem = (): TypedItem => ({ key: crypto.randomUUID(), description: "", quantity: "1", unitPrice: "", account: USUAL });
 
 const blank = (): Typed => ({
   invoiceId: crypto.randomUUID(), customerId: "", issueDate: today(), dueDate: addDays(today(), 30), taxed: true, items: [blankItem()],
@@ -57,7 +62,7 @@ const typedFrom = (invoice: Invoice): Typed => ({
   dueDate: invoice.dueDate,
   taxed: invoice.taxBps > 0,
   items: invoice.items.map((item, index) => ({
-    key: String(index), description: item.description, quantity: String(item.quantity), unitPrice: formatMoney(item.unitPrice),
+    key: String(index), description: item.description, quantity: String(item.quantity), unitPrice: formatMoney(item.unitPrice), account: item.account ?? USUAL,
   })),
 });
 
@@ -74,17 +79,19 @@ const readPrice = (text: string): Cents | null => {
 /** What the item comes to so far, or nothing while it cannot be told. */
 export const typedItemTotal = (item: TypedItem): Cents => cents((readQuantity(item.quantity) ?? 0) * (readPrice(item.unitPrice) ?? ZERO));
 
-function readItem(item: TypedItem): { errors: ItemErrors; item: InvoiceItem | null } {
+function readItem(books: Books, item: TypedItem): { errors: ItemErrors; item: InvoiceItem | null } {
   const description = item.description.trim();
   const quantity = readQuantity(item.quantity);
   const unitPrice = readPrice(item.unitPrice);
+  const isInUse = revenueAccounts(books.accounts).some(({ code }) => code === item.account);
   return {
     errors: {
       ...(description ? {} : { description: "Say what this is" }),
       ...(quantity ? {} : { quantity: "A whole number" }),
       ...(unitPrice ? {} : { unitPrice: "Like 1,250.00" }),
+      ...(isInUse ? {} : { account: "Choose an account that is in use" }),
     },
-    item: description && quantity && unitPrice ? { description, quantity, unitPrice } : null,
+    item: description && quantity && unitPrice && isInUse ? { description, quantity, unitPrice, ...(item.account === USUAL ? {} : { account: item.account }) } : null,
   };
 }
 
@@ -101,7 +108,7 @@ function dueDateError(date: string, issueDate: string): string | undefined {
 
 function read(books: Books, typed: Typed): { terms: InvoiceTerms | null; errors: DraftErrors } {
   const { customerId, issueDate, dueDate } = typed;
-  const rows = typed.items.map(readItem);
+  const rows = typed.items.map((item) => readItem(books, item));
   const issueError = issueDateError(books, issueDate);
   const dueError = dueDateError(dueDate, issueDate);
   const errors: DraftErrors = {
@@ -117,7 +124,7 @@ function read(books: Books, typed: Typed): { terms: InvoiceTerms | null; errors:
 }
 
 const contentOf = ({ customerId, issueDate, dueDate, taxed, items }: Typed): string =>
-  JSON.stringify([customerId, issueDate, dueDate, taxed, items.map(({ description, quantity, unitPrice }) => [description, quantity, unitPrice])]);
+  JSON.stringify([customerId, issueDate, dueDate, taxed, items.map(({ description, quantity, unitPrice, account }) => [description, quantity, unitPrice, account])]);
 
 export function useInvoiceDraft(books: Books, invoice: Invoice | undefined) {
   const slot = invoice ? `${invoice.id}-${invoice.revision}` : NEW_INVOICE;

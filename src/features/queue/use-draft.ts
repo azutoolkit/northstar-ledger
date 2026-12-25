@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { today } from "@/data/clock";
-import { type AccountCode, isAccountCode } from "@/ledger/accounts";
+import { type AccountCode, type Chart, isAccountCode } from "@/ledger/accounts";
 import { type Books, type Proposal, type ProposalTerms, isCredit } from "@/ledger/books";
 import { isIsoDate, isPeriodOpen } from "@/ledger/calendar";
 import { type Cents, ZERO, formatMoney, parseMoney, subtract, sumBy } from "@/ledger/money";
@@ -36,19 +36,19 @@ function postingDateError(books: Books, date: string): DraftErrors {
 /** What no part has taken yet. Below zero when they take too much. */
 const leftOf = (amount: Cents, parts: readonly TypedPart[]): Cents => subtract(amount, sumBy(parts, (part) => parseMoney(part.amount) ?? ZERO));
 
-function readCharge(amount: Cents, { account, parts }: Typed, what: "bill" | "credit"): Charge | string {
+function readCharge(accounts: Chart, amount: Cents, { account, parts }: Typed, what: "bill" | "credit"): Charge | string {
   if (parts.length === 0) return { amount, account };
   const split: readonly Part[] = parts.map((part) => ({ account: part.account, amount: parseMoney(part.amount) ?? ZERO }));
   const left = leftOf(amount, parts);
   if (left !== 0) return left > 0 ? `${formatMoney(left)} is left to assign` : `${formatMoney(subtract(ZERO, left))} too much is assigned`;
-  const charge = settledCharge({ amount, account, split }, what);
+  const charge = settledCharge(accounts, { amount, account, split }, what);
   return charge.ok ? charge.value : charge.error.message;
 }
 
 function read(typed: Typed, books: Books, what: "bill" | "credit"): { terms: ProposalTerms | null; errors: DraftErrors } {
   const amount = parseMoney(typed.amount);
   const { postingDate, dueDate } = typed;
-  const charge = amount ? readCharge(amount, typed, what) : null;
+  const charge = amount ? readCharge(books.accounts, amount, typed, what) : null;
   const errors: DraftErrors = {
     ...(amount ? {} : { amount: "Enter an amount like 1,250.00" }),
     ...(typeof charge === "string" ? { parts: charge } : {}),

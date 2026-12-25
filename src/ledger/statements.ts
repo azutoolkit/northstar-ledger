@@ -1,4 +1,4 @@
-import { ACCOUNTS, type AccountCategory, type AccountCode, accountOf } from "./accounts";
+import { type Account, type AccountCategory, type AccountCode, type Chart, categoryOf, isResult } from "./accounts";
 import type { IsoDate } from "./calendar";
 import { type JournalEntry, openingIds } from "./journal";
 import { type Cents, ZERO, add, subtract, sumBy } from "./money";
@@ -15,8 +15,6 @@ export interface SpanTotals {
   /** Revenue and expenses from before the year of `to`, or from the books kept before. No entry ever closes a year here. */
   readonly earlier: Cents;
 }
-
-const isResult = (code: AccountCode): boolean => ["Revenue", "Expense"].includes(accountOf(code).category);
 
 export function totalsOf(journal: readonly JournalEntry[], from: IsoDate, to: IsoDate): SpanTotals {
   const opening = openingIds(journal);
@@ -60,61 +58,59 @@ const negative = (amount: Cents): Cents => subtract(ZERO, amount);
 const moved = (totals: SpanTotals, code: AccountCode): Cents => totals.moved[code] ?? ZERO;
 const atEnd = (totals: SpanTotals, code: AccountCode): Cents => add(totals.brought[code] ?? ZERO, moved(totals, code));
 
-const codesOf = (...categories: readonly AccountCategory[]): readonly AccountCode[] => ACCOUNTS.filter(({ category }) => categories.includes(category)).map(({ code }) => code);
-
 type Measure = (totals: SpanTotals, code: AccountCode) => Cents;
 
-const linesOf = (codes: readonly AccountCode[], measure: Measure, label = (name: string): string => name): readonly StatementLine[] =>
-  codes.map((account) => ({ label: label(accountOf(account).name), account, of: (totals) => measure(totals, account) }));
+const linesOf = (accounts: Chart, measure: Measure, label = (name: string): string => name): readonly StatementLine[] =>
+  accounts.map(({ code, name }) => ({ label: label(name), account: code, of: (totals) => measure(totals, code) }));
 
 const totalOf = (label: string, lines: readonly StatementLine[]): StatementLine => ({ label, of: (totals) => sumBy(lines, ({ of }) => of(totals)) });
 
 const part = (title: string, total: string, lines: readonly StatementLine[]): StatementPart => ({ title, lines, total: totalOf(total, lines) });
 
 const credited: Measure = (totals, code) => negative(moved(totals, code));
-
-const REVENUE = part("Revenue", "Total revenue", linesOf(codesOf("Revenue"), credited));
-const EXPENSES = part("Expenses", "Total expenses", linesOf(codesOf("Expense"), moved));
-
-export const netIncome: StatementLine = { label: "Net income", of: (totals) => subtract(REVENUE.total.of(totals), EXPENSES.total.of(totals)) };
-
-const INCOME: Statement = { title: "Income statement", parts: [REVENUE, EXPENSES, { lines: [], total: netIncome }] };
-
-const ASSETS = part("Assets", "Total assets", linesOf(codesOf("Asset"), atEnd));
-const LIABILITIES = part("Liabilities", "Total liabilities", linesOf(codesOf("Liability"), (totals, code) => negative(atEnd(totals, code))));
-
-const earlierProfit: StatementLine = { label: "Earlier profit", of: ({ earlier }) => negative(earlier) };
-const profitThisYear: StatementLine = {
-  label: "Profit this year",
-  of: (totals) => subtract(negative(sumBy(codesOf("Revenue", "Expense"), (code) => atEnd(totals, code))), earlierProfit.of(totals)),
-};
-const EQUITY = part("Equity", "Total equity", [...linesOf(codesOf("Equity"), (totals, code) => negative(atEnd(totals, code))), earlierProfit, profitThisYear]);
-
-const BALANCE: Statement = {
-  title: "Balance sheet",
-  parts: [ASSETS, LIABILITIES, EQUITY, { lines: [], total: totalOf("Total liabilities and equity", [LIABILITIES.total, EQUITY.total]) }],
-};
-
-// Every entry balances, so what went through all other accounts is what went through Cash, the other way round.
-const INVESTED: readonly AccountCode[] = ["1510"];
-const FINANCED: readonly AccountCode[] = ["2500", "3010", "3020"];
-const IN_OPERATIONS = codesOf("Asset", "Liability").filter((code) => code !== "1010" && !INVESTED.includes(code) && !FINANCED.includes(code));
-
+const owed: Measure = (totals, code) => negative(atEnd(totals, code));
 const change = (name: string): string => `Change in ${name}`;
-const FLOWS = [
-  part("Operating activities", "Cash from operating activities", [netIncome, ...linesOf(IN_OPERATIONS, credited, change)]),
-  part("Investing activities", "Cash from investing activities", linesOf(INVESTED, credited, change)),
-  part("Financing activities", "Cash from financing activities", linesOf(FINANCED, credited, change)),
-];
-const cashAtStart: StatementLine = { label: "Cash at the start", account: "1010", of: ({ brought }) => brought["1010"] ?? ZERO };
-const cashChange = totalOf("Change in cash", FLOWS.map(({ total }) => total));
 
-const CASH: Statement = { title: "Cash flow", parts: [...FLOWS, { title: "Cash", lines: [cashAtStart, cashChange], total: totalOf("Cash at the end", [cashAtStart, cashChange]) }] };
+const resultIn = (net: SpanTotals["brought"]): Cents => negative(sumBy(Object.entries(net) as [AccountCode, Cents][], ([code, amount]) => (isResult(code) ? amount : ZERO)));
 
-export const STATEMENTS: readonly Statement[] = [INCOME, BALANCE, CASH];
+export const netIncome: StatementLine = { label: "Net income", of: (totals) => resultIn(totals.moved) };
+const earlierProfit: StatementLine = { label: "Earlier profit", of: ({ earlier }) => negative(earlier) };
+const profitThisYear: StatementLine = { label: "Profit this year", of: (totals) => subtract(add(resultIn(totals.brought), resultIn(totals.moved)), earlierProfit.of(totals)) };
+
+/** The three statements of a company, over all its accounts. A retired one still has its past. */
+export function statementsOf(accounts: Chart): readonly Statement[] {
+  const of = (...categories: readonly AccountCategory[]): Chart => accounts.filter(({ code }) => categories.includes(categoryOf(code)));
+
+  const income: Statement = {
+    title: "Income statement",
+    parts: [part("Revenue", "Total revenue", linesOf(of("Revenue"), credited)), part("Expenses", "Total expenses", linesOf(of("Expense"), moved)), { lines: [], total: netIncome }],
+  };
+
+  const liabilities = part("Liabilities", "Total liabilities", linesOf(of("Liability"), owed));
+  const equity = part("Equity", "Total equity", [...linesOf(of("Equity"), owed), earlierProfit, profitThisYear]);
+  const balance: Statement = {
+    title: "Balance sheet",
+    parts: [part("Assets", "Total assets", linesOf(of("Asset"), atEnd)), liabilities, equity, { lines: [], total: totalOf("Total liabilities and equity", [liabilities.total, equity.total]) }],
+  };
+
+  // Every entry balances, so what went through all other accounts is what went through Cash, the other way round.
+  const financed = ({ code, purpose }: Account): boolean => purpose === "LOAN" || categoryOf(code) === "Equity";
+  const standing = of("Asset", "Liability", "Equity").filter(({ code }) => code !== "1010");
+  const flows = [
+    part("Operating activities", "Cash from operating activities", [netIncome, ...linesOf(standing.filter((account) => !account.purpose && !financed(account)), credited, change)]),
+    part("Investing activities", "Cash from investing activities", linesOf(standing.filter(({ purpose }) => purpose === "LASTING"), credited, change)),
+    part("Financing activities", "Cash from financing activities", linesOf(standing.filter(financed), credited, change)),
+  ];
+  const cashAtStart: StatementLine = { label: "Cash at the start", account: "1010", of: ({ brought }) => brought["1010"] ?? ZERO };
+  const cashChange = totalOf("Change in cash", flows.map(({ total }) => total));
+  const cash: Statement = { title: "Cash flow", parts: [...flows, { title: "Cash", lines: [cashAtStart, cashChange], total: totalOf("Cash at the end", [cashAtStart, cashChange]) }] };
+
+  return [income, balance, cash];
+}
 
 /** What these books count as owned although some of it is used up by now. Profit is too high by that much. */
-export const unusedUp = (totals: SpanTotals): Cents => sumBy(["1040", "1510", "1520"] as const, (code) => atEnd(totals, code));
+export const unusedUp = (accounts: Chart, totals: SpanTotals): Cents =>
+  sumBy(accounts.filter(({ code, purpose }) => purpose === "LASTING" || code === "1040" || code === "1520"), ({ code }) => atEnd(totals, code));
 
 export interface StatementRow {
   readonly label: string;
@@ -140,10 +136,10 @@ export function fill(statement: Statement, now: SpanTotals, before?: SpanTotals)
 const amountText = (amount: Cents): string => (amount / 100).toFixed(2);
 
 /** For a spreadsheet: one line for each amount, with plain numbers. */
-export function statementsCsv(names: { readonly now: string; readonly before?: string }, now: SpanTotals, before?: SpanTotals): string {
+export function statementsCsv(accounts: Chart, names: { readonly now: string; readonly before?: string }, now: SpanTotals, before?: SpanTotals): string {
   const quoted = (cell: string): string => `"${cell.replaceAll('"', '""')}"`;
   const head = ["Statement", "Part", "Account", "Line", names.now, ...(before ? [names.before ?? "Before"] : [])];
-  const rows = STATEMENTS.flatMap((statement) =>
+  const rows = statementsOf(accounts).flatMap((statement) =>
     fill(statement, now, before).flatMap(({ title = "", rows: lines, total }) =>
       [...lines, total].map((line) => [statement.title, title, line.account ?? "", line.label, amountText(line.now), ...(line.before === undefined ? [] : [amountText(line.before)])]),
     ),

@@ -12,7 +12,7 @@ import { OURS, SignedOut, errorIn } from "./server";
 import { type Delivery, type LedgerClient, Refused, type Request, type SalesDocument, type SalesDocumentRead, type SalesDocuments, type StatementImported, Unreachable, type WorkClient } from "./client";
 
 export interface Call {
-  readonly method: "POST" | "PUT";
+  readonly method: "POST" | "PUT" | "DELETE";
   readonly path: string;
   readonly body: object;
 }
@@ -40,6 +40,12 @@ export function callFor(command: Command): Call {
       return { method: "POST", path: `/v1/periods/${segment(command.start)}/lock`, body: {} };
     case "change_policy":
       return { method: "PUT", path: "/v1/policy", body: command.changes };
+    case "add_account":
+      return { method: "POST", path: "/v1/accounts", body: { code: command.code, name: command.name, ...(command.purpose ? { purpose: command.purpose } : {}) } };
+    case "change_account":
+      return { method: "PUT", path: `/v1/accounts/${segment(command.code)}`, body: { ...(command.name === undefined ? {} : { name: command.name }), ...(command.retired === undefined ? {} : { retired: command.retired }) } };
+    case "remove_account":
+      return { method: "DELETE", path: `/v1/accounts/${segment(command.code)}`, body: {} };
     case "add_customer":
       return { method: "POST", path: "/v1/customers", body: command.customer };
     case "change_customer":

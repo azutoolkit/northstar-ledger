@@ -124,9 +124,9 @@ module Northstar
     end
 
     private def type(account : Northstar::Account) : String
+      return account.purpose.try(&.lasting?) ? "FIXED" : "TERMLIAB" if account.purpose
       case account.code
-      when "1510", "1520" then "FIXED"
-      when "2500"         then "TERMLIAB"
+      when "1520" then "FIXED"
       else
         case account.category
         when "Asset"     then "CURRENT"

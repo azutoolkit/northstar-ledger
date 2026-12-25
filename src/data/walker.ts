@@ -1,3 +1,4 @@
+import { type AccountCode, findAccount, isNeeded, isOwnAccount } from "@/ledger/accounts";
 import { type BankMatch, clearingItems, sizeOf } from "@/ledger/bank";
 import { type Books, amountDue, isCredit } from "@/ledger/books";
 import type { Command } from "@/ledger/commands";
@@ -28,6 +29,14 @@ export class Walker {
     this.random = randomFrom(seed);
   }
 
+  /** Now and then one the company added or retired, when there is any. */
+  private account<T extends AccountCode>(books: Books, usual: readonly T[]): AccountCode {
+    const added = books.accounts.map(({ code }) => code).filter(isOwnAccount);
+    const retired = books.accounts.filter((account) => account.retired).map(({ code }) => code);
+    if (retired.length > 0 && this.chance(0.15)) return this.pick(retired);
+    return added.length > 0 && this.chance(0.35) ? this.pick(added) : this.pick(usual);
+  }
+
   protected chance = (of: number): boolean => this.random() < of;
 
   protected pick<T>(items: readonly T[]): T {
@@ -50,14 +59,15 @@ export class Walker {
         description: this.pick(["Whole bean, 5 lb", " Grinder service ", "Cold brew kegs", "  "]),
         quantity: this.pick([1, 3, 12, 40, 0]),
         unitPrice: cents(this.pick([1, 333, 1_850, 24_999, 9_999_999_999])),
+        ...(this.chance(0.3) ? { account: this.account(books, ["4010", "4010", "4020"]) } : {}),
       })),
       taxBps: this.pick([0, books.policy.salesTaxBps, books.policy.salesTaxBps, 1]),
     };
   }
 
-  private split(amount: Cents): readonly Part[] {
+  private split(books: Books, amount: Cents): readonly Part[] {
     const first = Math.floor(amount * this.pick([0.25, 0.5, 0.5, 1]));
-    const [one, other] = [this.pick(["5010", "5050", "1510"] as const), this.pick(["5050", "5090", "5090", "2010"] as const)];
+    const [one, other] = [this.account(books, ["5010", "5050", "1510"]), this.account(books, ["5050", "5090", "5090", "2010"])];
     return [{ account: one, amount: cents(first) }, { account: other, amount: cents(amount - first + this.pick([0, 0, 0, 0, 1])) }];
   }
 
@@ -75,8 +85,8 @@ export class Walker {
     const terms = this.chance(0.4)
       ? {
           amount,
-          ...(this.chance(0.65) ? { split: this.split(amount) } : {}),
-          account: this.pick([proposal.account, proposal.account, "5010", "1040", "2010"] as const),
+          ...(this.chance(0.65) ? { split: this.split(books, amount) } : {}),
+          account: this.account(books, [proposal.account, proposal.account, "5010", "1040", "2010"]),
           postingDate: this.pick([proposal.postingDate, TODAY, "2026-12-03", "2026-11-03", "2026-12-25"] as const),
           dueDate: proposal.dueDate,
         }
@@ -162,9 +172,9 @@ export class Walker {
     this.drafts += 1;
     const line = this.pick(books.bankLines);
     return {
-      type: "record_vendor_credit", creditId: this.chance(0.03) ? "credit-1" : `vc-walk-${this.drafts}`, vendorId: this.chance(0.04) ? "nobody" : this.pick(books.vendors).id,
+      type: "record_vendor_credit", creditId: this.chance(0.03) ? "credit-1" : `vc-walk-${this.drafts}`, vendorId: this.chance(0.08) ? "nobody" : this.pick(books.vendors).id,
       number: this.pick([`CR-${this.drafts}`, `CR-${this.drafts}`, " cr-204 ", " "]), on: this.pick([TODAY, "2026-12-10", "2026-12-10", "2026-11-20", "2026-12-26"] as const),
-      amount: cents(this.pick([12_500, 40_000, sizeOf(line), sizeOf(line), 1_100_000, 0])), account: this.pick(["5050", "5010", "1040", "2010"] as const),
+      amount: cents(this.pick([12_500, 40_000, sizeOf(line), sizeOf(line), 1_100_000, 0])), account: this.account(books, ["5050", "5010", "1040", "2010"]),
       reason: this.pick(["Returned goods", " Billed\ttwice ", "Returned goods", " "]),
     };
   }
@@ -199,7 +209,7 @@ export class Walker {
       case "refunded":
         return this.refund(books, line);
       case "account":
-        return { kind: "account", account: this.pick(["5100", "5020", "4010", "3010", "1020", "2010"] as const) };
+        return { kind: "account", account: this.account(books, ["5100", "5020", "4010", "3010", "1020", "2010"]) };
     }
   }
 
@@ -207,6 +217,22 @@ export class Walker {
     const fitting: readonly VendorCredit[] = openCredits(books).filter((credit) => creditLeft(credit) >= sizeOf(line));
     const credit = this.pick(fitting.length > 0 ? fitting : books.vendorCredits);
     return { kind: "refunded", allocations: [{ creditId: credit.id, amount: cents(this.chance(0.85) ? sizeOf(line) : creditLeft(credit)) }] };
+  }
+
+  protected onAccount(books: Books): Command {
+    const added = books.accounts.filter(({ code }) => isOwnAccount(code));
+    if (added.length === 0 || this.chance(0.3)) {
+      const purpose = this.chance(0.4) ? this.pick(["LASTING", "LOAN"] as const) : undefined;
+      return {
+        type: "add_account", code: this.pick(["1530", "2510", "3030", "4030", "5110", "65001", "5010", "2300", "0510"]),
+        name: this.pick(["Vans", "Owner's loan", "Second owner", "Repairs for others", " Sampling\tcosts ", "Software", " software ", "pay.evil.example"]), ...(purpose ? { purpose } : {}),
+      };
+    }
+    const inUse = this.chance(0.4) ? books.proposals.find(({ status, account }) => status === "PENDING" && !isNeeded(account)) : undefined;
+    const account = findAccount(books.accounts, inUse?.account ?? "") ?? this.pick(this.chance(0.6) ? added : books.accounts);
+    if (inUse && this.chance(0.5)) return { type: "change_account", code: account.code, retired: true };
+    if (this.chance(isOwnAccount(account.code) ? 0.5 : 0.2)) return { type: "remove_account", code: account.code };
+    return { type: "change_account", code: account.code, ...(this.chance(0.4) ? { name: `${account.name} II` } : {}), ...(this.chance(0.6) ? { retired: this.chance(0.7) !== Boolean(account.retired) } : {}) };
   }
 
   next(books: Books): Command {
@@ -221,10 +247,21 @@ export class Walker {
     if (roll < 0.45) return this.onBill(books);
     if (roll < 0.55) return this.onCredit(books);
     if (roll < 0.75) return this.onInvoice(books);
+    if (roll < 0.8) return this.onAccount(books);
     return this.onBank(books);
   }
 
   actor = (): string => this.pick(["elena", "tom"]);
+}
+
+/** A company that keeps changing its list of accounts. */
+export class AccountWalker extends Walker {
+  override next(books: Books): Command {
+    return this.chance(0.3) ? this.onAccount(books) : super.next(books);
+  }
+
+  /** Mostly the owner, because only they may. */
+  override actor = (): string => (this.chance(0.85) ? "elena" : "tom");
 }
 
 const termsOf = ({ customerId, issueDate, dueDate, items, taxBps }: Invoice): InvoiceTerms => ({ customerId, issueDate, dueDate, items, taxBps });

@@ -1,4 +1,4 @@
-import { type AccountCode, accountOf, isBillable } from "./accounts";
+import { type AccountCode, type Chart, billableAccounts, findAccount, whyNot } from "./accounts";
 import { type JournalLine, credit, debit } from "./journal";
 import { type Cents, ZERO, add, sumBy } from "./money";
 import { type Result, fail, ok } from "./result";
@@ -35,15 +35,16 @@ export function chargeOver(amount: Cents, parts: readonly [Part, ...Part[]]): Ch
 }
 
 /** The charge in its one proper form, or what is wrong with it. */
-export function settledCharge({ amount, account, split }: Charge, what: "bill" | "credit" = "bill"): Result<Charge> {
+export function settledCharge(accounts: Chart, { amount, account, split }: Charge, what: "bill" | "credit" = "bill"): Result<Charge> {
   const [first, ...rest] = partsOf({ amount, account, ...(split ? { split } : {}) });
   if (!first) return fail("invalid_input", "Choose an account.");
   const parts = [first, ...rest] as const;
   if (parts.length > MOST_PARTS) return fail("invalid_input", `A ${what} can be split over at most ${MOST_PARTS} accounts.`);
   if (parts.some((part) => part.amount <= 0)) return fail("invalid_input", "Each part must be above zero.");
   if (parts.some((part) => part.amount > amount) || sumBy(parts, (part) => part.amount) !== amount) return fail("invalid_input", `The parts must come to the amount of the ${what}.`);
-  const wrong = parts.find((part) => !isBillable(part.account));
-  if (wrong) return fail("invalid_input", `A ${what} cannot be charged to ${accountOf(wrong.account).name}.`);
+  const allowed = billableAccounts(accounts);
+  const wrong = parts.find((part) => !findAccount(allowed, part.account));
+  if (wrong) return fail("invalid_input", whyNot(accounts, wrong.account, (name) => `A ${what} cannot be charged to ${name}.`));
   return ok(chargeOver(amount, [first, ...rest]));
 }
 

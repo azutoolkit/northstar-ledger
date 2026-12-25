@@ -163,7 +163,7 @@ module Northstar::Specs
     end
 
     it "asks for an answer whose form it can check, with the file and nothing else" do
-      facts = there(Documents::BillReader.current).read(there(IncomingDocuments::Content.of(FakeClaude.pdf(FakeClaude.answer))))
+      facts = there(Documents::BillReader.current).read(there(IncomingDocuments::Content.of(FakeClaude.pdf(FakeClaude.answer))), Chart.new(Chart::SYSTEM).billable)
       facts.amount.should eq(41_250)
       sent = CLAUDE.requests.last
       sent["output_config"]["format"]["type"].should eq("json_schema")

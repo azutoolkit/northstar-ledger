@@ -22,7 +22,7 @@ module Northstar
 
     private def shown(seen : Exports::ShowResponse, export : Export) : Exports::ShowResponse
       matched, first_day = @books.export_accounts(export), export.first_day
-      accounts = Chart::ACCOUNTS.map do |account|
+      accounts = @books.exported_accounts.map do |account|
         chosen = matched[account.code]?
         Exports::AccountRow.new(account: account.code, outside_id: chosen, suggested_id: (Exports::Suggestions.for(account, export.choices).try(&.id) unless chosen))
       end

@@ -19,7 +19,7 @@ module Northstar
 
     private def check_accounts(export : Export) : Nil
       matched = @books.export_accounts(export)
-      missing = Chart::ACCOUNTS.reject { |account| export.choice(matched[account.code]?).try(&.fits?(account)) }
+      missing = @books.exported_accounts.reject { |account| export.choice(matched[account.code]?).try(&.fits?(account)) }
       return if missing.empty?
       Northstar.refuse("wrong_state", "Choose an account for #{missing.first.name}#{" and #{missing.size - 1} more" if missing.size > 1} first.")
     end

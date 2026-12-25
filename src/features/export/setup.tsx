@@ -1,12 +1,13 @@
 import { type FormEvent, useState } from "react";
 import { CALLED } from "@/data/connections";
 import type { ExportState, Match } from "@/data/exports";
+import { useChart } from "@/data/use-ledger";
 import { useTotals } from "@/data/use-totals";
 import { Trouble } from "@/features/account/parts";
 import { useAsking } from "@/features/account/use-asking";
 import { longDate, plural } from "@/features/shared/format";
 import { Group } from "@/features/shared/group";
-import { type AccountCode, accountOf } from "@/ledger/accounts";
+import { type AccountCode, accountName } from "@/ledger/accounts";
 import { type IsoDate, addDays, monthName } from "@/ledger/calendar";
 import { daysBefore, startingBalances } from "@/ledger/export";
 import { Button } from "@/ui/button";
@@ -107,11 +108,12 @@ export function Setup({ state, exports, changed }: Exporting & { readonly state:
 
 function useBalances(firstDay: IsoDate, isEmpty: boolean) {
   const days = firstDay ? daysBefore(firstDay) : undefined;
+  const accounts = useChart();
   const month = useTotals(days && { kind: "days", ...days.month });
   const year = useTotals(days?.year && { kind: "days", ...days.year });
   if (!month.totals || (days?.year && !year.totals)) return undefined;
-  if (isEmpty) return startingBalances({ ...month.totals, brought: {} });
-  return startingBalances(month.totals, year.totals);
+  if (isEmpty) return startingBalances(accounts, { ...month.totals, brought: {} });
+  return startingBalances(accounts, month.totals, year.totals);
 }
 
 interface MissingProps {
@@ -123,6 +125,7 @@ interface MissingProps {
 
 /** First what would be made, then the button that does it. */
 function Missing({ accounts, name, busy, onCreate }: MissingProps) {
+  const chart = useChart();
   const [isSure, setIsSure] = useState(false);
   const count = plural(accounts.length, "account", "accounts");
   if (!isSure) {
@@ -137,7 +140,7 @@ function Missing({ accounts, name, busy, onCreate }: MissingProps) {
     <section aria-label="Accounts to create" className="mx-3 mt-5 rounded-xl border p-4">
       <p className="text-pretty">These are made in {name}, and entries go there:</p>
       <ul className="mt-2 columns-1 gap-6 text-muted sm:columns-2">
-        {accounts.map((code) => <li key={code}>{accountOf(code).name} (Northstar)</li>)}
+        {accounts.map((code) => <li key={code}>{accountName(chart, code)} (Northstar)</li>)}
       </ul>
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={() => setIsSure(false)}>Cancel</Button>

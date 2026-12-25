@@ -39,7 +39,7 @@ module Northstar::Specs
       50.times { |index| text.scan(/bag #{index}\b/).size.should eq 1 }
       text.should contain("Page 1 of 3")
       text.should contain("Pay to account 12")
-      items = [InvoiceItem.new(description: long, quantity: 1, unit_price: 1_i64)]
+      items = [PaperItem.new(description: long, quantity: 1, unit_price: 1_i64)]
       read(InvoicePdf.write(paper.copy_with(items: items), nil)).scan("word").size.should eq 900
     end
 
