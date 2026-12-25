@@ -122,6 +122,24 @@ module Northstar
       primary_key [:org_id, :id]
     end
 
+    table :vendor_accounts do
+      bigint :org_id
+      text :id
+      text :vendor_id
+      text :holder
+      text :last4
+      text :kind
+      boolean :business
+      text :sealed_numbers, null: true
+      text :status
+      text :entered_by
+      timestamptz :entered_at
+      text :confirmed_by, null: true
+      timestamptz :confirmed_at, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
     table :customers do
       bigint :org_id
       text :id

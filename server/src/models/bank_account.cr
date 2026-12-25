@@ -16,5 +16,9 @@ module Northstar
     def self.number?(text : String) : Bool
       text.matches?(/\A[0-9]{4,17}\z/)
     end
+
+    def last4 : String
+      number[-4..]
+    end
   end
 end
