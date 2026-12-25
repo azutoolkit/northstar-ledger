@@ -21,7 +21,7 @@ describe("closing a month", () => {
     const work = openWork(sample, month, TODAY);
     expect(work.missingBills.map((vendor) => vendor.name)).toEqual(["Harbor Point Properties"]);
     expect(work.slowPayments.map((item) => item.detail)).toEqual(["Bill SB-212"]);
-    expect([work.bills.length, work.drafts.length, work.bankLines.length]).toEqual([9, 2, 5]);
+    expect([work.bills.length, work.drafts.length, work.bankLines.length]).toEqual([10, 2, 5]);
   });
 
   it("names money at a service that is in no account, up to the end of the month", () => {

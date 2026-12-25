@@ -14,7 +14,7 @@ test("the overview is the first place in the sidebar, and leads to the work", as
 
 test("a decision shows on the overview", async ({ page }) => {
   await visit(page, "/overview");
-  await expect(page.getByRole("link", { name: /6 bills wait for a decision/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /7 bills and credits wait for a decision/ })).toBeVisible();
   const repairs = page.getByRole("row", { name: /Repairs & Maintenance/ });
   await expect(repairs).toHaveCount(0);
   await page.getByRole("link", { name: /^Queue/ }).click();
@@ -22,7 +22,7 @@ test("a decision shows on the overview", async ({ page }) => {
   await drawer(page).getByRole("button", { name: /^Approve/ }).click();
   await expect(drawer(page)).toHaveCount(0);
   await page.getByRole("link", { name: "Overview" }).click();
-  await expect(page.getByRole("link", { name: /5 bills wait for a decision/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /6 bills and credits wait for a decision/ })).toBeVisible();
   await expect(repairs).toContainText("1,284.50");
 });
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useLedger, useOpened } from "@/data/use-ledger";
 import { type Books, findById, personName } from "@/ledger/books";
-import { reversibleBill } from "@/ledger/commands";
+import { reversible as findReversible } from "@/ledger/commands";
 import { invoiceNumber } from "@/ledger/invoices";
 import { type JournalEntry, type SourceType, findReversal, totalDebit } from "@/ledger/journal";
 import { movementLabel } from "@/ledger/payouts";
@@ -30,6 +30,7 @@ export const SOURCE_LABELS: Readonly<Record<SourceType, string>> = {
   BILL: "Vendor bill",
   MOVEMENT: "Payment service",
   BILL_PAYMENT: "Bill payment",
+  VENDOR_CREDIT: "Vendor credit",
   SWEEP: "Transfer with Plaid",
   REVERSAL: "Reversal",
 };
@@ -60,6 +61,7 @@ function Entry({ books, entry, onOpen }: { readonly books: Books; readonly entry
   const original = entry.reversesId ? findById(books.journal, entry.reversesId) : undefined;
   const reversal = findReversal(books.journal, entry.id);
   const bill = findById(books.bills, entry.source.id);
+  const credit = findById(books.vendorCredits, entry.source.id);
   const invoice = findById(books.invoices, entry.source.id);
   const line = findById(books.bankLines, entry.source.id);
   const movement = findById(books.movements, entry.source.id);
@@ -75,6 +77,7 @@ function Entry({ books, entry, onOpen }: { readonly books: Books; readonly entry
     ["Recorded", dateTime(entry.postedAt)],
   ];
   if (bill) facts.push(["Bill", <Link key="bill" href={`/bills?bill=${bill.id}`} className={linkStyle}>{bill.number}</Link>]);
+  if (credit) facts.push(["Credit", <Link key="credit" href={`/bills?credit=${credit.id}`} className={linkStyle}>{credit.number}</Link>]);
   if (invoice) facts.push(["Invoice", <Link key="invoice" href={`/invoices?invoice=${invoice.id}`} className={linkStyle}>{invoiceNumber(invoice)}</Link>]);
   if (line) facts.push(["Bank line", <Link key="line" href={`/bank?line=${line.id}`} className={linkStyle}>{line.description}</Link>]);
   if (movement && !movement.bankLineId) facts.push(["About", <Link key="movement" href={`/bank?movement=${movement.id}`} className={linkStyle}>{movementLabel(books, movement)}</Link>]);
@@ -104,7 +107,7 @@ function Reverse({ books, entry, onReversed }: ReverseProps) {
   const { run, mayChange } = useLedger();
   const { show } = useToasts();
   const [asking, setAsking] = useState(false);
-  const reversible = reversibleBill(books, entry);
+  const reversible = findReversible(books, entry);
   if (!reversible.ok) return <p className="text-muted">{reversible.error.message}</p>;
 
   const reverse = () => {
@@ -117,7 +120,7 @@ function Reverse({ books, entry, onReversed }: ReverseProps) {
 
   return asking ? (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="min-w-40 flex-1 text-pretty text-muted">This posts an opposite entry today and voids the bill.</p>
+      <p className="min-w-40 flex-1 text-pretty text-muted">This posts an opposite entry today and voids the {"bill" in reversible.value ? "bill" : "credit"}.</p>
       <div className="flex gap-2">
         <Button variant="ghost" onClick={() => setAsking(false)}>
           Keep it

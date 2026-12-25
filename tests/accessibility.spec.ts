@@ -12,6 +12,9 @@ const VIEWS: readonly { readonly name: string; readonly path: string; readonly k
   { name: "ledger", path: "/ledger" },
   { name: "bills", path: "/bills" },
   { name: "bills being paid", path: "/bills?pay=bills" },
+  { name: "credit", path: "/bills?credit=vc-tidewater" },
+  { name: "new credit", path: "/bills?credit=new" },
+  { name: "credit in the queue", path: "/?proposal=p-cascadia-credit", keys: "e" },
   { name: "payments", path: "/payments" },
   { name: "invoices", path: "/invoices" },
   { name: "new invoice", path: "/invoices?invoice=new" },
@@ -54,7 +57,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 const NARROW = {
   pages: ["/", "/overview", "/ledger", "/bills", "/payments", "/invoices", "/bank", "/settings"],
-  drawers: ["/bank?line=line-41", "/?proposal=p-cascadia", "/bills?pay=bills", "/invoices?invoice=new", "/invoices?invoice=inv-bluebird-2026-11-20"],
+  drawers: ["/bank?line=line-41", "/?proposal=p-cascadia", "/bills?pay=bills", "/bills?credit=vc-tidewater", "/bills?credit=new", "/invoices?invoice=new", "/invoices?invoice=inv-bluebird-2026-11-20"],
 } as const;
 
 for (const width of [320, 390, 768, 2560]) {

@@ -13,7 +13,7 @@ import { sampleFile } from "./sample-file";
 import { sampleBooks } from "./seed";
 
 /** The number goes up when the shape of the books changes, so an older save is left alone instead of misread. */
-export const STORAGE_KEY = "northstar:books:10";
+export const STORAGE_KEY = "northstar:books:11";
 
 interface Saved {
   readonly books: Books;
@@ -22,7 +22,7 @@ interface Saved {
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-const LISTS = ["people", "vendors", "vendorAccounts", "periods", "journal", "bills", "proposals", "customers", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "ways", "paymentRuns", "payouts", "movements"] as const;
+const LISTS = ["people", "vendors", "vendorAccounts", "periods", "journal", "bills", "proposals", "customers", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "ways", "paymentRuns", "payouts", "movements", "vendorCredits"] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 

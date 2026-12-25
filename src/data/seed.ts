@@ -289,7 +289,7 @@ function addDraft(books: Books, { id, by, customer, items, note }: (typeof DRAFT
 
 type Incoming = Pick<
   Proposal,
-  "id" | "billNumber" | "billDate" | "dueDate" | "account" | "summary" | "rationale" | "receivedAt" | "purchaseOrder" | "approvals" | "addedBy"
+  "id" | "kind" | "billNumber" | "billDate" | "dueDate" | "account" | "summary" | "rationale" | "receivedAt" | "purchaseOrder" | "approvals" | "addedBy"
 > & {
   readonly vendorId: VendorId;
   readonly lines: readonly (readonly [string, number])[];
@@ -373,6 +373,11 @@ const PENDING: readonly Incoming[] = [
     receivedAt: "2026-12-23T09:30:00Z", lines: [["Ethiopia Guji, 20 bags", 742000], ["Colombia Huila, 16 bags", 523000]], approvals: [],
   },
   {
+    id: "p-cascadia-credit", kind: "CREDIT", vendorId: "cascadia", billNumber: "CM-412", billDate: "2026-12-21", dueDate: "2026-12-21", account: "1040",
+    summary: "Two bags arrived wet", rationale: "This gives money back for two bags of the November delivery. It takes 742.00 off what you owe them.",
+    receivedAt: "2026-12-22T15:20:00Z", bankLast4: "", lines: [["Ethiopia Guji, 2 bags returned", 74200]], approvals: [],
+  },
+  {
     id: "p-tidewater", vendorId: "tidewater", billNumber: "TP-20655", billDate: "2026-12-21", dueDate: "2027-01-20", account: "5050",
     summary: "Regular order, above the automatic limit",
     rationale: "Everything matches earlier orders. It only needs you because it is over 1,000.00.",
@@ -392,6 +397,11 @@ function applyAutomatically(books: Books, incoming: Incoming): Books {
   const applied: Proposal = { ...proposal, status: "AUTO_APPLIED", decidedAt: incoming.receivedAt, billId: bill.id };
   return { ...next, proposals: [...next.proposals, applied] };
 }
+
+const TYPED_CREDIT = commandStep("2026-12-16", {
+  type: "record_vendor_credit", creditId: "vc-tidewater", vendorId: "tidewater", number: "CR-204", on: "2026-12-16", amount: cents(18650), account: "5050",
+  reason: "A carton of valve labels was misprinted",
+});
 
 export function sampleBooks(): Books {
   const empty: Books = {
@@ -425,6 +435,7 @@ export function sampleBooks(): Books {
     lastRun: 0,
     payouts: [],
     movements: [],
+    vendorCredits: [],
   };
   const opening = entryStep("2026-09-25", "OPENING", "opening", "Opening balances", [
     debit("1010", cents(4825000)),
@@ -434,7 +445,7 @@ export function sampleBooks(): Books {
     credit("3010", cents(9185000)),
   ]);
   const fees = ["2026-10-23", "2026-11-23"] as const;
-  const history = [opening, ...fees.map((on) => arriveAndMatch(on, "MONTHLY SERVICE FEE", -1800, "5100")), ...salesSteps(), ...PAST_INVOICES.flatMap(invoiceSteps), ...PAST_BILLS.flatMap(billSteps)]
+  const history = [opening, ...fees.map((on) => arriveAndMatch(on, "MONTHLY SERVICE FEE", -1800, "5100")), ...salesSteps(), ...PAST_INVOICES.flatMap(invoiceSteps), ...PAST_BILLS.flatMap(billSteps), TYPED_CREDIT]
     .filter((step) => step.on <= TODAY)
     .sort((a, b) => a.on.localeCompare(b.on));
   const lived = history.reduce((books, step) => step.run(books), empty);

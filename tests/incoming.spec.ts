@@ -4,7 +4,7 @@ import { expectAccessible, openRow, row, savedBooks, visit } from "./support";
 const onServer = Boolean(process.env.NORTHSTAR_API_URL);
 
 const bill = (changes: object = {}) => ({
-  is_bill: true, vendor: "Tidewater Packaging", number: "TP-31000", bill_date: "2026-12-22", due_date: "2027-01-21", currency: "USD", total: "980.00",
+  kind: "bill", vendor: "Tidewater Packaging", number: "TP-31000", bill_date: "2026-12-22", due_date: "2027-01-21", currency: "USD", total: "980.00",
   lines: [{ description: "Mailer boxes", amount: "980.00" }], bank_last4: "5561", purchase_order: null, account: "5050", summary: "Mailer boxes for January", ...changes,
 });
 
@@ -41,6 +41,17 @@ test.describe("on the server", () => {
     await expect.poll(async () => (await savedBooks(page))?.bills.some((one) => one.number === "TP-31000")).toBe(true);
   });
 
+  test("a credit is told from a bill, and waits for a person", async ({ page }) => {
+    await visit(page);
+    await add(page, "credit.pdf", bill({ kind: "credit", number: "TC-9", total: "61.00", lines: [{ description: "Torn boxes", amount: "61.00" }], summary: "Torn boxes went back" }));
+    const waiting = row(page, "Tidewater Packaging", "Torn boxes went back");
+    await expect(waiting).toContainText("Credit", { timeout: 15_000 });
+    await waiting.click();
+    await page.keyboard.press("a");
+    await expect(page.getByText("Posted a credit of 61.00 from Tidewater Packaging")).toBeVisible();
+    await expect.poll(async () => (await savedBooks(page))?.vendorCredits.find(({ number }) => number === "TC-9")?.amount).toBe(61_00);
+  });
+
   test("a usual bill is posted without anybody", async ({ page }) => {
     await visit(page);
     await add(page, "loom.pdf", bill({ vendor: "Loom Hosting, Inc.", number: "LH-59000", total: "289.00", lines: [{ description: "Hosting", amount: "289.00" }], bank_last4: "1178", account: "5010", summary: "Hosting for January" }));
@@ -65,7 +76,7 @@ test.describe("on the server", () => {
 
   test("a file that is no bill says so, and can be put away", async ({ page }) => {
     await visit(page);
-    await add(page, "menu.pdf", bill({ is_bill: false }));
+    await add(page, "menu.pdf", bill({ kind: "neither" }));
     await expect(page.getByText("This does not look like a bill.")).toBeVisible({ timeout: 15_000 });
     await expectAccessible(page);
     await page.getByRole("button", { name: "Try again" }).click();

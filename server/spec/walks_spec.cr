@@ -39,7 +39,7 @@ module Northstar::Specs
         found = assessor.assess(proposal)
         json({id: proposal.id, tier: found.tier.value, confidence: found.confidence, approvalsRequired: found.approvals_required,
               secondPerson: found.second_person.try(&.to_s.downcase), doubts: found.doubts.map(&.to_s.underscore),
-              stops: found.stops.map(&.to_s.downcase), passed: found.passed})
+              stops: found.stops.map(&.to_s.underscore), passed: found.passed})
       end
       lines = snapshot.bank_lines.map do |line|
         exact = Matching.exact(line, waiting, payouts, books)
@@ -53,7 +53,7 @@ module Northstar::Specs
     end
   end
 
-  LISTS  = %w[journal bills proposals invoices bankLines cardBatches billPayments]
+  LISTS  = %w[journal bills proposals invoices bankLines cardBatches billPayments vendorCredits]
   ONLINE = LISTS + %w[payouts movements]
   PAYING = LISTS + %w[sweeps]
 

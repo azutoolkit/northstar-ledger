@@ -98,6 +98,7 @@ module Northstar
         last_run: books.last_run_number,
         payouts: slice.payouts,
         movements: slice.movements,
+        vendor_credits: slice.vendor_credits,
         documents: unfinished_documents(org_id),
         matching: matching?(org_id),
         export_trouble: Exports::Trouble.of(books),
@@ -127,6 +128,7 @@ module Northstar
         sweeps: in_order(among(org_id, :sweeps, ids[Selection::List::Sweeps])).all(as: Sweep),
         payouts: in_order(among(org_id, :payouts, ids[Selection::List::Payouts])).all(as: Payout),
         movements: in_order(among(org_id, :movements, ids[Selection::List::Movements])).all(as: Movement),
+        vendor_credits: vendor_credits(org_id, ids[Selection::List::VendorCredits]),
       )
     end
 
@@ -159,6 +161,16 @@ module Northstar
           credits: (credits[invoice.id]? || [] of CreditRow).map do |row|
             CreditNote.new(id: row.id, on: row.on, amount: row.amount, reason: row.reason, entry_id: row.entry_id)
           end,
+        )
+      end
+    end
+
+    private def vendor_credits(org_id : Int64, ids : Set(String)) : Array(VendorCredit)
+      uses = in_order(among(org_id, :vendor_credit_uses, ids, "credit_id")).where(taken_back_on: nil).all(as: CreditUseRow).group_by(&.credit_id)
+      refunds = in_order(among(org_id, :vendor_credit_refunds, ids, "credit_id")).where(reversal_id: nil).all(as: CreditRefundRow).group_by(&.credit_id)
+      in_order(among(org_id, :vendor_credits, ids)).all(as: VendorCredit).map do |credit|
+        credit.copy_with(
+          uses: (uses[credit.id]? || [] of CreditUseRow).map(&.use), refunds: (refunds[credit.id]? || [] of CreditRefundRow).map(&.refund),
         )
       end
     end

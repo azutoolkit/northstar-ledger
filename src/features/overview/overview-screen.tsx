@@ -21,7 +21,8 @@ import { type Books, amountDue } from "@/ledger/books";
 import { addDays, monthName } from "@/ledger/calendar";
 import { cashAhead } from "@/ledger/forecast";
 import { invoiceDue } from "@/ledger/invoices";
-import { type Cents, formatMoney, sumBy } from "@/ledger/money";
+import { type Cents, formatMoney, subtract, sumBy } from "@/ledger/money";
+import { creditLeft } from "@/ledger/vendor-credits";
 import { Button } from "@/ui/button";
 import { EmptyState, Skeleton, SkeletonRows } from "@/ui/states";
 import { concernsOf } from "./attention";
@@ -107,7 +108,7 @@ function Figures({ books, month, isFailed }: { readonly books: Books; readonly m
       <Figure label="Cash" amount={cashBalance(books)} detail={`${formatMoney(books.bankBalance)} at the bank`} href="/bank" />
       <Figure label="Customers owe" amount={sumBy(books.invoices, invoiceDue)} detail={lateInvoices > 0 ? `${formatMoney(lateInvoices)} is late` : "Nothing is late"} href="/invoices" />
       <Figure
-        label="You owe" amount={sumBy(bills, amountDue)} href="/bills"
+        label="You owe" amount={subtract(sumBy(bills, amountDue), sumBy(books.vendorCredits, creditLeft))} href="/bills"
         detail={lateBills > 0 ? `${formatMoney(lateBills)} is late` : `${formatMoney(soon)} due within a week`}
       />
       {!isFailed && (

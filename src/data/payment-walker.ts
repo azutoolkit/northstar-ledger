@@ -21,7 +21,7 @@ export class PaymentWalker extends Walker {
       way: this.chance(0.3) ? "PLAID" : "FILE",
       payments: bills.map((bill) => {
         const due = Math.max(amountDue(bill), 1);
-        return { billId: this.chance(0.03) ? "gone" : bill.id, revision: this.revision(bill), amount: cents(this.pick([due, due, Math.ceil(due / 3), Math.ceil(due / 7), due + 1, 0])) };
+        return { billId: this.chance(0.05) ? "gone" : bill.id, revision: this.revision(bill), amount: cents(this.pick([due, due, Math.ceil(due / 3), Math.ceil(due / 7), due + 1, 0])) };
       }),
     };
   }

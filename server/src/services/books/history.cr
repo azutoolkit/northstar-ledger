@@ -32,7 +32,11 @@ module Northstar
     end
 
     def self.bills(paid : Bool) : History
-      new(:bills, "bills", {"bill_date", "0::bigint"}, paid ? "NOT voided AND paid_cents = amount_cents" : "TRUE")
+      new(:bills, "bills", {"bill_date", "0::bigint"}, paid ? "NOT voided AND paid_cents + COALESCE(credited_cents, 0) = amount_cents" : "TRUE")
+    end
+
+    def self.vendor_credits : History
+      new(:vendor_credits, "vendor_credits", {"on_date", "0::bigint"})
     end
 
     # A draft that was thrown away never reached the ledger, so no list mentions it. Drafts stand before the invoices of

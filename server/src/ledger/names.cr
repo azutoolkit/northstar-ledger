@@ -64,6 +64,12 @@ module Northstar
       name unless name.empty? || name.size > longest || name.matches?(LINK)
     end
 
+    # One line of up to so many characters, or nil.
+    def line(text : String, longest : Int32) : String?
+      line = plain(text)
+      line unless line.empty? || line.size > longest
+    end
+
     # A few lines, like an address: each made plain, without empty ones. Nil when it is more than there is room for.
     def lines(text : String, most : Int32, longest : Int32) : String?
       lines = text.split(/\r\n|\r|\n/).map { |line| plain(line) }.reject(&.empty?)

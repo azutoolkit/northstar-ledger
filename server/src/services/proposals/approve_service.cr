@@ -2,7 +2,7 @@ require "./pending"
 require "./posting"
 
 module Northstar
-  # A person approves a proposed bill, as it is or with corrected terms.
+  # A person approves a proposed bill or credit, as it is or with corrected terms.
   class Proposals::ApproveService
     include CommandService
     include Proposals::Pending
@@ -11,7 +11,7 @@ module Northstar
     def call(id : String, revision : Int32, terms : ProposalTerms?, bank_verified : Bool) : Proposals::ApproveResponse
       found = pending(id, revision)
       terms ||= found.terms
-      terms = checked(terms)
+      terms = checked(terms, found.called)
       # An earlier approval was given for other terms, so it does not carry over.
       approvals = terms == found.terms ? found.approvals : [] of Decision
       proposal = found.copy_with(
@@ -32,11 +32,11 @@ module Northstar
       apply(proposal)
     end
 
-    private def checked(terms : ProposalTerms) : ProposalTerms
+    private def checked(terms : ProposalTerms, what : String) : ProposalTerms
       Northstar.refuse("invalid_input", "The amount must be above zero.") if terms.amount <= 0
-      Northstar.refuse("invalid_input", "This is more than one bill can be for.") if terms.amount > Money::MOST
-      account, split = terms.settled
-      Northstar.refuse("invalid_input", "A bill cannot be posted in the future.") if terms.posting_date > Dates.of(@now)
+      Northstar.refuse("invalid_input", "This is more than one #{what} can be for.") if terms.amount > Money::MOST
+      account, split = terms.settled_charge(what)
+      Northstar.refuse("invalid_input", "A #{what} cannot be posted in the future.") if terms.posting_date > Dates.of(@now)
       terms.copy_with(account: account, split: split)
     end
 
@@ -44,6 +44,9 @@ module Northstar
     private def check_stops(proposal : Proposal) : Nil
       if duplicate = assessor.duplicate_of(proposal)
         Northstar.refuse("duplicate_bill", "Bill #{duplicate.number} is already in the books.")
+      end
+      if duplicate = assessor.duplicate_credit_of(proposal)
+        Northstar.refuse("duplicate_bill", "Credit #{duplicate.number} is already in the books.")
       end
       stops = assessor.stops(proposal)
       Northstar.refuse("bank_unverified", "Confirm the new bank details with the vendor first.") if stops.includes?(Assessment::Stop::Bank)

@@ -6,10 +6,10 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { today } from "@/data/clock";
 import { useSession } from "@/data/session";
 import { useLedger, useOpened } from "@/data/use-ledger";
-import { type Books, type Proposal, findById, personName, vendorName } from "@/ledger/books";
+import { type Books, type Proposal, findById, isCredit, personName, vendorName } from "@/ledger/books";
 import { ZERO, formatMoney } from "@/ledger/money";
 import { type SecondPerson, assess, bankChangeOf, findStops } from "@/ledger/policy";
-import { billLines } from "@/ledger/splitting";
+import { billLines, creditLines } from "@/ledger/splitting";
 import { type Action, useActions } from "@/features/command/actions";
 import { Facts, Section } from "@/features/shared/facts";
 import { dateTime, dueLabel, shortDate } from "@/features/shared/format";
@@ -54,7 +54,7 @@ export function ProposalDrawer({ books, id, intent, onClose, onClosed }: Proposa
   );
 }
 
-const billSubtitle = (proposal: Proposal): string => `Bill ${proposal.billNumber}, dated ${shortDate(proposal.billDate)}`;
+const billSubtitle = (proposal: Proposal): string => `${isCredit(proposal) ? "Credit" : "Bill"} ${proposal.billNumber}, dated ${shortDate(proposal.billDate)}`;
 
 interface ReviewProps {
   readonly books: Books;
@@ -78,7 +78,8 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
   const { split: _split, ...whole } = proposal;
   const live: Proposal = draft.terms ? { ...whole, ...draft.terms } : proposal;
   const assessment = assess(books, live);
-  const duplicate = assessment.stops.find((stop) => stop.kind === "duplicate");
+  const duplicate = assessment.stops.find((stop) => stop.kind === "duplicate" || stop.kind === "duplicate_credit");
+  const what = draft.what;
   const isBlocked = !draft.terms || draft.errors.postingDate !== undefined || findStops(books, bankConfirmed ? { ...live, bankVerifiedBy: actor.id } : live).length > 0;
   const approvals = draft.changed ? [] : proposal.approvals;
   const approvedByMe = proposal.approvals.some((approval) => approval.by === actor.id);
@@ -124,14 +125,14 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
   });
   const actions = useMemo<readonly Action[]>(() => {
     if (!canDecide) return [];
-    const rejecting: Action = { id: "reject", label: "Reject this bill", shortcut: "R", group: "Here", run: () => setMode("reject") };
+    const rejecting: Action = { id: "reject", label: `Reject this ${what}`, shortcut: "R", group: "Here", run: () => setMode("reject") };
     if (isDuplicate) return [rejecting];
     return [
-      { id: "approve", label: "Approve this bill", shortcut: "A", group: "Here", run: () => latestApprove.current() },
-      { id: "edit", label: "Edit this bill", shortcut: "E", group: "Here", run: () => setMode((now) => (now === "edit" ? "read" : "edit")) },
+      { id: "approve", label: `Approve this ${what}`, shortcut: "A", group: "Here", run: () => latestApprove.current() },
+      { id: "edit", label: `Edit this ${what}`, shortcut: "E", group: "Here", run: () => setMode((now) => (now === "edit" ? "read" : "edit")) },
       rejecting,
     ];
-  }, [canDecide, isDuplicate]);
+  }, [canDecide, isDuplicate, what]);
   useActions(actions);
 
   const footer = approvedByMe ? (
@@ -140,7 +141,7 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
       <Button onClick={onWithdraw}>Take back</Button>
     </div>
   ) : mode === "reject" ? (
-    <RejectForm initial={duplicate ? `Duplicate of ${duplicate.bill.number}` : ""} onCancel={() => setMode("read")} onReject={onReject} />
+    <RejectForm what={what} initial={duplicate ? `Duplicate of ${"bill" in duplicate ? duplicate.bill.number : duplicate.credit.number}` : ""} onCancel={() => setMode("read")} onReject={onReject} />
   ) : (
     <>
       {approvals[0] ? (
@@ -170,7 +171,7 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
     <DrawerLayout title={vendor} subtitle={billSubtitle(proposal)} footer={mayChange ? footer : undefined}>
       <div className="mt-2 mb-6">
         <Money amount={live.amount} className="text-figure font-medium" />
-        <p className="mt-1 text-muted">{dueLabel(live.dueDate)}</p>
+        <p className="mt-1 text-muted">{what === "credit" ? `${vendor} owes you this` : dueLabel(live.dueDate)}</p>
       </div>
 
       {assessment.stops.map((stop) => (
@@ -207,7 +208,7 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
 
       {!duplicate && (
         <Section title="What this will post" aside={<span className="text-muted">{shortDate(live.postingDate)}</span>}>
-          <JournalPreview caption="Journal entry this approval will post" lines={billLines(draft.terms ?? { account: draft.typed.account, amount: ZERO })} />
+          <JournalPreview caption="Journal entry this approval will post" lines={(what === "credit" ? creditLines : billLines)(draft.terms ?? { account: draft.typed.account, amount: ZERO })} />
         </Section>
       )}
       <Evidence proposal={live} assessment={assessment} />
@@ -227,12 +228,13 @@ function whyTwo(reason: SecondPerson, vendor: string, limit: string): string {
 }
 
 interface RejectFormProps {
+  readonly what: "bill" | "credit";
   readonly initial: string;
   readonly onCancel: () => void;
   readonly onReject: (reason: string) => void;
 }
 
-function RejectForm({ initial, onCancel, onReject }: RejectFormProps) {
+function RejectForm({ what, initial, onCancel, onReject }: RejectFormProps) {
   const [reason, setReason] = useState(initial);
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -250,7 +252,7 @@ function RejectForm({ initial, onCancel, onReject }: RejectFormProps) {
           Keep it
         </Button>
         <Button type="submit" variant="danger" disabled={!reason.trim()}>
-          Reject bill
+          Reject {what}
         </Button>
       </div>
     </form>
@@ -259,8 +261,8 @@ function RejectForm({ initial, onCancel, onReject }: RejectFormProps) {
 
 function Decided({ books, proposal, onDone }: Omit<ReviewProps, "intent">) {
   const { undo } = useDecisions();
-  const bill = proposal.billId ? findById(books.bills, proposal.billId) : undefined;
-  const entry = bill && findById(books.journal, bill.entryId);
+  const became = findById(books.bills, proposal.billId ?? "") ?? findById(books.vendorCredits, proposal.creditId ?? "");
+  const entry = became && findById(books.journal, became.entryId);
   const isAutomatic = proposal.status === "AUTO_APPLIED";
   const bankChange = entry && bankChangeOf(books, proposal);
   const people = proposal.approvals.map((approval) => personName(books, approval.by)).join(" and ");

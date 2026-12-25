@@ -1,5 +1,5 @@
 module Northstar
-  # What a bill is for: an amount, and the account that takes it. `split` is only there for more than one account, and
+  # What a bill or a credit is for: an amount, and the account that takes it. `split` is only there for more than one account, and
   # `account` is then the first of them. The twin of `src/ledger/splitting.ts`.
   module Charge
     MOST_PARTS = 20
@@ -13,6 +13,11 @@ module Northstar
       parts.map { |part| JournalLine.debit(part.account, part.amount) } << JournalLine.credit("2010", amount)
     end
 
+    # A credit from the vendor is the same bill turned round.
+    def credit_lines : Array(JournalLine)
+      [JournalLine.debit("2010", amount)] + parts.map { |part| JournalLine.credit(part.account, part.amount) }
+    end
+
     # The account and the parts in their one proper form: one part for each account, and a single one is no split.
     def self.over(parts : Array(Part)) : {String, Array(Part)?}
       totals = {} of String => Cents
@@ -22,12 +27,12 @@ module Northstar
     end
 
     # The same, or a refusal that says what is wrong.
-    def settled : {String, Array(Part)?}
-      refuse("A bill can be split over at most #{MOST_PARTS} accounts.") if parts.size > MOST_PARTS
+    def settled_charge(what : String = "bill") : {String, Array(Part)?}
+      refuse("A #{what} can be split over at most #{MOST_PARTS} accounts.") if parts.size > MOST_PARTS
       refuse("Each part must be above zero.") if parts.any? { |part| part.amount <= 0 }
-      refuse("The parts must come to the amount of the bill.") if parts.any? { |part| part.amount > amount } || parts.sum(&.amount) != amount
+      refuse("The parts must come to the amount of the #{what}.") if parts.any? { |part| part.amount > amount } || parts.sum(&.amount) != amount
       if wrong = parts.find { |part| !Chart.billable?(part.account) }
-        refuse("A bill cannot be charged to #{Chart.find(wrong.account).name}.")
+        refuse("A #{what} cannot be charged to #{Chart.find(wrong.account).name}.")
       end
       Charge.over(parts)
     end

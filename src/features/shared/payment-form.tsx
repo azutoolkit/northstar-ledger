@@ -22,11 +22,12 @@ export interface AmountFormProps {
   readonly onSubmit: () => void;
 }
 
-export function AmountField({ amountText, amountError, onAmount }: Pick<AmountFormProps, "amountText" | "amountError" | "onAmount">) {
+/** Where somebody starts typing, unless the form asks something else first. */
+export function AmountField({ amountText, amountError, onAmount, isFirst = true }: Pick<AmountFormProps, "amountText" | "amountError" | "onAmount"> & { readonly isFirst?: boolean }) {
   return (
     <Field label="Amount" error={amountError}>
       {({ className, ...control }) => (
-        <input {...control} autoFocus inputMode="decimal" autoComplete="off" value={amountText} onChange={(event) => onAmount(event.target.value)} className={`${className} figures text-right`} />
+        <input {...control} autoFocus={isFirst} inputMode="decimal" autoComplete="off" value={amountText} onChange={(event) => onAmount(event.target.value)} className={`${className} figures text-right`} />
       )}
     </Field>
   );

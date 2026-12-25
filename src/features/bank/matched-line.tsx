@@ -29,6 +29,7 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
   const settled = clearingItems(books).filter((item) => item.bankLineId === line.id);
   const payout = books.payouts.find((candidate) => candidate.bankLineId === line.id);
   const returned = books.billPayments.find(({ returnedLineId }) => returnedLineId === line.id);
+  const refunds = match.how.kind === "refunded" ? match.how.allocations : [];
   const cancelled = match.how.kind === "cancel";
   const other = match.how.kind === "cancel" ? findById(books.bankLines, match.how.lineId) : counterpartOf(books, line);
   return (
@@ -51,7 +52,11 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
           ...(payout ? [[`${SERVICE_NAMES[payout.service]} payout`, payoutDetail(books, payout)] as const] : []),
           ...(other ? [[line.takesBack ? "Takes back" : other.takesBack === line.id ? "Taken back by" : "Cancelled out by", <Link key="other" href={`/bank?line=${other.id}`} className={linkStyle}>{other.description}</Link>] as const] : []),
           ...(returned ? [["Came back", <Link key="returned" href={`/bills?bill=${returned.billId}`} className={linkStyle}>{`Payment to ${vendorName(books, findById(books.bills, returned.billId)?.vendorId ?? "")}`}</Link>] as const] : []),
-          ...(payout || cancelled || returned ? [] : [match.how.kind === "account"
+          ...refunds.map(({ creditId }) => {
+            const credit = findById(books.vendorCredits, creditId);
+            return ["Pays out", <Link key={creditId} href={`/bills?credit=${creditId}`} className={linkStyle}>{credit ? `Credit ${credit.number} of ${vendorName(books, credit.vendorId)}` : "A credit"}</Link>] as const;
+          }),
+          ...(payout || cancelled || returned || refunds.length > 0 ? [] : [match.how.kind === "account"
             ? ["Account", accountOf(match.how.account).name] as const
             : [
                 "Explained by",

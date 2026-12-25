@@ -35,15 +35,15 @@ export function chargeOver(amount: Cents, parts: readonly [Part, ...Part[]]): Ch
 }
 
 /** The charge in its one proper form, or what is wrong with it. */
-export function settledCharge({ amount, account, split }: Charge): Result<Charge> {
+export function settledCharge({ amount, account, split }: Charge, what: "bill" | "credit" = "bill"): Result<Charge> {
   const [first, ...rest] = partsOf({ amount, account, ...(split ? { split } : {}) });
   if (!first) return fail("invalid_input", "Choose an account.");
   const parts = [first, ...rest] as const;
-  if (parts.length > MOST_PARTS) return fail("invalid_input", `A bill can be split over at most ${MOST_PARTS} accounts.`);
+  if (parts.length > MOST_PARTS) return fail("invalid_input", `A ${what} can be split over at most ${MOST_PARTS} accounts.`);
   if (parts.some((part) => part.amount <= 0)) return fail("invalid_input", "Each part must be above zero.");
-  if (parts.some((part) => part.amount > amount) || sumBy(parts, (part) => part.amount) !== amount) return fail("invalid_input", "The parts must come to the amount of the bill.");
+  if (parts.some((part) => part.amount > amount) || sumBy(parts, (part) => part.amount) !== amount) return fail("invalid_input", `The parts must come to the amount of the ${what}.`);
   const wrong = parts.find((part) => !isBillable(part.account));
-  if (wrong) return fail("invalid_input", `A bill cannot be charged to ${accountOf(wrong.account).name}.`);
+  if (wrong) return fail("invalid_input", `A ${what} cannot be charged to ${accountOf(wrong.account).name}.`);
   return ok(chargeOver(amount, [first, ...rest]));
 }
 
@@ -54,3 +54,6 @@ export const sameCharge = (one: Charge, other: Charge): boolean => {
 
 /** The entry approving these terms would post. The preview and the posting both use this. */
 export const billLines = (charge: Charge): readonly JournalLine[] => [...partsOf(charge).map(({ account, amount }) => debit(account, amount)), credit("2010", charge.amount)];
+
+/** A credit from the vendor is the same bill turned round. */
+export const creditLines = (charge: Charge): readonly JournalLine[] => [debit("2010", charge.amount), ...partsOf(charge).map(({ account, amount }) => credit(account, amount))];

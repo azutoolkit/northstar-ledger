@@ -30,6 +30,13 @@ export function StopNotice({ stop, vendor, bankConfirmed, onConfirmBank, onUseTo
           </Link>
         </Notice>
       );
+    case "duplicate_credit":
+      return (
+        <Notice title={`Credit ${stop.credit.number} is already in the books`}>
+          <p>It was recorded for {longDate(stop.credit.on)}. Using it twice would leave a bill of {vendor} short, so this one can only be rejected.</p>
+          <Link href={`/bills?credit=${stop.credit.id}`} className={NOTICE_LINK}>See the recorded credit</Link>
+        </Notice>
+      );
     case "bank":
       if (!stop.onFile) return <FirstAccount account={stop.onBill} vendor={vendor} confirmed={bankConfirmed} onConfirm={onConfirmBank} />;
       return (
@@ -92,6 +99,13 @@ export function DoubtNotice({ doubt, vendor }: { readonly doubt: Doubt; readonly
         <Notice tone="look" title={`This may be bill ${doubt.bill.number} again`}>
           <p>That one is dated {longDate(doubt.bill.billDate)} and comes to {formatMoney(doubt.bill.amount)}.</p>
           <Link href={`/bills?bill=${doubt.bill.id}`} className={NOTICE_LINK}>See the recorded bill</Link>
+        </Notice>
+      );
+    case "similar_credit":
+      return (
+        <Notice tone="look" title={`This may be credit ${doubt.credit.number} again`}>
+          <p>That one is dated {longDate(doubt.credit.on)} and comes to {formatMoney(doubt.credit.amount)}.</p>
+          <Link href={`/bills?credit=${doubt.credit.id}`} className={NOTICE_LINK}>See the recorded credit</Link>
         </Notice>
       );
     case "similar_proposal":

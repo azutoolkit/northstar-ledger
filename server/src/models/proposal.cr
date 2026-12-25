@@ -5,8 +5,18 @@ module Northstar
     account : String, posting_date : Day, due_date : Day, summary : String, rationale : String, received_at : Time,
     document : Document, bank_last4 : String, purchase_order : PurchaseOrder?, status : ProposalStatus,
     approvals : Array(Decision) = [] of Northstar::Decision, bank_verified_by : String?, rejection : Rejection?,
-    decided_at : Time?, bill_id : String?, revision : Int32, added_by : String? = nil, split : Array(Part)? = nil do
-    # `bank_last4` is empty when the bill names no account, `added_by` is who brought it in.
+    decided_at : Time?, bill_id : String?, revision : Int32, added_by : String? = nil, split : Array(Part)? = nil,
+    kind : ProposalKind? = nil, credit_id : String? = nil do
+    # `bank_last4` is empty when the bill names no account, `added_by` is who brought it in. A credit from the vendor
+    # has a `kind`, and becomes the one that `credit_id` names instead of a bill.
+    def credit? : Bool
+      kind.try(&.credit?) || false
+    end
+
+    def called : String
+      credit? ? "credit" : "bill"
+    end
+
     def terms : ProposalTerms
       ProposalTerms.new(amount: amount, account: account, posting_date: posting_date, due_date: due_date, split: split)
     end

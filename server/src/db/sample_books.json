@@ -3060,6 +3060,31 @@
    "postedAt": "2026-12-16T10:00:00Z"
   },
   {
+   "postingDate": "2026-12-16",
+   "source": {
+    "type": "VENDOR_CREDIT",
+    "id": "vc-tidewater"
+   },
+   "description": "Tidewater Packaging, credit CR-204",
+   "lines": [
+    {
+     "account": "2010",
+     "debit": 18650,
+     "credit": 0
+    },
+    {
+     "account": "5050",
+     "debit": 0,
+     "credit": 18650
+    }
+   ],
+   "actorId": "tom",
+   "idempotencyKey": "credit-vc-tidewater",
+   "id": "je-109",
+   "number": 109,
+   "postedAt": "2026-12-16T10:00:00Z"
+  },
+  {
    "postingDate": "2026-12-17",
    "description": "Halcyon Offices, invoice 1010",
    "lines": [
@@ -3085,8 +3110,8 @@
     "id": "inv-halcyon-2026-12-17"
    },
    "actorId": "tom",
-   "id": "je-109",
-   "number": 109,
+   "id": "je-110",
+   "number": 110,
    "postedAt": "2026-12-17T10:00:00Z"
   },
   {
@@ -3110,8 +3135,8 @@
    ],
    "actorId": "agent-bank",
    "idempotencyKey": "line-37-r1",
-   "id": "je-110",
-   "number": 110,
+   "id": "je-111",
+   "number": 111,
    "postedAt": "2026-12-17T10:00:00Z"
   },
   {
@@ -3135,8 +3160,8 @@
    ],
    "actorId": "tom",
    "idempotencyKey": "cards-12",
-   "id": "je-111",
-   "number": 111,
+   "id": "je-112",
+   "number": 112,
    "postedAt": "2026-12-18T10:00:00Z"
   },
   {
@@ -3160,8 +3185,8 @@
     "id": "inv-oakline-2026-12-15"
    },
    "actorId": "tom",
-   "id": "je-112",
-   "number": 112,
+   "id": "je-113",
+   "number": 113,
    "postedAt": "2026-12-18T10:00:00Z"
   },
   {
@@ -3185,8 +3210,8 @@
    ],
    "actorId": "agent-bank",
    "idempotencyKey": "line-38-r1",
-   "id": "je-113",
-   "number": 113,
+   "id": "je-114",
+   "number": 114,
    "postedAt": "2026-12-19T10:00:00Z"
   },
   {
@@ -3215,8 +3240,8 @@
    ],
    "actorId": "agent-bank",
    "idempotencyKey": "line-39-r1",
-   "id": "je-114",
-   "number": 114,
+   "id": "je-115",
+   "number": 115,
    "postedAt": "2026-12-21T10:00:00Z"
   },
   {
@@ -3240,8 +3265,8 @@
     "id": "inv-halcyon-2026-12-17"
    },
    "actorId": "tom",
-   "id": "je-115",
-   "number": 115,
+   "id": "je-116",
+   "number": 116,
    "postedAt": "2026-12-21T10:00:00Z"
   },
   {
@@ -3265,8 +3290,8 @@
    ],
    "actorId": "agent-payables",
    "idempotencyKey": "bill-p-loom-r1",
-   "id": "je-116",
-   "number": 116,
+   "id": "je-117",
+   "number": 117,
    "postedAt": "2026-12-24T06:02:00Z"
   },
   {
@@ -3290,8 +3315,8 @@
    ],
    "actorId": "agent-payables",
    "idempotencyKey": "bill-p-brightline-auto-r1",
-   "id": "je-117",
-   "number": 117,
+   "id": "je-118",
+   "number": 118,
    "postedAt": "2026-12-24T07:15:00Z"
   }
  ],
@@ -3302,7 +3327,7 @@
   "1030": 48600,
   "1040": 3791900,
   "1510": 3400000,
-  "2010": -1441070,
+  "2010": -1422420,
   "2020": -95000,
   "2100": -296104,
   "3010": -9185000,
@@ -3311,13 +3336,13 @@
   "5020": 1860000,
   "5030": 413709,
   "5040": 300000,
-  "5050": 729115,
+  "5050": 710465,
   "5060": 236105,
   "5070": 205000,
   "5090": 385745,
   "5100": 3600
  },
- "lastEntry": 117,
+ "lastEntry": 118,
  "bills": [
   {
    "id": "bill-HP-1009",
@@ -3667,7 +3692,7 @@
    "paid": 0,
    "account": "5010",
    "voided": false,
-   "entryId": "je-116",
+   "entryId": "je-117",
    "proposalId": "p-loom",
    "revision": 1
   },
@@ -3681,7 +3706,7 @@
    "paid": 0,
    "account": "5090",
    "voided": false,
-   "entryId": "je-117",
+   "entryId": "je-118",
    "proposalId": "p-brightline-auto",
    "revision": 1
   }
@@ -3962,6 +3987,33 @@
      {
       "description": "Colombia Huila, 16 bags",
       "amount": 523000
+     }
+    ]
+   },
+   "status": "PENDING",
+   "revision": 1
+  },
+  {
+   "id": "p-cascadia-credit",
+   "kind": "CREDIT",
+   "vendorId": "cascadia",
+   "billNumber": "CM-412",
+   "billDate": "2026-12-21",
+   "dueDate": "2026-12-21",
+   "account": "1040",
+   "summary": "Two bags arrived wet",
+   "rationale": "This gives money back for two bags of the November delivery. It takes 742.00 off what you owe them.",
+   "receivedAt": "2026-12-22T15:20:00Z",
+   "approvals": [],
+   "amount": 74200,
+   "postingDate": "2026-12-24",
+   "bankLast4": "",
+   "document": {
+    "name": "CM-412.pdf",
+    "lines": [
+     {
+      "description": "Ethiopia Guji, 2 bags returned",
+      "amount": 74200
      }
     ]
    },
@@ -4284,7 +4336,7 @@
      "id": "payment:inv-oakline-2026-12-15:1",
      "on": "2026-12-18",
      "amount": 300000,
-     "entryId": "je-112",
+     "entryId": "je-113",
      "bankLineId": "line-38"
     }
    ],
@@ -4334,12 +4386,12 @@
      "id": "payment:inv-halcyon-2026-12-17:1",
      "on": "2026-12-21",
      "amount": 48600,
-     "entryId": "je-115"
+     "entryId": "je-116"
     }
    ],
    "credits": [],
    "revision": 2,
-   "entryId": "je-109"
+   "entryId": "je-110"
   },
   {
    "customerId": "halcyon",
@@ -5194,7 +5246,7 @@
     "by": "agent-bank",
     "at": "2026-12-17T10:00:00Z",
     "entryIds": [
-     "je-110"
+     "je-111"
     ],
     "createdPayments": []
    }
@@ -5216,7 +5268,7 @@
     "by": "agent-bank",
     "at": "2026-12-19T10:00:00Z",
     "entryIds": [
-     "je-113"
+     "je-114"
     ],
     "createdPayments": []
    }
@@ -5238,7 +5290,7 @@
     "by": "agent-bank",
     "at": "2026-12-21T10:00:00Z",
     "entryIds": [
-     "je-114"
+     "je-115"
     ],
     "createdPayments": []
    }
@@ -5373,7 +5425,7 @@
    "on": "2026-12-18",
    "amount": 1498600,
    "fee": 38964,
-   "entryId": "je-111",
+   "entryId": "je-112",
    "bankLineId": "line-39"
   }
  ],
@@ -5553,5 +5605,21 @@
  "paymentRuns": [],
  "lastRun": 0,
  "payouts": [],
- "movements": []
+ "movements": [],
+ "vendorCredits": [
+  {
+   "amount": 18650,
+   "account": "5050",
+   "id": "vc-tidewater",
+   "vendorId": "tidewater",
+   "number": "CR-204",
+   "on": "2026-12-16",
+   "reason": "A carton of valve labels was misprinted",
+   "voided": false,
+   "entryId": "je-109",
+   "uses": [],
+   "refunds": [],
+   "revision": 1
+  }
+ ]
 }

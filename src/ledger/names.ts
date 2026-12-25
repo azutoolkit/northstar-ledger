@@ -9,6 +9,12 @@ export function cleanName(text: string, longest: number): string | null {
   return name === "" || [...name].length > longest || LINK.test(name) ? null : name;
 }
 
+/** One line of up to so many characters, or null. */
+export function plainLine(text: string, longest: number): string | null {
+  const line = text.replace(/[\p{C}\p{Z}]+/gu, " ").trim();
+  return line === "" || [...line].length > longest ? null : line;
+}
+
 /** A few lines, like an address: each made plain, without empty ones. Null when it is more than there is room for. */
 export function cleanLines(text: string, most: number, longest: number): string | null {
   const lines = text.split(/\r\n|\r|\n/).map((line) => line.replace(/[\p{C}\p{Z}]+/gu, " ").trim()).filter(Boolean);

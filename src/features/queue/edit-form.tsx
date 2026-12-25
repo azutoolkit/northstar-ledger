@@ -15,7 +15,7 @@ const ACCOUNT_OPTIONS = BILLABLE_ACCOUNTS.map(({ code, name }) => (
 ));
 
 export function EditForm({ draft }: { readonly draft: Draft }) {
-  const { typed, errors, set, addPart } = draft;
+  const { what, typed, errors, set, addPart } = draft;
   const isSplit = typed.parts.length > 0;
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-4 pt-1 pb-1">
@@ -48,9 +48,11 @@ export function EditForm({ draft }: { readonly draft: Draft }) {
       <Field label="Posting date" error={errors.postingDate}>
         {(control) => <input {...control} type="date" value={typed.postingDate} onChange={(event) => set("postingDate", event.target.value)} />}
       </Field>
-      <Field label="Due date" error={errors.dueDate}>
-        {(control) => <input {...control} type="date" value={typed.dueDate} onChange={(event) => set("dueDate", event.target.value)} />}
-      </Field>
+      {what === "bill" && (
+        <Field label="Due date" error={errors.dueDate}>
+          {(control) => <input {...control} type="date" value={typed.dueDate} onChange={(event) => set("dueDate", event.target.value)} />}
+        </Field>
+      )}
     </div>
   );
 }

@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { today } from "@/data/clock";
 import { type Bill, type Books, amountDue, vendorName } from "@/ledger/books";
-import { ZERO, formatMoney, sumBy } from "@/ledger/money";
+import { type Cents, ZERO, formatMoney, subtract, sumBy } from "@/ledger/money";
 import { MOST_PAYMENTS, type Way, reservedIn } from "@/ledger/payment-runs";
 import { payableAccount, vendorAccount } from "@/ledger/vendor-accounts";
+import { type VendorCredit, creditLeft, openCredits } from "@/ledger/vendor-credits";
+import { useCreditCommands } from "@/features/bills/use-credit-commands";
+import { mostOf } from "@/features/bills/use-credit";
 import { Section } from "@/features/shared/facts";
 import { dueLabel, maskedAccount, plural } from "@/features/shared/format";
 import { linkStyle } from "@/features/shared/link-style";
@@ -96,7 +99,8 @@ export function PayBills({ books, first }: PayBillsProps) {
         <fieldset className="-mx-3">
           <legend className="sr-only">Bills to pay</legend>
           {ready.map((bill) => (
-            <Payable key={bill.id} books={books} bill={bill} text={chosen[bill.id]} onToggle={() => toggle(bill)} onAmount={(text) => setChosen((all) => ({ ...all, [bill.id]: text }))} />
+            <Payable key={bill.id} books={books} bill={bill} text={chosen[bill.id]} onToggle={() => toggle(bill)} onAmount={(text) => setChosen((all) => ({ ...all, [bill.id]: text }))}
+              onLess={(due) => setChosen(({ [bill.id]: before, ...rest }) => (before === undefined || due === 0 ? rest : { ...rest, [bill.id]: formatMoney(due) }))} />
           ))}
         </fieldset>
       )}
@@ -126,12 +130,20 @@ interface PayableProps {
   readonly text: string | undefined;
   readonly onToggle: () => void;
   readonly onAmount: (text: string) => void;
+  /** Less is owed than before. */
+  readonly onLess: (due: Cents) => void;
 }
 
-function Payable({ books, bill, text, onToggle, onAmount }: PayableProps) {
+function Payable({ books, bill, text, onToggle, onAmount, onLess }: PayableProps) {
   const name = vendorName(books, bill.vendorId);
   const error = text === undefined ? undefined : readAmount(text, amountDue(bill)).error;
   const isLate = bill.dueDate < today();
+  const { send } = useCreditCommands();
+  const [credit] = openCredits(books, bill.vendorId);
+  const takeOff = (one: VendorCredit) => {
+    const amount = mostOf(one, bill);
+    if (send({ type: "use_vendor_credit", creditId: one.id, revision: one.revision, billId: bill.id, amount })) onLess(subtract(amountDue(bill), amount));
+  };
   return (
     <div className="rounded-lg px-3 py-2.5 transition hover:bg-hover">
       <div className="flex items-center gap-3">
@@ -152,6 +164,12 @@ function Payable({ books, bill, text, onToggle, onAmount }: PayableProps) {
           />
         )}
       </div>
+      {credit && (
+        <div className="mt-2 ml-7 flex items-center justify-between gap-4">
+          <span className="text-pretty text-muted">They owe you <Money amount={creditLeft(credit)} />, credit {credit.number}</span>
+          <Button className="shrink-0" aria-label={`Use credit ${credit.number} on bill ${bill.number}`} onClick={() => takeOff(credit)}>Use credit</Button>
+        </div>
+      )}
       {error && <p role="alert" className="mt-1.5 text-right text-stop">{error}</p>}
     </div>
   );

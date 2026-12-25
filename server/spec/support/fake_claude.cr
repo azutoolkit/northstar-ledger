@@ -40,7 +40,7 @@ module Northstar::Specs
 
     def self.answer(**changes) : String
       {
-        is_bill: true, vendor: "Tidewater Packaging", number: "TP-#{Random::Secure.hex(3)}", bill_date: "2026-12-20", due_date: "2027-01-19",
+        kind: "bill", vendor: "Tidewater Packaging", number: "TP-#{Random::Secure.hex(3)}", bill_date: "2026-12-20", due_date: "2027-01-19",
         currency: "USD", total: "412.50", lines: [{description: "Boxes", amount: "400.00"}, {description: "Shipping", amount: "12.50"}],
         bank_last4: "5561", purchase_order: nil, account: "5050", summary: "Boxes for December.",
       }.merge(changes).to_json

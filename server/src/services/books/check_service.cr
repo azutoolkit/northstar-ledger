@@ -11,7 +11,12 @@ module Northstar
     # What an account's balance must equal: the documents still open.
     CONTROLS = {
       "1020" => "SELECT SUM(total_cents - paid_cents - credited_cents) FROM invoices WHERE org_id = $1 AND state = 'ISSUED'",
-      "2010" => "SELECT -SUM(amount_cents - paid_cents) FROM bills WHERE org_id = $1 AND NOT voided",
+      "2010" => <<-SQL,
+        SELECT SUM(amount) FROM (
+          SELECT paid_cents + COALESCE(credited_cents, 0) - amount_cents AS amount FROM bills WHERE org_id = $1 AND NOT voided
+          UNION ALL SELECT amount_cents - settled_cents FROM vendor_credits WHERE org_id = $1 AND NOT voided
+        ) AS open
+        SQL
       "1030" => <<-SQL,
         SELECT SUM(amount) FROM (
           SELECT amount_cents AS amount FROM invoice_payments WHERE org_id = $1 AND bank_line_id IS NULL AND reversal_id IS NULL
@@ -82,10 +87,33 @@ module Northstar
       ) ORDER BY payout.id
       SQL
 
+    # What credits cover of each bill, as the bill and its uses say it, always by one vendor.
+    MISCREDITED = <<-SQL
+      SELECT bill.id FROM bills bill WHERE bill.org_id = $1 AND (
+        COALESCE(bill.credited_cents, 0) <> (
+          SELECT COALESCE(SUM(amount_cents), 0) FROM vendor_credit_uses WHERE org_id = bill.org_id AND bill_id = bill.id AND taken_back_on IS NULL
+        ) OR EXISTS (
+          SELECT 1 FROM vendor_credit_uses used JOIN vendor_credits credit ON credit.org_id = used.org_id AND credit.id = used.credit_id
+          WHERE used.org_id = bill.org_id AND used.bill_id = bill.id AND used.taken_back_on IS NULL AND credit.vendor_id <> bill.vendor_id
+        )
+      ) ORDER BY bill.id
+      SQL
+
+    MISUSED = <<-SQL
+      SELECT credit.id FROM vendor_credits credit WHERE credit.org_id = $1 AND credit.settled_cents <> (
+        SELECT COALESCE(SUM(amount_cents), 0) FROM vendor_credit_uses WHERE org_id = credit.org_id AND credit_id = credit.id AND taken_back_on IS NULL
+      ) + (
+        SELECT COALESCE(SUM(amount_cents), 0) FROM vendor_credit_refunds WHERE org_id = credit.org_id AND credit_id = credit.id AND reversal_id IS NULL
+      ) ORDER BY credit.id
+      SQL
+
     MISSPLIT = <<-SQL
-      SELECT id FROM bills bill WHERE org_id = $1 AND split IS NOT NULL AND (
+      SELECT called FROM (
+        SELECT 'bill ' || id AS called, amount_cents, account, split FROM bills WHERE org_id = $1
+        UNION ALL SELECT 'credit ' || id, amount_cents, account, split FROM vendor_credits WHERE org_id = $1
+      ) AS document WHERE split IS NOT NULL AND (
         amount_cents <> (SELECT SUM((part ->> 'amount')::bigint) FROM jsonb_array_elements(split) part) OR account <> split #>> '{0,account}'
-      ) ORDER BY id
+      ) ORDER BY 1
       SQL
 
     # A line and the one that takes it back are the same amount, and cancel each other out or neither does.
@@ -123,7 +151,9 @@ module Northstar
         next if balance == expected
         found << "#{Chart.find(account).name} is #{Money.format(balance)}, and its documents come to #{Money.format(expected)}"
       end
-      found.concat ids(MISSPLIT, org_id).map { |id| "The parts of bill #{id} do not come to its amount" }
+      found.concat ids(MISSPLIT, org_id).map { |called| "The parts of #{called} do not come to its amount" }
+      found.concat ids(MISCREDITED, org_id).map { |id| "Bill #{id} does not agree with the credits used on it" }
+      found.concat ids(MISUSED, org_id).map { |id| "Credit #{id} does not agree with its uses and refunds" }
       found.concat ids(MISPAID, org_id).map { |id| "Bill #{id} does not agree with its payments" }
       found.concat ids(MISSENT, org_id).map { |id| "Payment #{id} does not agree with what is in it" }
       found.concat ids(MISPAID_OUT, org_id).map { |id| "Payout #{id} does not agree with what is in it" }

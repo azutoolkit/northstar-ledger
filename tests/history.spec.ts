@@ -15,7 +15,7 @@ test("the ledger goes back to its first entry, a page at a time", async ({ page 
   expect(await rows(page).count()).toBeGreaterThan(first);
   await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
   // Every entry of the sample, each once.
-  await expect(rows(page)).toHaveCount(117);
+  await expect(rows(page)).toHaveCount(118);
 });
 
 test("the button loads more for those who do not scroll", async ({ page }) => {

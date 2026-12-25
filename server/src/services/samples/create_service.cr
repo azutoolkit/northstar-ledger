@@ -66,6 +66,12 @@ module Northstar
       books.save_payment_run(run)
     end
 
+    private def add_vendor_credit(books : Books, credit : VendorCredit) : Nil
+      books.add_vendor_credit(credit)
+      credit.uses.each { |use| books.add_credit_use(credit.id, use) }
+      credit.refunds.each { |refund| books.add_credit_refund(credit.id, refund) }
+    end
+
     private def add_period(org_id : Int64, period : Period) : Nil
       DATABASE.insert.into(:accounting_periods)
         .values(org_id: org_id, start_date: period.start, end_date: period.end, status: PeriodStatus::OPEN.to_s).commit
@@ -81,6 +87,7 @@ module Northstar
       snapshot.bank_lines.each { |line| books.add_bank_line(line) }
       snapshot.bills.each { |bill| books.add_bill(bill) }
       snapshot.proposals.each { |proposal| books.add_proposal(proposal) }
+      snapshot.vendor_credits.each { |credit| add_vendor_credit(books, credit) }
       snapshot.card_batches.each { |batch| books.add_card_batch(batch) }
       snapshot.bill_payments.each { |payment| books.add_bill_payment(payment) }
       snapshot.sweeps.each { |sweep| books.add_sweep(sweep) }

@@ -15,6 +15,7 @@ module Northstar
 
     enum Stop
       Duplicate
+      DuplicateCredit
       Bank
       Period
     end
@@ -23,6 +24,7 @@ module Northstar
     enum Doubt
       NoAccount
       SimilarBill
+      SimilarCredit
       SimilarProposal
       SimilarVendor
       Split
@@ -69,6 +71,8 @@ module Northstar
   class Assessor
     FAMILIAR_BILLS =    3
     USUAL_RANGE    = 0.15
+    # What a credit comes to, and when, has nothing to do with the bills before it.
+    OF_BILLS_ONLY = %w[amount expected]
 
     def initialize(@books : Books)
     end
@@ -79,7 +83,7 @@ module Northstar
       passed = evidence(proposal, earlier)
       Assessment.new(
         stops: stops(proposal), doubts: doubts(proposal, first: earlier.empty?), passed: passed, second_person: second_person(proposal),
-        within_limits: Assessment.confidence(passed) >= policy.min_confidence && proposal.amount <= policy.auto_limit,
+        within_limits: !proposal.credit? && Assessment.confidence(passed) >= policy.min_confidence && proposal.amount <= policy.auto_limit,
       )
     end
 
@@ -117,13 +121,20 @@ module Northstar
     def stops(proposal : Proposal) : Array(Assessment::Stop)
       stops = [] of Assessment::Stop
       stops << Assessment::Stop::Duplicate if duplicate_of(proposal)
+      stops << Assessment::Stop::DuplicateCredit if duplicate_credit_of(proposal)
       stops << Assessment::Stop::Bank if bank_changed?(proposal)
       stops << Assessment::Stop::Period unless @books.period_open?(proposal.posting_date)
       stops
     end
 
     def duplicate_of(proposal : Proposal) : Bill?
-      @books.duplicate_of(proposal)
+      @books.duplicate_of(proposal) unless proposal.credit?
+    end
+
+    def duplicate_credit_of(proposal : Proposal) : VendorCredit?
+      return unless proposal.credit?
+      known = @books.credit_numbered(proposal.vendor_id, proposal.bill_number)
+      known unless known.try(&.proposal_id) == proposal.id
     end
 
     private def bank_changed?(proposal : Proposal) : Bool
@@ -131,13 +142,24 @@ module Northstar
     end
 
     private def doubts(proposal : Proposal, first : Bool) : Array(Assessment::Doubt)
-      doubts = [] of Assessment::Doubt
-      doubts << Assessment::Doubt::NoAccount if proposal.bank_last4.empty?
-      doubts << Assessment::Doubt::SimilarBill if duplicate_of(proposal).nil? && @books.similar_bill?(proposal)
+      doubts = proposal.credit? ? doubts_about_credit(proposal) : doubts_about_bill(proposal)
       doubts << Assessment::Doubt::SimilarProposal if @books.similar_proposal?(proposal)
       doubts << Assessment::Doubt::SimilarVendor if first && lookalike?(proposal.vendor_id)
       doubts << Assessment::Doubt::Split if proposal.split
       doubts
+    end
+
+    private def doubts_about_bill(proposal : Proposal) : Array(Assessment::Doubt)
+      doubts = [] of Assessment::Doubt
+      doubts << Assessment::Doubt::NoAccount if proposal.bank_last4.empty?
+      doubts << Assessment::Doubt::SimilarBill if duplicate_of(proposal).nil? && @books.similar_bill?(proposal)
+      doubts
+    end
+
+    # It asks for no money, so it needs no account to send any to.
+    private def doubts_about_credit(proposal : Proposal) : Array(Assessment::Doubt)
+      similar = duplicate_credit_of(proposal).nil? && @books.similar_credit?(proposal)
+      similar ? [Assessment::Doubt::SimilarCredit] : [] of Assessment::Doubt
     end
 
     # "Acme LLC", where "Acme Inc" is known.
@@ -157,7 +179,7 @@ module Northstar
         "account"  => proposal.split.nil? && earlier.first?.try { |bill| bill.split.nil? && bill.account == proposal.account } || false,
         "expected" => order ? order.amount == proposal.amount : familiar && usual,
         "document" => proposal.document.lines.sum(&.amount) == proposal.amount,
-      }.select { |_, passed| passed }.keys
+      }.select { |signal, passed| passed && !(proposal.credit? && signal.in?(OF_BILLS_ONLY)) }.keys
     end
 
     private def usual_amount?(amount : Cents, earlier : Array(Bill)) : Bool

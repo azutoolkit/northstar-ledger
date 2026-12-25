@@ -1,11 +1,11 @@
 module Northstar
-  # What takes a bill out of the books again, and puts its proposal back in the queue.
+  # What takes a bill or a credit out of the books again, and puts its proposal back in the queue.
   module Proposals::Reopening
     # Back to the queue with the terms it was decided on, minus who decided. The journal and the commands keep the full story.
     private def reopen(proposal : Proposal) : Proposal
       reopened = proposal.copy_with(
         status: ProposalStatus::PENDING, approvals: [] of Decision, bank_verified_by: nil, rejection: nil, decided_at: nil,
-        bill_id: nil,
+        bill_id: nil, credit_id: nil,
         revision: proposal.revision + 1,
       )
       @books.save_proposal(reopened)
@@ -13,14 +13,19 @@ module Northstar
       reopened
     end
 
-    private def reverse_bill(entry : JournalEntry) : JournalEntry
-      bill = reversible_bill(entry)
-      reversal = journal.reverse(entry, bill.id)
-      @books.void_bill(bill)
+    private def reverse_document(entry : JournalEntry) : JournalEntry
+      check_reversible(entry)
+      Northstar.refuse("not_reversible", "This entry was already reversed.") if @books.reversal_of(entry.id)
+      removed = entry.source.type.vendor_credit? ? removable_credit(entry.source.id) : removable_bill(entry.source.id)
+      reversal = journal.reverse(entry, removed.id)
+      case removed
+      in Bill         then @books.void_bill(removed)
+      in VendorCredit then @books.save_vendor_credit(removed.copy_with(voided: true, revision: removed.revision + 1))
+      end
       reversal
     end
 
-    private def reversible_bill(entry : JournalEntry) : Bill
+    private def check_reversible(entry : JournalEntry) : Nil
       case entry.source.type
       when .invoice?, .customer_payment?, .credit_note?, .write_off?
         Northstar.refuse("not_reversible", "Correct this from its invoice.")
@@ -34,17 +39,27 @@ module Northstar
         Northstar.refuse("not_reversible", "This is taken back when Plaid says that the money did not move.")
       when .movement?
         Northstar.refuse("not_reversible", "Take this back under Bank.")
-      when .bill?
+      when .bill?, .vendor_credit?
         # Goes on below.
       else
         Northstar.refuse("not_reversible", "Only vendor bills are reversed here.")
       end
-      Northstar.refuse("not_reversible", "This entry was already reversed.") if @books.reversal_of(entry.id)
-      bill = @books.bill(entry.source.id) || Northstar.refuse("not_found", "The bill behind this entry is missing.")
+    end
+
+    private def removable_credit(id : String) : VendorCredit
+      credit = @books.vendor_credit(id) || Northstar.refuse("not_found", "The credit behind this entry is missing.")
+      Northstar.refuse("not_reversible", "This credit is used on a bill. Take that back first.") unless credit.uses.empty?
+      Northstar.refuse("not_reversible", "The vendor paid this credit out. Undo that match under Bank first.") unless credit.refunds.empty?
+      credit
+    end
+
+    private def removable_bill(id : String) : Bill
+      bill = @books.bill(id) || Northstar.refuse("not_found", "The bill behind this entry is missing.")
       if number = @books.reserved_in(bill.id)
         Northstar.refuse("not_reversible", "This bill is in payment #{number}, which was not sent yet. Cancel that first.")
       end
       Northstar.refuse("not_reversible", "This bill has been paid. Take the payment back first.") if bill.paid > 0
+      Northstar.refuse("not_reversible", "A credit is used on this bill. Take that back first.") if bill.credited
       bill
     end
 

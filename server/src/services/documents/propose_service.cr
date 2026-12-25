@@ -1,5 +1,5 @@
 module Northstar
-  # Turns what a bill says into a proposal somebody can decide on.
+  # Turns what a bill or a credit says into a proposal somebody can decide on.
   class Documents::ProposeService
     AGENT       = "agent-payables"
     USUAL_TERMS = 30.days
@@ -30,10 +30,11 @@ module Northstar
         account: FALLBACK, posting_date: posting_date(facts), due_date: due_date(facts),
         summary: facts.summary, rationale: rationale(document, facts), received_at: document.added_at,
         document: Document.new(name: document.name, lines: facts.lines, file_id: document.id),
-        bank_last4: facts.bank_last4 || "",
+        # A credit asks for no money, so it says nothing about where to send any.
+        bank_last4: facts.credit? ? "" : facts.bank_last4 || "",
         # Only an order the books know would be evidence, and they keep none yet.
         purchase_order: nil, status: ProposalStatus::PENDING, bank_verified_by: nil, rejection: nil, decided_at: nil,
-        bill_id: nil, revision: 1, added_by: document.added_by,
+        bill_id: nil, revision: 1, added_by: document.added_by, kind: facts.kind,
       )
     end
 
@@ -87,6 +88,7 @@ module Northstar
     end
 
     private def due_date(facts : BillFacts) : Day
+      return facts.bill_date if facts.credit?
       due = facts.due_date
       due && due >= facts.bill_date ? due : facts.bill_date + USUAL_TERMS
     end

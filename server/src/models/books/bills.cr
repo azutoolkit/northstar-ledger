@@ -27,10 +27,10 @@ module Northstar
 
     # The same number written another way, or the same amount on the same day under another number. `one` and `other` are
     # tables or their names in the query.
-    def self.similar(one : String, other : String, other_number : String) : String
+    def self.similar(one : String, other : String, other_number : String, other_day : String = "bill_date") : String
       <<-SQL
         ((plain_number(#{one}.bill_number) <> '' AND plain_number(#{one}.bill_number) = plain_number(#{other}.#{other_number}))
-          OR (#{one}.amount_cents = #{other}.amount_cents AND #{one}.bill_date = #{other}.bill_date))
+          OR (#{one}.amount_cents = #{other}.amount_cents AND #{one}.bill_date = #{other}.#{other_day}))
         SQL
     end
 
@@ -59,12 +59,13 @@ module Northstar
         org_id: org_id, id: bill.id, vendor_id: bill.vendor_id, number: bill.number, bill_date: bill.bill_date,
         due_date: bill.due_date, amount_cents: bill.amount, paid_cents: bill.paid, account: bill.account,
         voided: bill.voided, entry_id: bill.entry_id, proposal_id: bill.proposal_id, revision: bill.revision, opening: bill.opening, split: json(bill.split),
+        credited_cents: bill.credited,
       ).commit
     end
 
     # Only what has been paid ever changes, and whether the bill still counts.
     def save_bill(bill : Bill) : Nil
-      update(:bills, bill.id).set(paid_cents: bill.paid, revision: bill.revision).commit
+      update(:bills, bill.id).set(paid_cents: bill.paid, credited_cents: bill.credited, revision: bill.revision).commit
     end
 
     def void_bill(bill : Bill) : Nil

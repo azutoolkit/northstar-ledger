@@ -1,6 +1,6 @@
 import { OctagonAlert } from "lucide-react";
 import type { Ref } from "react";
-import type { Proposal } from "@/ledger/books";
+import { type Proposal, isCredit } from "@/ledger/books";
 import type { Cents } from "@/ledger/money";
 import type { HardStop } from "@/ledger/policy";
 import { age, dateTime } from "@/features/shared/format";
@@ -11,6 +11,8 @@ function reasonFor(stop: HardStop): string {
   switch (stop.kind) {
     case "duplicate":
       return "Same number as a bill already in the books";
+    case "duplicate_credit":
+      return "Same number as a credit already in the books";
     case "bank":
       return stop.onFile ? "Asks for payment to a different bank account" : "New vendor, bank account not confirmed";
     case "period":
@@ -47,6 +49,7 @@ export function QueueRow({ ref, vendor, proposal, amount, stop, approvals, isOpe
       <span className="min-w-0">
         <span className="flex items-center gap-2">
           <span className="truncate font-medium">{vendor}</span>
+          {isCredit(proposal) && <span className="shrink-0 rounded-full border border-line-strong px-2 text-xs text-muted">Credit</span>}
           {approvals !== undefined && <span className="shrink-0 rounded-full border border-line-strong px-2 text-xs text-muted">{approvals} of 2</span>}
         </span>
         <span className={cx("mt-0.5 flex items-center gap-1.5", stop ? "text-stop" : "text-muted")}>

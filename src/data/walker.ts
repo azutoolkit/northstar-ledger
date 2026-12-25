@@ -1,10 +1,11 @@
 import { type BankMatch, clearingItems, sizeOf } from "@/ledger/bank";
-import { type Books, amountDue } from "@/ledger/books";
+import { type Books, amountDue, isCredit } from "@/ledger/books";
 import type { Command } from "@/ledger/commands";
 import { type Invoice, type InvoiceTerms, invoiceDue } from "@/ledger/invoices";
 import { suggestMatch } from "@/ledger/matching";
 import { type Cents, cents } from "@/ledger/money";
 import type { Part } from "@/ledger/splitting";
+import { type VendorCredit, creditLeft, openCredits } from "@/ledger/vendor-credits";
 import { TODAY } from "./clock";
 
 /** Small and repeatable (mulberry32). */
@@ -62,7 +63,9 @@ export class Walker {
 
   private onProposal(books: Books): Command {
     const pending = books.proposals.filter((proposal) => proposal.status === "PENDING");
-    const proposal = this.pick(pending.length > 0 && this.chance(0.75) ? pending : books.proposals);
+    // There are few credits, so chance alone would hardly ever find one.
+    const credits = pending.filter(isCredit);
+    const proposal = this.pick(credits.length > 0 && this.chance(0.25) ? credits : pending.length > 0 && this.chance(0.75) ? pending : books.proposals);
     const revision = this.revision(proposal);
     const proposalId = this.chance(0.02) ? "gone" : proposal.id;
     const roll = this.random();
@@ -72,7 +75,7 @@ export class Walker {
     const terms = this.chance(0.4)
       ? {
           amount,
-          ...(this.chance(0.5) ? { split: this.split(amount) } : {}),
+          ...(this.chance(0.65) ? { split: this.split(amount) } : {}),
           account: this.pick([proposal.account, proposal.account, "5010", "1040", "2010"] as const),
           postingDate: this.pick([proposal.postingDate, TODAY, "2026-12-03", "2026-11-03", "2026-12-25"] as const),
           dueDate: proposal.dueDate,
@@ -126,6 +129,46 @@ export class Walker {
     return { type: "record_bill_payment", ...on, amount, on: this.pick([TODAY, TODAY, "2026-12-15", "2026-11-28", "2026-12-26", "2026-09-01"] as const) };
   }
 
+  private onCredit(books: Books): Command {
+    if (books.vendorCredits.length === 0 || this.chance(0.35)) return this.newCredit(books);
+    const open = openCredits(books);
+    const line = books.bankLines.find((one) => !one.match && one.amount > 0 && open.some((credit) => creditLeft(credit) >= sizeOf(one)));
+    if (line && this.chance(0.25)) return { type: "match_bank_line", lineId: line.id, revision: this.revision(line), match: this.refund(books, line) };
+    const credit = this.pick(open.length > 0 && this.chance(0.7) ? open : books.vendorCredits);
+    const used = books.vendorCredits.filter(({ uses }) => uses.length > 0);
+    if (this.chance(0.12)) return this.takeBack(books);
+    if (used.length > 0 && this.chance(0.25)) {
+      const { id, uses, ...rest } = this.pick(used);
+      return { type: "take_back_credit_use", creditId: id, revision: this.revision(rest), useId: this.chance(0.05) ? "none" : this.pick(uses).id };
+    }
+    const owed = books.bills.filter((bill) => amountDue(bill) > 0 && bill.vendorId === credit.vendorId);
+    const bill = this.pick(owed.length > 0 && this.chance(0.85) ? owed : books.bills);
+    const most = Math.max(Math.min(creditLeft(credit), amountDue(bill)), 1);
+    return { type: "use_vendor_credit", creditId: this.chance(0.02) ? "gone" : credit.id, revision: this.revision(credit), billId: bill.id, amount: cents(this.amountUpTo(this.chance(0.8) ? most : credit.amount)) };
+  }
+
+  /** What is settled is what the books must not lose, and what is gone must not be used. */
+  private takeBack(books: Books): Command {
+    const gone = books.vendorCredits.find(({ voided }) => voided);
+    if (gone && this.chance(0.4)) return { type: "use_vendor_credit", creditId: gone.id, revision: gone.revision, billId: this.pick(books.bills).id, amount: cents(100) };
+    const credits = books.vendorCredits.filter(({ uses, refunds }) => uses.length + refunds.length > 0);
+    const paidOut = credits.find(({ uses, refunds }) => uses.length === 0 && refunds.length > 0);
+    if (paidOut && this.chance(0.4)) return { type: "reverse", entryId: paidOut.entryId };
+    const documents = [...credits, ...books.bills.filter(({ credited }) => credited)];
+    return { type: "reverse", entryId: this.pick(documents.length > 0 && this.chance(0.8) ? documents : books.vendorCredits).entryId };
+  }
+
+  private newCredit(books: Books): Command {
+    this.drafts += 1;
+    const line = this.pick(books.bankLines);
+    return {
+      type: "record_vendor_credit", creditId: this.chance(0.03) ? "credit-1" : `vc-walk-${this.drafts}`, vendorId: this.chance(0.04) ? "nobody" : this.pick(books.vendors).id,
+      number: this.pick([`CR-${this.drafts}`, `CR-${this.drafts}`, " cr-204 ", " "]), on: this.pick([TODAY, "2026-12-10", "2026-12-10", "2026-11-20", "2026-12-26"] as const),
+      amount: cents(this.pick([12_500, 40_000, sizeOf(line), sizeOf(line), 1_100_000, 0])), account: this.pick(["5050", "5010", "1040", "2010"] as const),
+      reason: this.pick(["Returned goods", " Billed\ttwice ", "Returned goods", " "]),
+    };
+  }
+
   private onBank(books: Books): Command {
     const line = this.pick(books.bankLines);
     const on = { lineId: this.chance(0.02) ? "gone" : line.id, revision: this.revision(line) };
@@ -137,7 +180,7 @@ export class Walker {
     const suggested = suggestMatch(books, line);
     if (suggested && this.chance(0.5)) return suggested.match;
     const items = clearingItems(books);
-    switch (this.pick(["clearing", "invoices", "bills", "account"] as const)) {
+    switch (this.pick(["clearing", "invoices", "bills", "account", "refunded"] as const)) {
       case "clearing":
         return { kind: "clearing", itemIds: Array.from({ length: Math.floor(this.random() * 3) }, () => this.pick(items).id), acceptFee: this.chance(0.5) };
       case "invoices": {
@@ -153,9 +196,17 @@ export class Walker {
         const amount = this.chance(0.5) ? sizeOf(line) : Math.min(sizeOf(line), Math.max(amountDue(bill), 1));
         return { kind: "bills", allocations: [{ billId: bill.id, amount: cents(amount) }] };
       }
+      case "refunded":
+        return this.refund(books, line);
       case "account":
         return { kind: "account", account: this.pick(["5100", "5020", "4010", "3010", "1020", "2010"] as const) };
     }
+  }
+
+  private refund(books: Books, line: Books["bankLines"][number]): BankMatch {
+    const fitting: readonly VendorCredit[] = openCredits(books).filter((credit) => creditLeft(credit) >= sizeOf(line));
+    const credit = this.pick(fitting.length > 0 ? fitting : books.vendorCredits);
+    return { kind: "refunded", allocations: [{ creditId: credit.id, amount: cents(this.chance(0.85) ? sizeOf(line) : creditLeft(credit)) }] };
   }
 
   next(books: Books): Command {
@@ -166,9 +217,10 @@ export class Walker {
     if (roll < 0.34) return { type: "add_customer", customer: { id: `c-new-${Math.floor(this.random() * 9)}`, name: this.pick(["Harbor Inn ", "Halcyon Hotel Group", "Mill Bakery", " ", "pay.evil.example"]), termsDays: this.pick([14, 30, 400]), ...(this.chance(0.5) ? { email: this.pick(["Pay@Harbor.example", "nobody"]) } : {}) } };
     if (roll < 0.35) return { type: "change_customer", customerId: this.chance(0.1) ? "c-0" : this.pick(books.customers).id, termsDays: this.pick([0, 45, 400]), ...(this.chance(0.6) ? { email: this.pick([" New@Pay.example", "nobody"]) } : {}), ...(this.chance(0.5) ? { address: this.pick([" 1 Mill Lane \n\n Salem,\u00a0OR ", "1\n2\n3\n4\n5\n6\n7", "Straße 5\r\nŁódź"]) } : {}) };
     if (roll < 0.36) return { type: "change_letterhead", changes: this.pick([{ color: "#1d4ed8" }, { color: "red" }, { address: "2 Quay\n Oslo " }, { address: "", instructions: "To account 12\n\n  Thank you " }, { instructions: "x".repeat(601) }]) };
-    if (roll < 0.38) return { type: "reverse", entryId: this.chance(0.05) ? "je-0" : this.pick(this.chance(0.5) ? books.journal : books.journal.filter(({ source }) => source.type === "BILL")).id };
-    if (roll < 0.47) return this.onBill(books);
-    if (roll < 0.72) return this.onInvoice(books);
+    if (roll < 0.38) return { type: "reverse", entryId: this.chance(0.05) ? "je-0" : this.pick(this.chance(0.5) ? books.journal : books.journal.filter(({ source }) => source.type === "BILL" || source.type === "VENDOR_CREDIT")).id };
+    if (roll < 0.45) return this.onBill(books);
+    if (roll < 0.55) return this.onCredit(books);
+    if (roll < 0.75) return this.onInvoice(books);
     return this.onBank(books);
   }
 

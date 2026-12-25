@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { today } from "@/data/clock";
 import { type AccountCode, isAccountCode } from "@/ledger/accounts";
-import type { Books, Proposal, ProposalTerms } from "@/ledger/books";
+import { type Books, type Proposal, type ProposalTerms, isCredit } from "@/ledger/books";
 import { isIsoDate, isPeriodOpen } from "@/ledger/calendar";
 import { type Cents, ZERO, formatMoney, parseMoney, subtract, sumBy } from "@/ledger/money";
 import { type Charge, MOST_PARTS, type Part, sameCharge, settledCharge } from "@/ledger/splitting";
@@ -36,19 +36,19 @@ function postingDateError(books: Books, date: string): DraftErrors {
 /** What no part has taken yet. Below zero when they take too much. */
 const leftOf = (amount: Cents, parts: readonly TypedPart[]): Cents => subtract(amount, sumBy(parts, (part) => parseMoney(part.amount) ?? ZERO));
 
-function readCharge(amount: Cents, { account, parts }: Typed): Charge | string {
+function readCharge(amount: Cents, { account, parts }: Typed, what: "bill" | "credit"): Charge | string {
   if (parts.length === 0) return { amount, account };
   const split: readonly Part[] = parts.map((part) => ({ account: part.account, amount: parseMoney(part.amount) ?? ZERO }));
   const left = leftOf(amount, parts);
   if (left !== 0) return left > 0 ? `${formatMoney(left)} is left to assign` : `${formatMoney(subtract(ZERO, left))} too much is assigned`;
-  const charge = settledCharge({ amount, account, split });
+  const charge = settledCharge({ amount, account, split }, what);
   return charge.ok ? charge.value : charge.error.message;
 }
 
-function read(typed: Typed, books: Books): { terms: ProposalTerms | null; errors: DraftErrors } {
+function read(typed: Typed, books: Books, what: "bill" | "credit"): { terms: ProposalTerms | null; errors: DraftErrors } {
   const amount = parseMoney(typed.amount);
   const { postingDate, dueDate } = typed;
-  const charge = amount ? readCharge(amount, typed) : null;
+  const charge = amount ? readCharge(amount, typed, what) : null;
   const errors: DraftErrors = {
     ...(amount ? {} : { amount: "Enter an amount like 1,250.00" }),
     ...(typeof charge === "string" ? { parts: charge } : {}),
@@ -68,7 +68,8 @@ const nextKey = (parts: readonly TypedPart[]): number => Math.max(-1, ...parts.m
 
 export function useDraft(books: Books, proposal: Proposal) {
   const [typed, setTyped] = useState<Typed>(() => typedFrom(proposal));
-  const { terms, errors } = read(typed, books);
+  const what: "bill" | "credit" = isCredit(proposal) ? "credit" : "bill";
+  const { terms, errors } = read(typed, books, what);
   const set = (field: Exclude<keyof Typed, "parts">, value: string) =>
     setTyped((current) => (field === "account" ? (isAccountCode(value) ? { ...current, account: value } : current) : { ...current, [field]: value }));
 
@@ -91,7 +92,7 @@ export function useDraft(books: Books, proposal: Proposal) {
     });
 
   const changed = !terms || !sameCharge(terms, proposal) || terms.postingDate !== proposal.postingDate || terms.dueDate !== proposal.dueDate;
-  return { typed, terms, errors, changed, set, setPart, addPart, removePart, mayAddPart: typed.parts.length < MOST_PARTS };
+  return { what, typed, terms, errors, changed, set, setPart, addPart, removePart, mayAddPart: typed.parts.length < MOST_PARTS };
 }
 
 export type Draft = ReturnType<typeof useDraft>;
