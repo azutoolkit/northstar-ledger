@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { today } from "@/data/clock";
 import { useLedger } from "@/data/use-ledger";
 import { accountOf } from "@/ledger/accounts";
-import { type Bill, type BillStatus, type Books, amountDue, billStatus, vendorName } from "@/ledger/books";
+import { type Bill, type BillStatus, type Books, amountDue, billStatus, findById, vendorName } from "@/ledger/books";
 import { isIsoDate } from "@/ledger/calendar";
 import { entriesOf } from "@/ledger/journal";
 import { formatMoney } from "@/ledger/money";
@@ -21,6 +21,7 @@ import { PaymentForm, readAmount } from "@/features/shared/payment-form";
 import { Button } from "@/ui/button";
 import { DrawerLayout } from "@/ui/sheet";
 import { useBillCommands } from "./use-bill-commands";
+import { VendorBank } from "./vendor-bank";
 
 export function BillStatusText({ bill }: { readonly bill: Bill }) {
   const status: BillStatus = billStatus(bill, today());
@@ -35,6 +36,7 @@ export function BillDetails({ books, bill }: { readonly books: Books; readonly b
   const { mayChange } = useLedger();
   const { send } = useBillCommands();
   const due = amountDue(bill);
+  const vendor = findById(books.vendors, bill.vendorId);
   const [isPaying, setPaying] = useState(false);
   const [amountText, setAmountText] = useState(() => formatMoney(due));
   const [date, setDate] = useState<string>(today());
@@ -84,6 +86,7 @@ export function BillDetails({ books, bill }: { readonly books: Books; readonly b
             : []),
         ]}
       />
+      {vendor && due > 0 && <VendorBank books={books} vendor={vendor} />}
       <EntryHistory
         books={books}
         entries={entriesOf(books.journal, bill)}

@@ -75,6 +75,7 @@ module Northstar
         company: books.organization.name,
         people: books.people,
         vendors: books.vendors,
+        vendor_accounts: books.vendor_accounts,
         periods: periods,
         policy: books.policy,
         letterhead: books.letterhead,

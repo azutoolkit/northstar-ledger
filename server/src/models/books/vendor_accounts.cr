@@ -15,6 +15,7 @@ module Northstar
         org_id: org_id, id: account.id, vendor_id: account.vendor_id, holder: account.holder, last4: account.last4,
         kind: account.kind.to_s, business: account.business, sealed_numbers: Sealed.seal(numbers.to_json, account.purpose(org_id)),
         status: account.status.to_s, entered_by: account.entered_by, entered_at: account.entered_at,
+        confirmed_by: account.confirmed_by, confirmed_at: account.confirmed_at,
       ).commit
     end
 

@@ -67,6 +67,9 @@ module Northstar::Specs
         answer[1].to_json.should_not contain "9988770042"
         answer[1].to_json.should_not contain "021000021"
       end
+      shown = payer.owner.get("/v1/books")[1]
+      shown["vendorAccounts"].as_a.map { |account| {account["last4"], account["status"]} }.should eq [{"0042", "CONFIRMED"}]
+      shown.to_json.should_not match(/9988770042|021000021/)
       kept = DATABASE.with_connection(&.query_one("SELECT row_to_json(a)::text FROM vendor_accounts a WHERE org_id = $1", payer.office.org_id, as: String))
       kept.should_not contain "9988770042"
       kept.should_not contain "021000021"

@@ -125,7 +125,7 @@ const CODES = {
 } as const satisfies Record<LedgerErrorCode, true>;
 
 /** What only the server can refuse, in words meant for people. */
-const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement", "not_a_list", "too_many_attempts"]);
+const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement", "not_a_list", "too_many_attempts", "wrong_number"]);
 
 const isCode = (code: unknown): code is LedgerErrorCode => typeof code === "string" && Object.hasOwn(CODES, code);
 
@@ -167,6 +167,11 @@ export class HttpLedgerClient implements LedgerClient {
       if (!response.ok) throw await refusalIn(response);
       return response.blob();
     },
+    enterAccount: async ({ key, actorId, vendorId, details }) => void (await this.command(actorId, key, "POST", `/v1/vendors/${segment(vendorId)}/account`, details)),
+    confirmAccount: async ({ key, actorId, vendorId, accountId, number }) =>
+      void (await this.command(actorId, key, "POST", `/v1/vendors/${segment(vendorId)}/account/confirm`, { accountId, number })),
+    removeAccount: async ({ key, actorId, vendorId, accountId }) =>
+      void (await this.command(actorId, key, "DELETE", `/v1/vendors/${segment(vendorId)}/account/${segment(accountId)}`, {})),
   };
 
   constructor(private readonly options: HttpOptions) {}

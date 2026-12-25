@@ -6,6 +6,7 @@ import type { History, HistoryPage } from "@/ledger/history";
 import type { ListedDocument, OpeningBalances, OpeningState } from "@/ledger/opening";
 import type { LedgerError } from "@/ledger/result";
 import type { SpanTotals } from "@/ledger/statements";
+import type { VendorDetails } from "@/ledger/vendor-accounts";
 import type { Ref } from "@/ledger/working-set";
 
 /** The ledger looked at the request and said no. Trying again unchanged gives the same answer. */
@@ -78,6 +79,11 @@ export interface WorkClient {
   /** Makes a link. An earlier one stops working. */
   renewLink(request: Asked & { readonly invoiceId: string }): Promise<Delivery>;
   invoicePdf(readerId: string, invoiceId: string): Promise<Blob>;
+  /** Writes down where a vendor wants to be paid. The numbers are never sent back. */
+  enterAccount(request: Asked & { readonly vendorId: string; readonly details: VendorDetails }): Promise<void>;
+  /** `number` is what the vendor said on the telephone. */
+  confirmAccount(request: Asked & { readonly vendorId: string; readonly accountId: string; readonly number: string }): Promise<void>;
+  removeAccount(request: Asked & { readonly vendorId: string; readonly accountId: string }): Promise<void>;
 }
 
 /** Everything the interface needs from whoever keeps the books. */

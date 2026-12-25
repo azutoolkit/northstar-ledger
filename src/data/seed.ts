@@ -9,6 +9,7 @@ import { type EntryDraft, type JournalLine, credit, debit, post } from "@/ledger
 import { ZERO, add, cents, share, sumBy } from "@/ledger/money";
 import { type Command, applyCommand, postBill } from "@/ledger/commands";
 import type { Result } from "@/ledger/result";
+import type { VendorAccount } from "@/ledger/vendor-accounts";
 import { TODAY } from "./clock";
 
 export const AGENT_ID = "agent-payables";
@@ -36,6 +37,21 @@ const VENDORS = [
   { id: "meridian", name: "Meridian Machine Works", bankLast4: "2951", bankChanges: [] },
 ] as const satisfies readonly Vendor[];
 
+type VendorId = (typeof VENDORS)[number]["id"];
+
+const enteredByTom = (vendorId: VendorId, day: IsoDate) => {
+  const { name, bankLast4 } = VENDORS.find(({ id }) => id === vendorId) ?? VENDORS[0];
+  return { id: `va-${vendorId}`, vendorId, holder: name, last4: bankLast4, kind: "CHECKING", business: true, enteredBy: "tom", enteredAt: `${day}T10:00:00Z` } as const;
+};
+
+/** One vendor still waits to be called, and a few have no bank details yet. */
+const VENDOR_ACCOUNTS: readonly VendorAccount[] = [
+  ...(["cascadia", "harbor", "northline", "tidewater", "loom", "brightline", "saltbox"] as const).map(
+    (vendorId): VendorAccount => ({ ...enteredByTom(vendorId, "2026-10-01"), status: "CONFIRMED", confirmedBy: "elena", confirmedAt: "2026-10-01T15:30:00Z" }),
+  ),
+  { ...enteredByTom("alder", "2026-12-23"), status: "WAITING" },
+];
+
 const CUSTOMERS = [
   { id: "juniper", name: "Juniper Hotels", termsDays: 30, address: "Accounts payable\n1200 Harbor Avenue\nPortland, OR 97209" },
   { id: "parallel", name: "Parallel Cafe", termsDays: 30 },
@@ -45,8 +61,6 @@ const CUSTOMERS = [
 ] as const satisfies readonly Customer[];
 
 type CustomerId = (typeof CUSTOMERS)[number]["id"];
-
-type VendorId = (typeof VENDORS)[number]["id"];
 
 const OPEN_WHILE_SEEDING = [{ start: "2026-09-01", end: "2026-12-31", status: "OPEN" }] as const;
 const PERIODS = [
@@ -384,6 +398,7 @@ export function sampleBooks(): Books {
     company: "Fernhill Coffee",
     people: PEOPLE,
     vendors: VENDORS,
+    vendorAccounts: VENDOR_ACCOUNTS,
     periods: OPEN_WHILE_SEEDING,
     policy: { autoLimit: cents(100000), minConfidence: 90, dualApprovalAbove: cents(1000000), salesTaxBps: SALES_TAX_BPS, autoPost: true, autoMatch: true, sendReminders: false },
     letterhead: {

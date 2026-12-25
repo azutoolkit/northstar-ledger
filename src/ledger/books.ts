@@ -6,6 +6,7 @@ import type { Ledger } from "./journal";
 import type { Letterhead } from "./letterhead";
 import type { Movement, Payout } from "./payouts";
 import { type Cents, ZERO, subtract } from "./money";
+import type { VendorAccount } from "./vendor-accounts";
 
 export interface Person {
   readonly id: string;
@@ -138,6 +139,8 @@ export interface Books extends Ledger {
   readonly company: string;
   readonly people: readonly Person[];
   readonly vendors: readonly Vendor[];
+  /** Where they are paid: those in use, and those that wait for somebody to confirm them. */
+  readonly vendorAccounts: readonly VendorAccount[];
   readonly policy: PolicySettings;
   readonly letterhead: Letterhead;
   readonly bills: readonly Bill[];

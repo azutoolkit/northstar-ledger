@@ -15,6 +15,7 @@ module Northstar
         # The history was posted while its months were open.
         snapshot.periods.each { |period| add_period(org_id, period) }
         snapshot.journal.each { |entry| books.add_entry(entry) }
+        add_vendor_accounts(books, snapshot)
         add_documents(books, snapshot)
         lock_periods(org_id, snapshot.periods)
         org_id
@@ -43,6 +44,13 @@ module Northstar
       end
       snapshot.customers.each do |customer|
         DATABASE.insert.into(:customers).values(org_id: org_id, id: customer.id, name: customer.name, terms_days: customer.terms_days, address: customer.address).commit
+      end
+    end
+
+    # Numbers no bank has given anybody.
+    private def add_vendor_accounts(books : Books, snapshot : Snapshot) : Nil
+      snapshot.vendor_accounts.each do |account|
+        books.add_vendor_account(account, BankAccount.new(routing: "123456780", number: "55500#{account.last4}", kind: account.kind))
       end
     end
 
