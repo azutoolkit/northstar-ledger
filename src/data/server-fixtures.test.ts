@@ -87,6 +87,7 @@ function changes(from: Books, to: Books, rows: readonly Row[]) {
 type Row = keyof Slice;
 /** Without the lists that only a company with a payment service has, which would say the same in every step. */
 const PLAIN = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments"] as const satisfies readonly Row[];
+const PAYING = [...PLAIN, "sweeps"] as const satisfies readonly Row[];
 const ONLINE = [...PLAIN, "payouts", "movements"] as const satisfies readonly Row[];
 
 const exactly = (match: BankMatch): string | undefined => (match.kind === "clearing" ? match.itemIds[0] : match.kind === "payout" ? match.payoutId : undefined);
@@ -218,16 +219,16 @@ describe("what the server is held to", () => {
 
   it("walks of a company that pays its vendors", async () => {
     const start = paymentBooks();
-    const walks = Array.from({ length: PAYMENT_WALK_COUNT }, (_, index) => walk(index + 1, start, new PaymentWalker(index + 1), PLAIN));
+    const walks = Array.from({ length: PAYMENT_WALK_COUNT }, (_, index) => walk(index + 1, start, new PaymentWalker(index + 1), PAYING));
     const steps = walks.flatMap((each) => each.steps);
     const reached = new Set(steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "payments" ? [`${step.type} ${step.outcome.run.status}`] : [])));
     expect([...reached].sort()).toEqual([
-      "cancel_payments CANCELLED", "confirm_file SENT", "prepare_payments PREPARED", "release_payments PREPARED", "release_payments RELEASED",
+      "cancel_payments CANCELLED", "cancel_payments SENT", "confirm_file SENT", "prepare_payments PREPARED", "release_payments PREPARED", "release_payments RELEASED",
     ]);
     const refusals = steps.flatMap((step) => ("error" in step ? [step.error.message.replace(/\d+(,\d+)*/g, "0")] : []));
     const wanted = [
       "This payment does not exist.", "This payment changed while you were looking. Review it again.", "One of these bills does not exist.", "The amount must be above zero.",
-      "Choose the bills to pay.", "Payments through Plaid are not set up.", "The same bill is chosen twice.", "This payment was prepared already.",
+      "Choose the bills to pay.", "There is no file for this payment.", "The same bill is chosen twice.", "This payment was prepared already.",
       "This bill is in payment 0, which was not sent yet. Cancel that first.", "This payment does not wait to be released.", "You already released this. It needs a second person.",
       "This was sent already.", "This was cancelled already.", "Only a released file can have been sent.", "A payment cannot be dated in the future.", "This is before the payment was released.",
       "This payment came back already.", "Match the line that took this payment first.", "A payment on this line came back. Undo the match of its return first.",
@@ -236,6 +237,11 @@ describe("what the server is held to", () => {
     expect(refusals.some((told) => told.startsWith("Nobody has confirmed where "))).toBe(true);
     const returned = steps.filter((step) => "outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "returned");
     expect(returned.length).toBeGreaterThan(3);
+    const sweeps = new Set(start.sweeps.map(({ id }) => id));
+    const settled = steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "clearing" ? step.outcome.line.match.how.itemIds.filter((id) => sweeps.has(id)) : []));
+    expect(new Set(settled)).toEqual(sweeps);
+    // Some of its bills were paid already.
+    expect(steps.some((step) => step.type === "cancel_payments" && "outcome" in step && step.outcome.kind === "payments" && step.outcome.run.status === "SENT")).toBe(true);
     // The file of the one that waits.
     const released = applyCommand(start, { type: "release_payments", runId: "run-waiting", revision: 1 }, { actorId: "elena", now: NOW });
     if (!released.ok) throw new Error(released.error.message);

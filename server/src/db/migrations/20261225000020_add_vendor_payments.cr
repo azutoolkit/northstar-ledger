@@ -14,6 +14,7 @@ class AddVendorPayments < CQL::Migration(20261225000020)
         kind TEXT NOT NULL CHECK (kind IN ('CHECKING', 'SAVINGS')),
         business BOOLEAN NOT NULL,
         sealed_numbers TEXT,
+        sealed_plaid TEXT,
         status TEXT NOT NULL CHECK (status IN ('WAITING', 'CONFIRMED', 'REPLACED')),
         entered_by TEXT NOT NULL,
         entered_at TIMESTAMPTZ NOT NULL,
@@ -25,6 +26,7 @@ class AddVendorPayments < CQL::Migration(20261225000020)
         FOREIGN KEY (org_id, entered_by) REFERENCES people,
         FOREIGN KEY (org_id, confirmed_by) REFERENCES people,
         CHECK ((sealed_numbers IS NULL) = (status = 'REPLACED')),
+        CONSTRAINT plaid_pays_confirmed_accounts CHECK (sealed_plaid IS NULL OR status = 'CONFIRMED'),
         CHECK ((confirmed_by IS NULL) = (confirmed_at IS NULL)),
         CHECK (status <> 'CONFIRMED' OR confirmed_by IS NOT NULL),
         CHECK (status <> 'WAITING' OR confirmed_by IS NULL)
@@ -69,6 +71,98 @@ class AddVendorPayments < CQL::Migration(20261225000020)
         ADD FOREIGN KEY (org_id, returned_line_id) REFERENCES bank_lines
       SQL
     schema.exec "CREATE INDEX bill_payments_amount ON bill_payments (org_id, amount_cents) WHERE bank_line_id IS NOT NULL AND returned_on IS NULL AND reversal_id IS NULL"
+    add_plaid
+  end
+
+  private def add_plaid
+    schema.exec <<-SQL
+      INSERT INTO accounts (org_id, code, name, category, normal_side)
+      SELECT id, '1015', 'Money at Plaid', 'Asset', 'debit' FROM organizations ON CONFLICT DO NOTHING
+      SQL
+    # Money that moves between the bank and Plaid, by the id it has there.
+    schema.exec <<-SQL
+      CREATE TABLE sweeps (
+        org_id BIGINT NOT NULL REFERENCES organizations,
+        id TEXT NOT NULL,
+        on_date DATE NOT NULL,
+        amount_cents BIGINT NOT NULL CHECK (amount_cents <> 0),
+        entry_id TEXT NOT NULL,
+        bank_line_id TEXT,
+        failed_on DATE,
+        arrived BOOLEAN NOT NULL DEFAULT FALSE,
+        position BIGINT GENERATED ALWAYS AS IDENTITY,
+        PRIMARY KEY (org_id, id),
+        FOREIGN KEY (org_id, entry_id) REFERENCES journal_entries,
+        FOREIGN KEY (org_id, bank_line_id) REFERENCES bank_lines,
+        CONSTRAINT failed_sweep_is_at_no_bank CHECK (failed_on IS NULL OR bank_line_id IS NULL)
+      )
+      SQL
+    schema.exec "CREATE INDEX sweeps_waiting ON sweeps (org_id) WHERE bank_line_id IS NULL AND failed_on IS NULL"
+    schema.exec "CREATE INDEX sweeps_of_lines ON sweeps (org_id, bank_line_id)"
+    # What Plaid was asked for, written down before it was asked. A row that is there already is looked for at Plaid first.
+    schema.exec <<-SQL
+      CREATE TABLE plaid_transfers (
+        org_id BIGINT NOT NULL,
+        run_id TEXT NOT NULL,
+        bill_id TEXT NOT NULL,
+        key TEXT NOT NULL,
+        asked_at TIMESTAMPTZ,
+        authorization_id TEXT,
+        authorized_at TIMESTAMPTZ,
+        transfer_id TEXT,
+        PRIMARY KEY (org_id, run_id, bill_id),
+        CONSTRAINT transfer_has_one_key UNIQUE (key),
+        CONSTRAINT authorization_is_one_transfer UNIQUE (authorization_id),
+        CONSTRAINT transfer_is_one_payment UNIQUE (transfer_id),
+        FOREIGN KEY (org_id, run_id, bill_id) REFERENCES payment_run_items,
+        CHECK ((authorization_id IS NULL) = (authorized_at IS NULL)),
+        CHECK (transfer_id IS NULL OR authorization_id IS NOT NULL)
+      )
+      SQL
+    # Money that was asked to come from the bank, at most once for each payment.
+    schema.exec <<-SQL
+      CREATE TABLE plaid_deposits (
+        org_id BIGINT NOT NULL,
+        run_id TEXT NOT NULL,
+        amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
+        first_asked_at TIMESTAMPTZ NOT NULL,
+        sweep_id TEXT,
+        refused BOOLEAN NOT NULL DEFAULT FALSE,
+        PRIMARY KEY (org_id, run_id),
+        FOREIGN KEY (org_id, run_id) REFERENCES payment_runs,
+        FOREIGN KEY (org_id, sweep_id) REFERENCES sweeps,
+        CHECK (sweep_id IS NULL OR NOT refused)
+      )
+      SQL
+    # How far Plaid's news were read, and what lies there. `began_with_cents` lay there before any of this.
+    schema.exec <<-SQL
+      CREATE TABLE plaid_money (
+        org_id BIGINT PRIMARY KEY REFERENCES organizations,
+        last_event BIGINT NOT NULL,
+        began_with_cents BIGINT NOT NULL,
+        available_cents BIGINT NOT NULL,
+        arriving_cents BIGINT NOT NULL,
+        checked_at TIMESTAMPTZ NOT NULL,
+        difference_cents BIGINT NOT NULL DEFAULT 0,
+        differs_since TIMESTAMPTZ,
+        held_by TEXT,
+        held_until TIMESTAMPTZ,
+        CHECK ((difference_cents = 0) = (differs_since IS NULL))
+      )
+      SQL
+    # An authorization stands for one transfer, so it is never exchanged for another, and what was sent stays what it was.
+    schema.exec <<-SQL
+      CREATE FUNCTION keep_plaid_transfer() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF (NEW.org_id, NEW.run_id, NEW.bill_id) IS DISTINCT FROM (OLD.org_id, OLD.run_id, OLD.bill_id)
+          OR (OLD.authorization_id IS NOT NULL AND (NEW.key, NEW.authorization_id, NEW.authorized_at) IS DISTINCT FROM (OLD.key, OLD.authorization_id, OLD.authorized_at))
+          OR (OLD.transfer_id IS NOT NULL AND NEW.transfer_id IS DISTINCT FROM OLD.transfer_id) THEN
+          RAISE EXCEPTION 'transfer_is_fixed: what was asked for % cannot change like that', OLD.bill_id USING ERRCODE = 'check_violation';
+        END IF;
+        RETURN NEW;
+      END $$
+      SQL
+    schema.exec "CREATE TRIGGER transfer_is_fixed BEFORE UPDATE ON plaid_transfers FOR EACH ROW EXECUTE FUNCTION keep_plaid_transfer()"
   end
 
   private def add_payment_runs
@@ -85,6 +179,7 @@ class AddVendorPayments < CQL::Migration(20261225000020)
         pay_on DATE,
         sent_on DATE,
         sealed_file TEXT,
+        trouble TEXT,
         revision INTEGER NOT NULL CHECK (revision > 0),
         position BIGINT GENERATED ALWAYS AS IDENTITY,
         PRIMARY KEY (org_id, id),
@@ -169,6 +264,9 @@ class AddVendorPayments < CQL::Migration(20261225000020)
   end
 
   def down
+    schema.exec "DROP TABLE plaid_money, plaid_deposits, plaid_transfers, sweeps"
+    schema.exec "DROP FUNCTION keep_plaid_transfer"
+    schema.exec "DELETE FROM accounts WHERE code = '1015'"
     schema.exec "DROP INDEX bill_payments_amount"
     schema.exec "ALTER TABLE bill_payments DROP COLUMN returned_line_id, DROP COLUMN returned_on, DROP COLUMN via"
     schema.exec "DROP TABLE bank_file_settings, payment_releases, payment_run_items, payment_runs"

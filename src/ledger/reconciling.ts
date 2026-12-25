@@ -61,6 +61,7 @@ function mark(books: Books, itemIds: readonly string[], lineId: string | undefin
     movements: books.movements.map(marked),
     cardBatches: books.cardBatches.map(marked),
     billPayments: books.billPayments.map(marked),
+    sweeps: books.sweeps.map(marked),
     invoices: books.invoices.map((invoice) =>
       invoice.payments.some((payment) => itemIds.includes(payment.id))
         ? { ...invoice, payments: invoice.payments.map(marked), revision: invoice.revision + 1 }

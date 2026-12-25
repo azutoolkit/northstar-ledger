@@ -2,5 +2,5 @@ module Northstar
   # The lists that never stop growing, or a part of them.
   value Slice, journal : Array(JournalEntry), bills : Array(Bill), proposals : Array(Proposal), invoices : Array(Invoice),
     bank_lines : Array(BankLine), card_batches : Array(CardBatch), bill_payments : Array(BillPayment),
-    payouts : Array(Payout), movements : Array(Movement)
+    sweeps : Array(Sweep), payouts : Array(Payout), movements : Array(Movement)
 end

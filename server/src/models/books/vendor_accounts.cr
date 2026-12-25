@@ -26,7 +26,7 @@ module Northstar
 
     # Its numbers go with it.
     def replace_vendor_account(account : VendorAccount) : Nil
-      update(:vendor_accounts, account.id).set(status: VendorAccountStatus::REPLACED.to_s, sealed_numbers: nil).commit
+      update(:vendor_accounts, account.id).set(status: VendorAccountStatus::REPLACED.to_s, sealed_numbers: nil, sealed_plaid: nil).commit
     end
 
     def numbers_of(account : VendorAccount) : BankAccount

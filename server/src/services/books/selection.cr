@@ -11,13 +11,14 @@ module Northstar
       BankLines
       CardBatches
       BillPayments
+      Sweeps
       Payouts
       Movements
     end
 
     TABLES = {
       List::Journal => "journal_entries", List::Bills => "bills", List::Proposals => "proposals", List::Invoices => "invoices",
-      List::BankLines => "bank_lines", List::CardBatches => "card_batches", List::BillPayments => "bill_payments",
+      List::BankLines => "bank_lines", List::CardBatches => "card_batches", List::BillPayments => "bill_payments", List::Sweeps => "sweeps",
       List::Payouts => "payouts", List::Movements => "movements",
     }
 
@@ -26,6 +27,8 @@ module Northstar
 
     NEWEST_BILL = %(bill_date DESC, id COLLATE "C" DESC)
     WAITING     = "bank_line_id IS NULL"
+    # Of money between the bank and Plaid.
+    MOVED = "failed_on IS NULL"
     # Of a payment: it was not taken back.
     STANDS = "reversal_id IS NULL"
 
@@ -46,7 +49,8 @@ module Northstar
       add_bank_lines lines
       add_habits lines
       add List::CardBatches, WAITING
-      add_paid_bills "#{WAITING} AND #{STANDS}"
+      add List::Sweeps, "#{WAITING} AND #{MOVED}"
+      add_paid_bills "#{WAITING} AND #{STANDS} AND via IS DISTINCT FROM 'PLAID'"
       add_paid_bills <<-SQL, lines
         id IN (SELECT payment.id FROM bank_lines line JOIN bill_payments payment ON #{Books::RETURNABLE} WHERE line.org_id = $1 AND line.id = ANY($2))
         SQL
@@ -126,6 +130,7 @@ module Northstar
         SQL
       add List::Invoices, "id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND bank_line_id = ANY($2) AND #{STANDS})", ids
       add List::CardBatches, "bank_line_id = ANY($2)", ids
+      add List::Sweeps, "bank_line_id = ANY($2)", ids
       add_paid_bills "(bank_line_id = ANY($2) OR returned_line_id = ANY($2)) AND #{STANDS}", ids
       add_payouts found(List::Payouts, "bank_line_id = ANY($2)", ids)
     end

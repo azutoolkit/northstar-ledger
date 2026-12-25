@@ -31,6 +31,7 @@ module Northstar
       until @stopping.closed?
         begin
           Daily.plan
+          PlaidTransfers.plan
         rescue ex
           Log.error(exception: ex) { "Today's work could not be written down. Trying again." }
         end

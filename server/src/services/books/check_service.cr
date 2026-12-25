@@ -16,11 +16,23 @@ module Northstar
         SELECT SUM(amount) FROM (
           SELECT amount_cents AS amount FROM invoice_payments WHERE org_id = $1 AND bank_line_id IS NULL AND reversal_id IS NULL
           UNION ALL SELECT amount_cents FROM card_batches WHERE org_id = $1 AND bank_line_id IS NULL
+          UNION ALL SELECT -amount_cents FROM sweeps WHERE org_id = $1 AND amount_cents < 0 AND bank_line_id IS NULL AND failed_on IS NULL
           UNION ALL SELECT amount_cents FROM movements WHERE org_id = $1 AND bank_line_id IS NULL AND posted IS NOT NULL
           UNION ALL SELECT left_cents FROM payouts payout WHERE org_id = $1 AND bank_line_id IS NOT NULL AND NOT #{PASSED_ON}
         ) AS on_the_way
         SQL
-      "2020" => "SELECT -SUM(amount_cents) FROM bill_payments WHERE org_id = $1 AND bank_line_id IS NULL AND reversal_id IS NULL",
+      "2020" => <<-SQL,
+        SELECT -SUM(amount) FROM (
+          SELECT amount_cents AS amount FROM bill_payments WHERE org_id = $1 AND bank_line_id IS NULL AND reversal_id IS NULL AND via IS DISTINCT FROM 'PLAID'
+          UNION ALL SELECT amount_cents FROM sweeps WHERE org_id = $1 AND amount_cents > 0 AND bank_line_id IS NULL AND failed_on IS NULL
+        ) AS on_the_way
+        SQL
+      "1015" => <<-SQL,
+        SELECT SUM(amount) FROM (
+          SELECT amount_cents AS amount FROM sweeps WHERE org_id = $1 AND failed_on IS NULL
+          UNION ALL SELECT -amount_cents FROM bill_payments WHERE org_id = $1 AND via = 'PLAID' AND returned_on IS NULL AND reversal_id IS NULL
+        ) AS at_plaid
+        SQL
     }
 
     UNBALANCED = <<-SQL
@@ -53,7 +65,8 @@ module Northstar
         (item.status = 'PAID') <> COALESCE(payment.reversal_id IS NULL AND payment.returned_on IS NULL AND payment.id IS NOT NULL, FALSE) OR
         payment.amount_cents <> item.amount_cents OR payment.bill_id <> item.bill_id OR
         (payment.id IS NOT NULL AND payment.via IS DISTINCT FROM run.way) OR
-        (item.status = 'OPEN' AND run.status = 'CANCELLED') OR (item.status = 'DROPPED' AND run.status <> 'CANCELLED')
+        (item.status = 'OPEN' AND run.status = 'CANCELLED') OR (item.status = 'DROPPED' AND run.status <> 'CANCELLED' AND run.way <> 'PLAID') OR
+        (item.status IN ('PAID', 'RETURNED') AND run.status = 'CANCELLED') OR (item.status = 'OPEN' AND run.status = 'SENT')
       ) ORDER BY 1
       SQL
 

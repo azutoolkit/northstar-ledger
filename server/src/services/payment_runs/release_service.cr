@@ -21,6 +21,7 @@ module Northstar
       pay_on = BankingDays.after(Dates.of(@now)) if run.way.file?
       released = finish("release_payments", run.copy_with(status: PaymentRunStatus::RELEASED, released_at: @now, pay_on: pay_on))
       @books.keep_payment_file(run, PaymentRuns::WriteFileService.new(@books, @now).call(run, pay_on)) if pay_on
+      PlaidTransfers.hurry(@books.org_id) if run.way.plaid?
       released
     end
 

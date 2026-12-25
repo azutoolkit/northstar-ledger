@@ -26,7 +26,7 @@ export interface Disagreement {
   readonly documents: Cents;
 }
 
-/** Accounts whose balance must equal the documents still open. */
+/** Accounts whose balance must equal the documents still open. For money at Plaid that takes every payment there ever was, so only the server looks. */
 export function disagreements(books: Books): readonly Disagreement[] {
   const waiting = waitingItems(books);
   const onTheWay = (side: ClearingItem["side"]): Cents => sumBy(waiting.filter((item) => item.side === side), (item) => item.amount);

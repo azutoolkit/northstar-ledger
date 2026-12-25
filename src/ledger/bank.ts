@@ -71,6 +71,20 @@ export interface BillPayment {
   readonly returnedLineId?: string;
 }
 
+/**
+ * Money between the bank and Plaid, which pays vendors from what lies there. Its id is Plaid's own, and the bank shows how that begins.
+ */
+export interface Sweep {
+  readonly id: string;
+  readonly on: IsoDate;
+  /** Above zero went to Plaid, below zero came back. */
+  readonly amount: Cents;
+  readonly entryId: string;
+  readonly bankLineId?: string;
+  /** The day it turned out that it had not moved. */
+  readonly failedOn?: IsoDate;
+}
+
 /** Money that has left one side and not yet shown up at the bank. */
 export interface ClearingItem {
   readonly id: string;
@@ -86,7 +100,12 @@ export interface ClearingItem {
   readonly bankLineId?: string | undefined;
   /** It lies at a service, and comes with a payout. */
   readonly service?: Service | undefined;
+  /** What the bank writes on its line, and on no other. */
+  readonly mark?: string;
 }
+
+/** How much of a sweep's id Plaid puts on a bank statement. */
+const MARK_LENGTH = 8;
 
 /**
  * Where money without a document may go: what is owed besides bills is paid straight from the bank. Control accounts are left
@@ -105,13 +124,18 @@ export function clearingItems(books: Books): readonly ClearingItem[] {
   const cards = books.cardBatches.map(({ id, on, amount, fee, entryId, bankLineId }): ClearingItem => ({
     id, side: "in", name: "Card sales", detail: "Weekly payout", on, amount, fee, entryId, bankLineId,
   }));
-  const bills = books.billPayments.map(({ id, billId, on, amount, entryId, bankLineId }): ClearingItem => {
+  // Plaid pays from what lies there, so the bank never shows those.
+  const bills = books.billPayments.filter(({ via }) => via !== "PLAID").map(({ id, billId, on, amount, entryId, bankLineId }): ClearingItem => {
     const bill = books.bills.find((candidate) => candidate.id === billId);
     return {
       id, side: "out", name: vendorName(books, bill?.vendorId ?? ""), detail: `Bill ${bill?.number ?? ""}`, on, amount, fee: ZERO, entryId, bankLineId,
     };
   });
-  return [...payments, ...cards, ...bills].sort((a, b) => a.on.localeCompare(b.on));
+  const sweeps = books.sweeps.filter(({ failedOn }) => failedOn === undefined).map(({ id, on, amount, entryId, bankLineId }): ClearingItem => ({
+    id, side: amount > 0 ? "out" : "in", name: "Plaid", detail: amount > 0 ? "Money to pay vendors" : "Money that came back", on, amount: cents(Math.abs(amount)), fee: ZERO, entryId, bankLineId,
+    mark: id.slice(0, MARK_LENGTH),
+  }));
+  return [...payments, ...cards, ...bills, ...sweeps].sort((a, b) => a.on.localeCompare(b.on));
 }
 
 /** "Oakline Grocers, invoice 1008" */
@@ -140,6 +164,9 @@ export const takenBackLater = (books: Books): readonly { readonly line: BankLine
 /** The line that this one takes back, or the one that takes this back. */
 export const counterpartOf = (books: Books, line: BankLine): BankLine | undefined =>
   books.bankLines.find((other) => other.id === line.takesBack || other.takesBack === line.id);
+
+/** What lies at Plaid, or is on its way there. */
+export const moneyAtPlaid = (books: Books): Cents => balanceOf(books, "1015");
 
 export const cashBalance = (books: Books): Cents => balanceOf(books, "1010");
 

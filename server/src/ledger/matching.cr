@@ -14,6 +14,7 @@ module Northstar
     def exact(line : BankLine, waiting : Array(ClearingItem), payouts : Array(Payout), books : Books) : (Array(ClearingItem) | Payout)?
       # A line that takes back another is no payment, and one that is taken back is none any more.
       return if line.takes_back || books.counterpart_of(line).try(&.match.nil?)
+      marked(line, waiting).try { |item| return [item] }
       return if books.came_back?(line)
       items = waiting.select { |item| item.inward == line.inward? && item.net == line.size }
       sent = payouts.select { |payout| payout.amount == line.amount }
@@ -21,6 +22,13 @@ module Northstar
       return if items.size + sent.size + runs.size != 1
       return items if items.present?
       runs.first? || sent.find { |payout| ready?(payout, books) }
+    end
+
+    # Plaid puts the beginning of its number on the statement, so nothing else can be meant.
+    private def marked(line : BankLine, waiting : Array(ClearingItem)) : ClearingItem?
+      words = plain(line.description).split(' ')
+      item = waiting.find { |one| one.inward == line.inward? && one.mark.try(&.downcase.in?(words)) }
+      item if item && item.net == line.size
     end
 
     # What is on its way from each payment run that pays several bills, where it comes to this line: most banks show a file as one.

@@ -13,6 +13,12 @@ module Northstar
       PaymentRuns::ChangeResponse.new(did: did, run: run, entries: entries)
     end
 
+    # Nothing is open any more. Plaid sends one bill after the other, so some may have been paid and others not.
+    private def over(run : PaymentRun) : PaymentRun
+      sent = run.items.any?(&.payment_id)
+      run.copy_with(status: sent ? PaymentRunStatus::SENT : PaymentRunStatus::CANCELLED, sent_on: sent ? Dates.of(@now) : nil, trouble: nil)
+    end
+
     # Somebody may have changed where a vendor is paid since the payment was put together.
     private def check_accounts(run : PaymentRun) : Nil
       run.items.select(&.open?).each do |item|

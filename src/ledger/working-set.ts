@@ -26,7 +26,7 @@ export interface Ref {
   readonly id: string;
 }
 
-export const EMPTY: Slice = { journal: [], bills: [], proposals: [], invoices: [], bankLines: [], cardBatches: [], billPayments: [], payouts: [], movements: [] };
+export const EMPTY: Slice = { journal: [], bills: [], proposals: [], invoices: [], bankLines: [], cardBatches: [], billPayments: [], sweeps: [], payouts: [], movements: [] };
 
 class Selection {
   private readonly chosen = new Map<keyof Slice, Set<string>>(GROWING.map((list) => [list, new Set()]));
@@ -114,6 +114,7 @@ class Selection {
     this.add("journal", this.books.journal.filter((entry) => posted.has(entry.id)));
     this.add("invoices", this.books.invoices.filter((invoice) => invoice.payments.some(isSettled)));
     this.add("cardBatches", this.books.cardBatches.filter(isSettled));
+    this.add("sweeps", this.books.sweeps.filter(isSettled));
     this.addPaidBills(this.books.billPayments.filter((payment) => isSettled(payment) || ids.has(payment.returnedLineId ?? "")));
     this.addPayouts(this.books.payouts.filter(isSettled));
   }
@@ -145,7 +146,7 @@ class Selection {
       const ids = this.chosen.get(list);
       return items.filter((item) => ids?.has(item.id));
     };
-    const { journal, bills, proposals, invoices, bankLines, cardBatches, billPayments, payouts, movements } = this.books;
+    const { journal, bills, proposals, invoices, bankLines, cardBatches, billPayments, sweeps, payouts, movements } = this.books;
     return {
       journal: pick("journal", journal),
       bills: pick("bills", bills),
@@ -154,6 +155,7 @@ class Selection {
       bankLines: pick("bankLines", bankLines),
       cardBatches: pick("cardBatches", cardBatches),
       billPayments: pick("billPayments", billPayments),
+      sweeps: pick("sweeps", sweeps),
       payouts: pick("payouts", payouts),
       movements: pick("movements", movements),
     };
@@ -205,6 +207,7 @@ export function workingSet(books: Books, now: string): Books {
     bankLines: ids(unmatched),
   });
   selection.add("cardBatches", books.cardBatches.filter(isWaiting));
+  selection.add("sweeps", books.sweeps.filter(isWaiting));
   selection.addPaidBills(books.billPayments.filter(isWaiting));
   selection.addPaidBills(unmatched.flatMap((line) => returnable(books, line)));
   selection.addPayouts([...waitingPayouts(books), ...payoutsWithRest(books)]);
@@ -231,6 +234,7 @@ export function withMore(books: Books, more: readonly Slice[]): Books {
     bankLines: joined(books.bankLines, more.map((slice) => slice.bankLines)),
     cardBatches: joined(books.cardBatches, more.map((slice) => slice.cardBatches)),
     billPayments: joined(books.billPayments, more.map((slice) => slice.billPayments)),
+    sweeps: joined(books.sweeps, more.map((slice) => slice.sweeps)),
     payouts: joined(books.payouts, more.map((slice) => slice.payouts)),
     movements: joined(books.movements, more.map((slice) => slice.movements)),
   };

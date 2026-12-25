@@ -37,6 +37,8 @@ export interface PaymentRun {
   readonly payOn?: IsoDate;
   readonly sentOn?: IsoDate;
   readonly items: readonly PaymentItem[];
+  /** Why Plaid does not send what is still open. */
+  readonly trouble?: string;
   readonly revision: number;
 }
 

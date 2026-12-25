@@ -16,7 +16,10 @@ module Northstar
 
     # How the vendors of these books can be paid.
     def ways : Array(String)
-      bank_file_settings_row ? [PaymentWay::FILE.to_s] : [] of String
+      ways = [] of String
+      ways << PaymentWay::FILE.to_s if bank_file_settings_row
+      ways << PaymentWay::PLAID.to_s if Connections::PlaidTransfer.for?(org_id)
+      ways
     end
 
     def payment_run(id : String) : PaymentRun?
@@ -66,7 +69,7 @@ module Northstar
     # Its status, and that of everything in it. Who released it is added on its own.
     def save_payment_run(run : PaymentRun) : Nil
       update(:payment_runs, run.id).set(
-        status: run.status.to_s, released_at: run.released_at, pay_on: run.pay_on, sent_on: run.sent_on, revision: run.revision,
+        status: run.status.to_s, released_at: run.released_at, pay_on: run.pay_on, sent_on: run.sent_on, trouble: run.trouble, revision: run.revision,
       ).commit
       run.items.each { |item| save_payment_item(run.id, item) }
     end

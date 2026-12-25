@@ -71,7 +71,16 @@ module Northstar
       raise Ended.new("Your bank does not let Northstar in any more. Connect it again.") if code.in?(GONE)
       raise Locked.new("Your bank asks you to sign in again.") if answer.body["error_type"]?.try(&.as_s?) == "ITEM_ERROR" && code != "PRODUCT_NOT_READY"
       raise Changed.new("Plaid's lines changed while they were read") if code == "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION"
-      raise Silent.new("Plaid answered #{answer.status}: #{code}")
+      raise Refused.new(code)
+    end
+
+    # It said no, so it did nothing. `code` is Plaid's own word for why.
+    class Refused < Silent
+      getter code : String
+
+      def initialize(@code)
+        super("Plaid refused: #{@code}")
+      end
     end
 
     # Signing in again does not help. It takes a new connection.

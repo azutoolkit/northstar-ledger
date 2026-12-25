@@ -83,6 +83,7 @@ module Northstar
       snapshot.proposals.each { |proposal| books.add_proposal(proposal) }
       snapshot.card_batches.each { |batch| books.add_card_batch(batch) }
       snapshot.bill_payments.each { |payment| books.add_bill_payment(payment) }
+      snapshot.sweeps.each { |sweep| books.add_sweep(sweep) }
       books.save_bank_file_settings(BANK_FILE, by: snapshot.people.find!(&.owner?).id) if snapshot.ways.includes?(PaymentWay::FILE.to_s)
       snapshot.payment_runs.each { |run| add_payment_run(books, run) }
       # A made-up one is known outside by the id it has here.

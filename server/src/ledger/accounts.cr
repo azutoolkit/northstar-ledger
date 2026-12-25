@@ -11,6 +11,7 @@ module Northstar
   module Chart
     ACCOUNTS = [
       Account.new("1010", "Cash", "Asset"),
+      Account.new("1015", "Money at Plaid", "Asset"),
       Account.new("1020", "Accounts Receivable", "Asset"),
       Account.new("1025", "Allowance for Bad Debt", "Asset", contra: true),
       Account.new("1030", "AR Clearing", "Asset"),
@@ -55,7 +56,7 @@ module Northstar
 
     # What only its documents may move.
     def self.control?(code : String) : Bool
-      code.in?("1010", "1020", "1030", "2010", "2020")
+      code.in?("1010", "1015", "1020", "1030", "2010", "2020")
     end
 
     # Where a bank line without a document may go: what is owed besides bills is paid straight from the bank.

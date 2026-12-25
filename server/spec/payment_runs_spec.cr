@@ -9,6 +9,11 @@ module Northstar::Specs
   private class Paying
     getter company = Company.new(START)
 
+    # Without those whose bills would be missing here.
+    def initialize
+      {"run-agreed" => 2, "run-half" => 3}.each { |id, revision| post("/v1/payment-runs/#{id}/cancel", {revision: revision}, "elena")[0].should eq 200 }
+    end
+
     # Bills that can be paid here, with what is owed on each.
     def payable : Array(Bill)
       Books.view(org_id) do |books|

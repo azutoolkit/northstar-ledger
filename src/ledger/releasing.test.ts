@@ -3,6 +3,7 @@ import { NOW, TODAY } from "@/data/clock";
 import { payableBills, paymentBooks } from "@/data/payment-books";
 import { sampleBooks } from "@/data/seed";
 import { type Books, amountDue, findById } from "./books";
+import { moneyAtPlaid, waitingItems } from "./bank";
 import { addDays } from "./calendar";
 import { disagreements } from "./closing";
 import { type Command, applyCommand } from "./commands";
@@ -89,7 +90,8 @@ describe("a bill in a payment", () => {
 });
 
 describe("a payment that came back", () => {
-  const books = paymentBooks();
+  // Its bill is in another payment that waits, too.
+  const books = must(paymentBooks(), { type: "cancel_payments", runId: "run-agreed", revision: 2 });
   const back = findById(books.bankLines, "bank-back");
   if (!back) throw new Error("The sample has no return");
 
@@ -125,6 +127,33 @@ describe("a payment that came back", () => {
 
   it("stays at hand for 90 days, and longer while it is open", () => {
     const after = new Date(Date.parse(`${addDays(TODAY, 91)}T12:00:00Z`)).toISOString();
-    expect(workingSet(books, after).paymentRuns.map(({ id }) => id)).toEqual(["run-released", "run-waiting"]);
+    expect(workingSet(paymentBooks(), after).paymentRuns.map(({ id }) => id)).toEqual(["run-half", "run-released", "run-waiting", "run-agreed"]);
+  });
+});
+
+describe("a payment through Plaid", () => {
+  const books = paymentBooks();
+
+  it("takes money that lies there, and nothing the bank would show", () => {
+    // 300.00 and 55.01 went there, 20.00 came back, and 30.00 and 12.00 were paid from it. What was returned is there again.
+    expect(moneyAtPlaid(books)).toBe(293_01);
+    expect(disagreements(books)).toEqual([]);
+    const paid = new Set(books.billPayments.filter(({ via }) => via === "PLAID").map(({ id }) => id));
+    expect(paid.size).toBe(3);
+    expect(waitingItems(books).filter(({ id }) => paid.has(id))).toEqual([]);
+  });
+
+  it("is only called off where it did not leave", () => {
+    const after = must(books, { type: "cancel_payments", runId: "run-half", revision: 3 });
+    expect(findById(after.paymentRuns, "run-half")).toMatchObject({ status: "SENT", items: [{ status: "PAID" }, { status: "DROPPED" }] });
+  });
+
+  it("finds the money that moved there by Plaid's number, also when something else has the same amount", () => {
+    const line = findById(books.bankLines, "bank-5e6f7a8b-to-plaid");
+    if (!line) throw new Error("The sample has no such line");
+    const match = { kind: "clearing", itemIds: ["5e6f7a8b-to-plaid"], acceptFee: false };
+    expect(suggestMatch(books, line)).toEqual({ match, isExact: true, reason: "Plaid's number is on this line" });
+    const other = { ...line, description: "ACH DEBIT" };
+    expect(suggestMatch({ ...books, bankLines: books.bankLines.map((one) => (one === line ? other : one)) }, other)).toBeNull();
   });
 });

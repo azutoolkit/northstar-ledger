@@ -1,4 +1,4 @@
-import { cashBalance, netOf, waitingItems } from "./bank";
+import { cashBalance, moneyAtPlaid, netOf, waitingItems } from "./bank";
 import { type Books, amountDue, vendorName, customerName } from "./books";
 import { type IsoDate, addDays, daysBetween } from "./calendar";
 import { invoiceDue } from "./invoices";
@@ -34,8 +34,8 @@ export interface CashAhead {
 const DAYS = 30;
 
 /**
- * What the cash comes to if everybody pays on the day it is due. It starts from the cash in the books and what is on its
- * way to or from the bank. Bills already late are taken as paid today, so it errs on the low side.
+ * What the cash comes to if everybody pays on the day it is due. It starts from the cash in the books, what lies at Plaid
+ * and what is on its way to or from the bank. Bills already late are taken as paid today, so it errs on the low side.
  */
 export function cashAhead(books: Books, today: IsoDate): CashAhead {
   const onTheWay = sumBy(waitingItems(books), (item) => (item.side === "in" ? netOf(item) : subtract(ZERO, netOf(item))));
@@ -51,7 +51,7 @@ export function cashAhead(books: Books, today: IsoDate): CashAhead {
     const moved = byDay.get(on) ?? [];
     return { on, balance: add(balance, sumBy(moved, ({ amount }) => amount)), movements: moved };
   };
-  let last = after(add(add(cashBalance(books), onTheWay), comingFromServices(books)), today);
+  let last = after(add(add(add(cashBalance(books), moneyAtPlaid(books)), onTheWay), comingFromServices(books)), today);
   const days = [last];
   for (let index = 1; index <= DAYS; index++) {
     last = after(last.balance, addDays(today, index));

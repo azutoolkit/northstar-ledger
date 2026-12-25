@@ -94,13 +94,18 @@ module Northstar
         SQL
     end
 
-    # Entries nobody asked about yet, the first ones first. One that takes back another waits until that one is there.
+    # Entries nobody asked about yet, the first ones first. One that takes back another waits until that one is there, and one with an
+    # account that has no counterpart, such as an account that is new here, until somebody chose one.
     def next_exports(export : Export, first_day : Day, most : Int32) : Array(String)
       ids_from(<<-SQL, Dates::WIRE.format(first_day), export.opening, export.id, most)
         #{EXPORTED}
         SELECT ours.id FROM ours
         WHERE NOT EXISTS (SELECT 1 FROM exported_entries sent WHERE sent.org_id = $1 AND sent.export_id = $4 AND sent.entry_id = ours.id)
           AND NOT EXISTS (SELECT 1 FROM exported_entries sent WHERE sent.org_id = $1 AND sent.export_id = $4 AND sent.entry_id = ours.reverses_id AND sent.status <> 'SENT')
+          AND NOT EXISTS (
+            SELECT 1 FROM journal_lines line WHERE line.org_id = $1 AND line.entry_id = ours.id
+              AND line.account NOT IN (SELECT account FROM export_accounts WHERE org_id = $1 AND export_id = $4 AND outside_id IS NOT NULL)
+          )
         ORDER BY ours.number LIMIT $5
         SQL
     end

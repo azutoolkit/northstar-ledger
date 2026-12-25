@@ -204,8 +204,15 @@ export function suggestMatch(books: Books, line: BankLine): Suggestion | null {
   return taken === undefined ? fromBooks(books, line) : taken;
 }
 
+/** Plaid puts the beginning of its number on the statement, so nothing else can be meant. */
+function fromMarks(books: Books, line: BankLine): Suggestion | null {
+  const words = plain(line.description).split(" ");
+  const item = waitingItems(books).find(({ side, mark }) => side === sideOf(line) && mark !== undefined && words.includes(mark.toLowerCase()));
+  return item && netOf(item) === sizeOf(line) ? clearing([item], "Plaid's number is on this line", true) : null;
+}
+
 function fromBooks(books: Books, line: BankLine): Suggestion | null {
-  const settled = fromPayouts(books, line) ?? fromRuns(books, line) ?? fromClearing(books, line);
+  const settled = fromMarks(books, line) ?? fromPayouts(books, line) ?? fromRuns(books, line) ?? fromClearing(books, line);
   if (settled?.isExact) return settled;
   return fromReturns(books, line) ?? settled ?? fromDocuments(books, line) ?? fromHabit(books, line);
 }

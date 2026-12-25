@@ -217,6 +217,7 @@ export function reversibleBill(books: Books, entry: JournalEntry): Result<Bill> 
   if (entry.source.type === "SETTLEMENT" || entry.source.type === "BANK") return fail("not_reversible", "Undo this match under Bank.");
   if (entry.source.type === "OPENING") return fail("not_reversible", "Opening balances are taken back as a whole, under Settings.");
   if (entry.source.type === "BILL_PAYMENT") return fail("not_reversible", "Take this payment back from its bill.");
+  if (entry.source.type === "SWEEP") return fail("not_reversible", "This is taken back when Plaid says that the money did not move.");
   if (entry.source.type === "MOVEMENT") return fail("not_reversible", "Take this back under Bank.");
   if (entry.source.type !== "BILL") return fail("not_reversible", "Only vendor bills are reversed here.");
   if (findReversal(books.journal, entry.id)) return fail("not_reversible", "This entry was already reversed.");

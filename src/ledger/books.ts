@@ -1,6 +1,6 @@
 import type { AccountCode } from "./accounts";
 import { type IsoDate, daysBetween } from "./calendar";
-import type { BankLine, BillPayment, CardBatch } from "./bank";
+import type { BankLine, BillPayment, CardBatch, Sweep } from "./bank";
 import type { Customer, Invoice } from "./invoices";
 import type { Ledger } from "./journal";
 import type { Letterhead } from "./letterhead";
@@ -132,6 +132,16 @@ export interface ExportTrouble {
   readonly endsOn?: IsoDate;
 }
 
+/** What Plaid says that it holds for this company. Payments only leave from what is there. */
+export interface PlaidMoney {
+  readonly available: Cents;
+  /** On its way there from the bank. */
+  readonly arriving: Cents;
+  readonly checkedAt: string;
+  /** What Plaid has more than the books say, and has had for a while. */
+  readonly difference?: Cents;
+}
+
 /**
  * What the ledger knows. Commands take one and answer with the next. The lists in `Slice` grow for ever, so the books may
  * hold only the part that matters now (`working-set.ts`); everything else is always whole.
@@ -155,6 +165,7 @@ export interface Books extends Ledger {
   readonly bankLines: readonly BankLine[];
   readonly cardBatches: readonly CardBatch[];
   readonly billPayments: readonly BillPayment[];
+  readonly sweeps: readonly Sweep[];
   /** How vendors can be paid from here. */
   readonly ways: readonly Way[];
   /** Those that are open, and what was sent lately. */
@@ -164,6 +175,8 @@ export interface Books extends Ledger {
   readonly payouts: readonly Payout[];
   readonly movements: readonly Movement[];
   readonly documents: readonly IncomingDocument[];
+  /** Missing until this company pays through Plaid. */
+  readonly plaid?: PlaidMoney;
   /** New bank lines are being compared with the books. */
   readonly matching?: boolean;
   /** Missing while all is well with the accounting software, or without one. */
@@ -171,7 +184,7 @@ export interface Books extends Ledger {
 }
 
 /** The lists that grow with every day of business. */
-export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "payouts", "movements"] as const;
+export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "payouts", "movements"] as const;
 export type Slice = Pick<Books, (typeof GROWING)[number]>;
 
 export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";

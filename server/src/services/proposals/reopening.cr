@@ -30,6 +30,8 @@ module Northstar
         Northstar.refuse("not_reversible", "Opening balances are taken back as a whole, under Settings.")
       when .bill_payment?
         Northstar.refuse("not_reversible", "Take this payment back from its bill.")
+      when .sweep?
+        Northstar.refuse("not_reversible", "This is taken back when Plaid says that the money did not move.")
       when .movement?
         Northstar.refuse("not_reversible", "Take this back under Bank.")
       when .bill?

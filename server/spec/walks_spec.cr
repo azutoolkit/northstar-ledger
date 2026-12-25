@@ -55,6 +55,7 @@ module Northstar::Specs
 
   LISTS  = %w[journal bills proposals invoices bankLines cardBatches billPayments]
   ONLINE = LISTS + %w[payouts movements]
+  PAYING = LISTS + %w[sweeps]
 
   # Which rows of each list were sent. That each is sent as it is, is compared with the whole books.
   private def self.ids_in(slice : JSON::Any, whole : Hash(String, JSON::Any), lists : Array(String)) : JSON::Any
@@ -161,8 +162,10 @@ module Northstar::Specs
       it "agree on every step of walk #{walk["seed"]} of a company that pays its vendors", tags: ["walks", "part#{walk["seed"].as_i % 3}"] do
         start = PAYMENT_WALKS["start"]
         company = Company.new(Snapshot.from_json(start.to_json))
-        company.books.should eq start
-        follow(company, start, walk, LISTS)
+        paying_through_plaid(company.org_id) do
+          company.books.should eq start
+          follow(company, start, walk, PAYING)
+        end
       end
     end
   end

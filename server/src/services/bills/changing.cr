@@ -14,12 +14,12 @@ module Northstar
       Northstar.refuse(code, "This bill is in payment #{number}, which was not sent yet. Cancel that first.")
     end
 
-    # The money is on its way, and the bank does not show it yet. `id` also keeps it from being posted twice.
+    # The money is on its way. The bank does not show it yet, and never what left from Plaid. `id` also keeps it from being posted twice.
     private def pay(bill : Bill, amount : Cents, on : Day, id : String, via : PaymentWay? = nil) : Bills::ChangeResponse
       vendor = @books.vendor(bill.vendor_id).try(&.name) || "Unknown vendor"
       entry = journal.post EntryDraft.new(
         posting_date: on, source: Source.new(type: SourceType::BILL_PAYMENT, id: bill.id), description: "Payment to #{vendor}, bill #{bill.number}",
-        lines: [JournalLine.debit("2010", amount), JournalLine.credit("2020", amount)], idempotency_key: id,
+        lines: [JournalLine.debit("2010", amount), JournalLine.credit(via.try(&.plaid?) ? "1015" : "2020", amount)], idempotency_key: id,
       )
       payment = BillPayment.new(id: id, bill_id: bill.id, on: on, amount: amount, entry_id: entry.id, bank_line_id: nil, via: via)
       @books.add_bill_payment(payment)

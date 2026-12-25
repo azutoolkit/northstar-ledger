@@ -13,7 +13,7 @@ import type { VendorAccount } from "@/ledger/vendor-accounts";
 import { TODAY } from "./clock";
 
 export const AGENT_ID = "agent-payables";
-const BANK_AGENT_ID = "agent-bank";
+export const BANK_AGENT_ID = "agent-bank";
 export const BILLING_AGENT_ID = "agent-billing";
 export const PEOPLE = [
   { id: "elena", name: "Elena Ruiz", role: "Owner", kind: "human", access: "OWNER" },
@@ -419,6 +419,7 @@ export function sampleBooks(): Books {
     bankLines: [],
     cardBatches: [],
     billPayments: [],
+    sweeps: [],
     ways: ["FILE"],
     paymentRuns: [],
     lastRun: 0,

@@ -104,17 +104,21 @@ function release(books: Books, command: Extract<PaymentCommand, { type: "release
   return finish(books, command.type, run, { releases, status: "RELEASED", releasedAt: now, ...(run.way === "FILE" ? { payOn: nextBankingDay(dateOf(now)) } : {}) });
 }
 
-function cancel(books: Books, command: Extract<PaymentCommand, { type: "cancel_payments" }>): Result<Applied> {
+function cancel(books: Books, command: Extract<PaymentCommand, { type: "cancel_payments" }>, { now }: Context): Result<Applied> {
   const found = findRun(books, command);
   if (!found.ok) return found;
   const run = found.value;
   if (run.status === "SENT") return fail("wrong_state", "This was sent already.");
   if (run.status === "CANCELLED") return fail("already_decided", "This was cancelled already.");
-  return finish(books, command.type, run, { status: "CANCELLED", items: run.items.map((item) => ({ ...item, status: "DROPPED" })) });
+  const { trouble: _over, ...rest } = run;
+  const items = run.items.map((item): PaymentItem => (item.status === "OPEN" ? { ...item, status: "DROPPED" } : item));
+  // Plaid sends one bill after the other, so some may have been paid.
+  const isSent = items.some(({ paymentId }) => paymentId !== undefined);
+  return finish(books, command.type, rest, isSent ? { status: "SENT", sentOn: dateOf(now), items } : { status: "CANCELLED", items });
 }
 
-/** The money is on its way: the bills are paid, and the bank does not show it yet. */
-function payItem(books: Books, run: PaymentRun, item: PaymentItem, on: IsoDate, { actorId, now }: Context): Result<{ readonly books: Books; readonly entry: JournalEntry; readonly item: PaymentItem }> {
+/** The money is on its way: the bills are paid. The bank does not show a file yet, and never what left from Plaid. */
+export function payItem(books: Books, run: PaymentRun, item: PaymentItem, on: IsoDate, { actorId, now }: Context): Result<{ readonly books: Books; readonly entry: JournalEntry; readonly item: PaymentItem }> {
   const bill = findById(books.bills, item.billId);
   if (!bill) return fail("not_found", "One of these bills does not exist.");
   const id = `paid-${run.id}-${bill.id}`;
@@ -122,7 +126,7 @@ function payItem(books: Books, run: PaymentRun, item: PaymentItem, on: IsoDate, 
     books,
     {
       postingDate: on, source: { type: "BILL_PAYMENT", id: bill.id }, description: `Payment to ${vendorName(books, bill.vendorId)}, bill ${bill.number}`,
-      lines: [debit("2010", item.amount), credit("2020", item.amount)], actorId, idempotencyKey: id,
+      lines: [debit("2010", item.amount), credit(run.way === "PLAID" ? "1015" : "2020", item.amount)], actorId, idempotencyKey: id,
     },
     now,
   );
@@ -165,7 +169,7 @@ export function applyPaymentCommand(books: Books, command: PaymentCommand, conte
     case "release_payments":
       return release(books, command, context);
     case "cancel_payments":
-      return cancel(books, command);
+      return cancel(books, command, context);
     case "confirm_file":
       return confirmFile(books, command, context);
   }

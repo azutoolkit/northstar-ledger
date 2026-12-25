@@ -131,6 +131,7 @@ module Northstar
       text :kind
       boolean :business
       text :sealed_numbers, null: true
+      text :sealed_plaid, null: true
       text :status
       text :entered_by
       timestamptz :entered_at
@@ -295,6 +296,7 @@ module Northstar
       date :pay_on, null: true
       date :sent_on, null: true
       text :sealed_file, null: true
+      text :trouble, null: true
       integer :revision
       bigint :position, null: true
       primary_key [:org_id, :id]
@@ -318,6 +320,54 @@ module Northstar
       text :reason, null: true
       bigint :position, null: true
       primary_key [:org_id, :run_id, :bill_id]
+    end
+
+    table :sweeps do
+      bigint :org_id
+      text :id
+      date :on_date
+      bigint :amount_cents
+      text :entry_id
+      text :bank_line_id, null: true
+      date :failed_on, null: true
+      boolean :arrived
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :plaid_transfers do
+      bigint :org_id
+      text :run_id
+      text :bill_id
+      text :key
+      timestamptz :asked_at, null: true
+      text :authorization_id, null: true
+      timestamptz :authorized_at, null: true
+      text :transfer_id, null: true
+      primary_key [:org_id, :run_id, :bill_id]
+    end
+
+    table :plaid_deposits do
+      bigint :org_id
+      text :run_id
+      bigint :amount_cents
+      timestamptz :first_asked_at
+      text :sweep_id, null: true
+      boolean :refused
+      primary_key [:org_id, :run_id]
+    end
+
+    table :plaid_money do
+      primary :org_id, Int64, auto_increment: false
+      bigint :last_event
+      bigint :began_with_cents
+      bigint :available_cents
+      bigint :arriving_cents
+      timestamptz :checked_at
+      bigint :difference_cents
+      timestamptz :differs_since, null: true
+      text :held_by, null: true
+      timestamptz :held_until, null: true
     end
 
     table :payment_releases do
