@@ -54,6 +54,8 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
 - **Entries go out through `Exports::SendService` only.** It writes each down before it asks, and looks for the mark there before it
   sends one a second time. Refused is not lost: only a service that said no makes an entry `REFUSED`.
 - **Keys that change with each renewal** are renewed through `Connections::FreshKeys`, which lets one worker do it and saves them first.
+- **A payment of an uploaded contract becomes a draft through `SalesDocuments::BillService` only,** which writes down which invoice it
+  is on. What was read from the file stays as it was read.
 - **Never ask a service while the books are locked.** Ask first, then write under the lock, and look there whether it is still true.
   `Outbox.perform` runs a whole job in one transaction, so a job that asks a service goes through `Outbox.attend`: no
   transaction, it may run twice, and its block answers when to run again, or nil when it is done.
