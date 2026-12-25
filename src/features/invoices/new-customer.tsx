@@ -8,16 +8,18 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 
 interface NewCustomerProps {
+  /** What is filled in already. Nothing is added before somebody says so. */
+  readonly from?: { readonly name: string; readonly email?: string; readonly address?: string } | undefined;
   readonly onAdded: (customer: Customer) => void;
   readonly onCancel: () => void;
 }
 
-/** Sits inside the invoice's own form, so Enter adds the customer and does not save the invoice. */
-export function NewCustomer({ onAdded, onCancel }: NewCustomerProps) {
+/** Sits inside another form, so Enter adds the customer and does nothing else. */
+export function NewCustomer({ from, onAdded, onCancel }: NewCustomerProps) {
   const { run } = useLedger();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [address, setAddress] = useState("");
+  const [name, setName] = useState(from?.name ?? "");
+  const [email, setEmail] = useState(from?.email ?? "");
+  const [address, setAddress] = useState(from?.address ?? "");
   const [days, setDays] = useState("30");
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -39,7 +41,7 @@ export function NewCustomer({ onAdded, onCancel }: NewCustomerProps) {
       <div className="grid grid-cols-[1fr_7rem] gap-x-3 gap-y-4">
         <div className="col-span-2">
           <Field label="Name">
-            {(control) => <input {...control} autoComplete="off" maxLength={200} autoFocus value={name} onChange={(event) => setName(event.target.value)} />}
+            {(control) => <input {...control} autoComplete="off" maxLength={200} autoFocus={!from} value={name} onChange={(event) => setName(event.target.value)} />}
           </Field>
         </div>
         <Field label="Email, for invoices">

@@ -122,6 +122,21 @@ module Northstar::Specs::SalesFiles
       {again.status, again.billed.map(&.payment)}.should eq({SalesDocumentStatus::READY, [1]})
     end
 
+    it "leaves the list once all of it is billed for good, and comes back when some of it is not" do
+      company = Company.new
+      id = ready(company, C.answer(payments: [C.payment(amount: "10000", invoice_date: "2026-12-20")]))
+      listed = -> { JSON.parse(company.get("/v1/sales-documents").body)["documents"].as_a.map(&.["id"].as_s) }
+      invoice = invoices(bill(company, id, [0], customer(company))).first
+      listed.call.should eq [id]
+      path = "/v1/invoices/#{invoice["id"]}"
+      terms = {customerId: invoice["customerId"], issueDate: invoice["issueDate"], dueDate: invoice["dueDate"], items: invoice["items"], taxBps: invoice["taxBps"]}
+      final = company.send("#{path}/finalize", {revision: invoice["revision"], terms: terms})
+      final.status_code.should eq(200), final.body
+      listed.call.should be_empty
+      company.send("#{path}/void", {revision: invoice["revision"].as_i + 1}).status_code.should eq 200
+      listed.call.should eq [id]
+    end
+
     it "refuses one that was sent to the company, and says where it belongs" do
       company = Company.new
       found = document(company, ready(company, C.invoice(seller: "Harbor Books", buyer: "Fernhill Coffee, Inc.")))

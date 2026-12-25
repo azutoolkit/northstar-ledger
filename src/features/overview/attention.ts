@@ -1,4 +1,5 @@
 import { CALLED } from "@/data/connections";
+import type { SalesDocument } from "@/data/use-sales-documents";
 import { groupQueue } from "@/features/queue/groups";
 import { longDate, plural } from "@/features/shared/format";
 import { sizeOf, takenBackLater, unmatchedLines } from "@/ledger/bank";
@@ -63,8 +64,20 @@ function exportConcerns({ exportTrouble }: Books): readonly Concern[] {
   ];
 }
 
+/** Contracts and invoices somebody uploaded, and nobody has looked at yet. */
+function fileConcerns(files: readonly SalesDocument[]): readonly Concern[] {
+  const about = (found: readonly SalesDocument[], title: string): readonly Concern[] =>
+    found.length > 0 ? [{ title, names: found.map(({ name }) => name), href: found.length === 1 && found[0]?.status === "READY" ? `/invoices?contract=${found[0].id}` : "/invoices" }] : [];
+  const ready = files.filter(({ status, billed }) => status === "READY" && billed.length === 0);
+  const failed = files.filter(({ status }) => status === "FAILED");
+  return [
+    ...about(ready, `${plural(ready.length, "file is", "files are")} ready to be billed`),
+    ...about(failed, `${plural(failed.length, "contract", "contracts")} could not be read`),
+  ];
+}
+
 /** What should not wait, the most serious first. Empty when all is well. */
-export function concernsOf(books: Books, ahead: CashAhead, actorId: string, today: IsoDate): readonly Concern[] {
+export function concernsOf(books: Books, ahead: CashAhead, actorId: string, today: IsoDate, files: readonly SalesDocument[] = []): readonly Concern[] {
   const wrong = disagreements(books);
   const { stopped, yours, waiting } = groupQueue(books, actorId);
   const failed = books.documents.filter(({ status }) => status === "FAILED");
@@ -83,6 +96,7 @@ export function concernsOf(books: Books, ahead: CashAhead, actorId: string, toda
     yours.length > 0 && { title: `${plural(yours.length, "bill waits", "bills wait")} for a decision`, names: vendors(yours), href: "/" },
     waiting.length > 0 && { title: `${plural(waiting.length, "bill waits", "bills wait")} for a second person`, names: vendors(waiting), href: "/" },
     failed.length > 0 && { title: `${plural(failed.length, "file", "files")} could not be read`, names: failed.map(({ name }) => name), href: "/" },
+    ...fileConcerns(files),
     ...movedConcerns(books),
     lateInvoices.length > 0 && {
       title: `${plural(lateInvoices.length, "invoice is", "invoices are")} late, ${formatMoney(sumBy(lateInvoices, invoiceDue))}`,

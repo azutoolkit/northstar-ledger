@@ -90,8 +90,8 @@ function readItem(item: TypedItem): { errors: ItemErrors; item: InvoiceItem | nu
 
 function issueDateError(books: Books, date: string): string | undefined {
   if (!isIsoDate(date)) return "Enter a date";
-  if (date > today()) return "This date is in the future";
-  return isPeriodOpen(books.periods, date) ? undefined : "This date is in a closed period";
+  // A day that is still to come is fine for a draft. Its month may not exist yet.
+  return date > today() || isPeriodOpen(books.periods, date) ? undefined : "This date is in a closed period";
 }
 
 function dueDateError(date: string, issueDate: string): string | undefined {
@@ -139,6 +139,8 @@ export function useInvoiceDraft(books: Books, invoice: Invoice | undefined) {
     typed,
     terms,
     errors,
+    /** The day it is dated, while that is still to come. Nothing is posted before it. */
+    notBefore: isIsoDate(typed.issueDate) && typed.issueDate > today() ? typed.issueDate : undefined,
     changed: contentOf(typed) !== contentOf(original),
     set: (fields: Partial<Pick<Typed, "issueDate" | "dueDate" | "taxed">>) => change({ ...typed, ...fields }),
     /** Each customer has terms of their own, so the due date follows. */

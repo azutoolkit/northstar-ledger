@@ -43,13 +43,16 @@ module Northstar
       DATABASE.with_connection(&.query_one(sql, @books.org_id, id, as: Int32))
     end
 
-    # Those somebody is not done with, and those with a draft that still leads back to them.
+    # Those with something left to do, and those with a draft that still leads back to them.
     def listed : Array(SalesDocument)
       with_billed(<<-SQL)
-        AND (status <> 'DONE' OR EXISTS (
+        AND (status IN ('RECEIVED', 'FAILED') OR EXISTS (
           SELECT 1 FROM sales_document_payments billed JOIN invoices ON invoices.org_id = billed.org_id AND invoices.id = billed.invoice_id
           WHERE billed.org_id = sales_documents.org_id AND billed.document_id = sales_documents.id AND invoices.state = 'DRAFT'
-        ))
+        ) OR (status = 'READY' AND jsonb_array_length(facts -> 'payments') > (
+          SELECT COUNT(*) FROM sales_document_payments billed JOIN invoices ON invoices.org_id = billed.org_id AND invoices.id = billed.invoice_id
+          WHERE billed.org_id = sales_documents.org_id AND billed.document_id = sales_documents.id AND invoices.state <> 'VOID'
+        )))
         SQL
     end
 

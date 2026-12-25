@@ -98,6 +98,7 @@ test.describe("with accounts", () => {
     await tom.goto("/invoices");
     await expect(tom.getByRole("heading", { level: 1, name: "Invoices" })).toBeVisible();
     await expect(tom.getByRole("button", { name: "New invoice" })).toHaveCount(0);
+    await expect(tom.getByRole("button", { name: "Upload a contract" })).toHaveCount(0);
     await tom.goto("/settings");
     await expect(tom.getByText("Tom Lind (you)")).toBeVisible();
     await expect(tom.getByRole("button", { name: "Invite somebody" })).toHaveCount(0);
@@ -107,6 +108,7 @@ test.describe("with accounts", () => {
     await expect(page.getByText("Tom Lind is a bookkeeper now")).toBeVisible();
     await tom.goto("/invoices");
     await expect(tom.getByRole("button", { name: "New invoice" })).toBeVisible();
+    await expect(tom.getByRole("button", { name: "Upload a contract" })).toBeVisible();
 
     await page.getByRole("button", { name: "Remove Tom Lind" }).click();
     await page.getByRole("button", { name: "Remove from company" }).click();
