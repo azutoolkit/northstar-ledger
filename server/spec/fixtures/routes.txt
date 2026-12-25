@@ -25,6 +25,9 @@ GET /v1/opening owner forbidden
 GET /v1/payment-runs/:id/file bookkeeper forbidden 16384
 GET /v1/people viewer forbidden
 GET /v1/proposals/:id viewer forbidden
+GET /v1/sales-documents viewer forbidden
+GET /v1/sales-documents/:id viewer forbidden
+GET /v1/sales-documents/:id/file viewer forbidden
 GET /v1/session viewer forbidden 16384
 GET /v1/totals viewer forbidden
 POST /v1/bank-lines/:id/match bookkeeper forbidden 65536
@@ -78,6 +81,10 @@ POST /v1/plaid-money/explain owner forbidden 65536
 POST /v1/proposals/:id/approve bookkeeper forbidden 65536
 POST /v1/proposals/:id/reject bookkeeper forbidden 65536
 POST /v1/proposals/:id/undo bookkeeper forbidden 65536
+POST /v1/sales-documents bookkeeper forbidden 14680064
+POST /v1/sales-documents/:id/bill bookkeeper forbidden 65536
+POST /v1/sales-documents/:id/dismiss bookkeeper forbidden 65536
+POST /v1/sales-documents/:id/retry bookkeeper forbidden 65536
 POST /v1/sample public  16384
 POST /v1/search viewer forbidden
 POST /v1/session public  16384

@@ -8,7 +8,7 @@ import type { LedgerErrorCode } from "@/ledger/result";
 import type { SpanTotals } from "@/ledger/statements";
 import { EMPTY, type Ref } from "@/ledger/working-set";
 import { OURS, SignedOut, errorIn } from "./server";
-import { type Delivery, type LedgerClient, Refused, type Request, type StatementImported, Unreachable, type WorkClient } from "./client";
+import { type Delivery, type LedgerClient, Refused, type Request, type SalesDocument, type SalesDocumentRead, type SalesDocuments, type StatementImported, Unreachable, type WorkClient } from "./client";
 
 export interface Call {
   readonly method: "POST" | "PUT";
@@ -133,7 +133,7 @@ const CODES = {
 } as const satisfies Record<LedgerErrorCode, true>;
 
 /** What only the server can refuse, in words meant for people. */
-const SERVER_CODES = new Set(["not_a_bill", "too_large", "reading_not_set_up", "not_a_statement", "not_a_list", "too_many_attempts", "wrong_number", "code_required", "wrong_code"]);
+const SERVER_CODES = new Set(["not_a_bill", "not_a_contract", "too_large", "reading_not_set_up", "not_a_statement", "not_a_list", "too_many_attempts", "wrong_number", "code_required", "wrong_code"]);
 const ABOUT_CODES = new Set(["code_required", "wrong_code"]);
 
 const isCode = (code: unknown): code is LedgerErrorCode => typeof code === "string" && Object.hasOwn(CODES, code);
@@ -160,6 +160,14 @@ export class HttpLedgerClient implements LedgerClient {
   readonly work: WorkClient = {
     addBill: async ({ key, actorId, name, content }) => void (await this.command(actorId, key, "POST", "/v1/documents", { name, content })),
     decideOnDocument: async ({ key, actorId, documentId, what }) => void (await this.command(actorId, key, "POST", `/v1/documents/${segment(documentId)}/${what}`, {})),
+    salesDocuments: async (readerId) => (await this.read(readerId, "/v1/sales-documents")) as SalesDocuments,
+    salesDocument: async (readerId, documentId) => (await this.read(readerId, `/v1/sales-documents/${segment(documentId)}`)) as SalesDocumentRead,
+    addSalesDocument: async ({ key, actorId, name, content }) =>
+      ((await (await this.command(actorId, key, "POST", "/v1/sales-documents", { name, content })).json()) as { readonly document: SalesDocument }).document,
+    decideOnSalesDocument: async ({ key, actorId, documentId, what }) =>
+      void (await this.command(actorId, key, "POST", `/v1/sales-documents/${segment(documentId)}/${what}`, {})),
+    billSalesDocument: async ({ key, actorId, documentId, customerId, payments }) =>
+      void (await this.command(actorId, key, "POST", `/v1/sales-documents/${segment(documentId)}/bill`, { customerId, payments })),
     importStatement: async ({ key, actorId, name, content }) =>
       (await (await this.command(actorId, key, "POST", "/v1/bank-lines/import", { name, content })).json()) as StatementImported,
     opening: async (readerId) => (await this.read(readerId, "/v1/opening")) as OpeningState,

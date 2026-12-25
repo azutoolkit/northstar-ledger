@@ -4,6 +4,7 @@ import { paymentBooks } from "@/data/payment-books";
 import { sampleBooks } from "@/data/seed";
 import { serviceBooks } from "@/data/service-books";
 import { takenBackBooks } from "@/data/taken-back-books";
+import type { SalesDocument } from "@/data/use-sales-documents";
 import { concernsOf } from "@/features/overview/attention";
 import { scaleFor } from "@/features/overview/scale";
 import { activityOf, resultOf, revenueOf, spendingOf } from "@/ledger/activity";
@@ -111,6 +112,18 @@ describe("what needs attention", () => {
     expect(found({ ...paying, paymentRuns: [{ ...released, payOn: TODAY }] })).toEqual([["1 bank file was not confirmed", false]]);
     const plaid = { available: cents(5_00), arriving: ZERO, checkedAt: NOW, difference: cents(-5_00) };
     expect(found({ ...paying, plaid, paymentRuns: [{ ...released, way: "PLAID", trouble: "Refused" }] })).toEqual([["1 payment does not go out", true], ["Plaid and these books disagree", true]]);
+  });
+
+  it("names contracts nobody has looked at, and those nobody could read", () => {
+    const file = (id: string, status: SalesDocument["status"], billed: SalesDocument["billed"] = []): SalesDocument => ({ id, name: `${id}.pdf`, status, listed: 3, addedBy: "elena", addedAt: NOW, billed });
+    const found = (...files: readonly SalesDocument[]) =>
+      concernsOf(books, cashAhead(books, TODAY), "elena", TODAY, files).filter(({ href }) => href.startsWith("/invoices")).filter(({ title }) => !title.includes("late")).map(({ title, names, href }) => [title, names, href]);
+    expect(found(file("a", "READY"), file("b", "FAILED"), file("c", "RECEIVED"), file("d", "READY", [{ payment: 0, invoiceId: "inv-1" }]))).toEqual([
+      ["1 file is ready to be billed", ["a.pdf"], "/invoices?contract=a"],
+      ["1 contract could not be read", ["b.pdf"], "/invoices"],
+    ]);
+    expect(found(file("a", "READY"), file("b", "READY"))).toEqual([["2 files are ready to be billed", ["a.pdf", "b.pdf"], "/invoices"]]);
+    expect(found(file("c", "RECEIVED"))).toEqual([]);
   });
 
   it("is nothing when nothing waits", () => {

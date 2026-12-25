@@ -11,11 +11,13 @@ interface FileButtonProps {
   readonly accept: string;
   readonly multiple?: boolean;
   readonly disabled?: boolean;
+  /** A plus unless something else is meant. */
+  readonly icon?: ReactNode;
   readonly onChoose: (files: readonly File[]) => void;
   readonly children: ReactNode;
 }
 
-export function FileButton({ label, accept, multiple = false, disabled = false, onChoose, children }: FileButtonProps) {
+export function FileButton({ label, accept, multiple = false, disabled = false, icon = <Plus aria-hidden className="size-4" />, onChoose, children }: FileButtonProps) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -34,7 +36,7 @@ export function FileButton({ label, accept, multiple = false, disabled = false, 
         }}
       />
       <Button disabled={disabled} onClick={() => input.current?.click()}>
-        <Plus aria-hidden className="size-4" />
+        {icon}
         {children}
       </Button>
     </>

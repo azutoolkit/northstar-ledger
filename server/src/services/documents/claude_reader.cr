@@ -1,20 +1,11 @@
-require "base64"
-require "http/client"
 require "azu/structured"
 require "./bill_reader"
+require "./claude"
 
 module Northstar
   # Asks Claude what a bill says. It gets the file, no tools and nothing from the books, and its answer must fit
   # `Answer`: the worst a hostile bill can do is describe itself wrongly, and that is what the assessment is for.
   class Documents::ClaudeReader < Documents::BillReader
-    DEFAULT_MODEL = "claude-opus-5-6"
-    DEFAULT_URL   = "https://api.anthropic.com"
-    VERSION       = "2026-10-21"
-    # When the model's safety check declines a file, the API asks the model recommended for that case.
-    BETA       = "server-side-fallback-2026-07-01"
-    MAX_TOKENS = 16_000
-    TIMEOUT    = 4.minutes
-
     INSTRUCTIONS = <<-TEXT
       You read vendor bills for a bookkeeper. Report what the attached document says.
 
@@ -51,55 +42,18 @@ module Northstar
     end
 
     def self.from_env : ClaudeReader?
-      key = Azu::Env.fetch?("ANTHROPIC_API_KEY") || return
-      new(key, Azu::Env.fetch("ANTHROPIC_MODEL", DEFAULT_MODEL), URI.parse(Azu::Env.fetch("ANTHROPIC_BASE_URL", DEFAULT_URL)))
+      Documents::Claude.from_env.try { |claude| new(claude) }
     end
 
-    def initialize(@key : String, @model : String, @url : URI)
+    def self.new(key : String, model : String, url : URI) : self
+      new(Documents::Claude.new(key, model, url))
+    end
+
+    def initialize(@claude : Documents::Claude)
     end
 
     def read(content : IncomingDocuments::Content) : BillFacts
-      Documents::BillAnswer.facts(Documents::BillAnswer.parse(answer(content)))
-    end
-
-    private def answer(content : IncomingDocuments::Content) : String
-      message = JSON.parse(post(request(content)))
-      case reason = message["stop_reason"]?.try(&.as_s?)
-      when "end_turn" then text_of(message)
-      when "refusal"  then raise Unusable.new("This file could not be read.")
-      else                 raise Unavailable.new("Claude stopped early: #{reason}")
-      end
-    rescue ex : JSON::ParseException | KeyError | TypeCastError
-      raise Unavailable.new("Claude's answer was not a message: #{ex.class}")
-    end
-
-    private def text_of(message : JSON::Any) : String
-      message["content"].as_a.select { |block| block["type"].as_s == "text" }.join(&.["text"].as_s)
-    end
-
-    private def request(content : IncomingDocuments::Content) : String
-      kind = content.media_type == "application/pdf" ? "document" : "image"
-      file = {type: kind, source: {type: "base64", media_type: content.media_type, data: Base64.strict_encode(content.bytes)}}
-      {
-        model: @model, max_tokens: MAX_TOKENS, fallbacks: "default", system: INSTRUCTIONS,
-        output_config: {effort: "medium", format: {type: "json_schema", schema: SCHEMA}},
-        messages: [{role: "user", content: [file, {type: "text", text: "What does this bill say?"}]}],
-      }.to_json
-    end
-
-    private def post(body : String) : String
-      client = HTTP::Client.new(@url)
-      client.connect_timeout = 10.seconds
-      client.read_timeout = TIMEOUT
-      headers = HTTP::Headers{"Content-Type" => "application/json", "x-api-key" => @key, "anthropic-version" => VERSION, "anthropic-beta" => BETA}
-      response = client.post("/v1/messages", headers, body)
-      return response.body if response.success?
-      # The API says why in a sentence that may repeat parts of the request, so only its status is kept.
-      raise Unavailable.new("Claude answered #{response.status_code}")
-    rescue ex : IO::Error
-      raise Unavailable.new("Claude could not be reached: #{ex.class}")
-    ensure
-      client.try(&.close)
+      Documents::BillAnswer.facts(Documents::BillAnswer.parse(@claude.ask(content, INSTRUCTIONS, SCHEMA, "What does this bill say?")))
     end
 
     private def self.text(description : String)

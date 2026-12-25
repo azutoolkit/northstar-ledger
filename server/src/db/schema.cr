@@ -483,6 +483,31 @@ module Northstar
       primary_key [:org_id, :id]
     end
 
+    table :sales_documents do
+      bigint :org_id
+      text :id
+      text :name
+      text :media_type
+      blob :content
+      text :digest
+      text :status
+      text :problem, null: true
+      json :facts, null: true
+      integer :tries, null: true
+      text :added_by
+      timestamptz :added_at
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :sales_document_payments do
+      bigint :org_id
+      text :document_id
+      integer :payment
+      text :invoice_id
+      primary_key [:org_id, :document_id, :payment]
+    end
+
     table :connections do
       bigint :org_id
       text :service

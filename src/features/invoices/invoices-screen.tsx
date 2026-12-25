@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { today } from "@/data/clock";
 import { type HistoryState, useHistory, useLedger } from "@/data/use-ledger";
 import { type Books, customerName } from "@/ledger/books";
@@ -10,6 +10,7 @@ import { type History, rowsOf } from "@/ledger/history";
 import { sumBy } from "@/ledger/money";
 import { newestFirst, placeOfInvoice } from "@/ledger/order";
 import { useActions } from "@/features/command/actions";
+import { DropFiles } from "@/features/shared/drop-files";
 import { DocumentRow } from "@/features/shared/document-row";
 import { Money } from "@/features/shared/money";
 import { More } from "@/features/shared/more";
@@ -20,8 +21,11 @@ import { Button } from "@/ui/button";
 import { Segmented } from "@/ui/field";
 import { Drawer } from "@/ui/sheet";
 import { EmptyState } from "@/ui/states";
+import { ContractDetails } from "./contract-details";
+import { IncomingContracts, UploadContract } from "./incoming-contracts";
 import { InvoiceDetails } from "./invoice-details";
 import { InvoiceStatusText } from "./invoice-status";
+import { type IncomingContractsState, useIncomingContracts } from "./use-incoming-contracts";
 import { NEW_INVOICE } from "./use-invoice-draft";
 
 type Filter = "unpaid" | "drafts" | "all";
@@ -55,7 +59,8 @@ function rowsFor(books: Books, filter: Filter, past: HistoryState): readonly Inv
 export function InvoicesScreen() {
   const [filter, setFilter] = useState<Filter>("unpaid");
   const { mayChange } = useLedger();
-  const { id, open, close } = useOpenItem("invoice");
+  const { name, id, open, close } = useOpenItem<OpenKind>("invoice", "contract");
+  const incoming = useIncomingContracts(useCallback((documentId: string) => open(documentId, "contract"), [open]));
   return (
     <Page
       title="Invoices"
@@ -68,33 +73,47 @@ export function InvoicesScreen() {
               New invoice
             </Button>
           )}
+          {incoming.add && <UploadContract onAdd={incoming.add} />}
         </div>
       }
     >
-      {(books) => <Invoices books={books} filter={filter} openId={id} onOpen={open} onClose={close} />}
+      {(books) => (
+        <>
+          {incoming.add && <DropFiles onDrop={incoming.add}>Drop contracts or invoices to make drafts of them</DropFiles>}
+          <Invoices books={books} filter={filter} incoming={incoming} openKind={name} openId={id} onOpen={open} onClose={close} />
+        </>
+      )}
     </Page>
   );
 }
 
+/** What the drawer can show. */
+type OpenKind = "invoice" | "contract";
+
 interface InvoicesProps {
   readonly books: Books;
   readonly filter: Filter;
+  readonly incoming: IncomingContractsState;
+  readonly openKind: OpenKind | undefined;
   readonly openId: string | null;
-  readonly onOpen: (id: string) => void;
+  readonly onOpen: (id: string, as?: OpenKind) => void;
   readonly onClose: () => void;
 }
 
-function Invoices({ books, filter, openId, onOpen, onClose }: InvoicesProps) {
+function Invoices({ books, filter, incoming, openKind, openId, onOpen, onClose }: InvoicesProps) {
   const past = useHistory(filter === "all" ? ALL : null);
   const invoices = useMemo(() => rowsFor(books, filter, past), [books, filter, past]);
-  const ids = useMemo(() => invoices.map((invoice) => invoice.id), [invoices]);
-  const { register, remember, restore, actions } = useRowFocus(ids, openId ? onOpen : undefined);
+  const ready = incoming.ready;
+  const ids = useMemo(() => [...ready, ...invoices].map(({ id }) => id), [ready, invoices]);
+  const openRow = useCallback((id: string) => onOpen(id, ready.some((file) => file.id === id) ? "contract" : "invoice"), [onOpen, ready]);
+  const { register, remember, restore, actions } = useRowFocus(ids, openId ? openRow : undefined);
   useActions(actions);
   const overdue = invoices.filter((invoice) => invoiceDue(invoice) > 0 && invoice.dueDate < today());
   const [emptyTitle, emptyText] = EMPTY[filter];
 
   return (
     <>
+      <IncomingContracts incoming={incoming} openId={openId} register={register} onFocus={remember} onOpen={openRow} />
       {filter === "unpaid" && invoices.length > 0 && (
         <div className="mb-8 px-3">
           <Money amount={sumBy(invoices, invoiceDue)} className="text-figure font-medium" />
@@ -127,7 +146,8 @@ function Invoices({ books, filter, openId, onOpen, onClose }: InvoicesProps) {
       )}
       <More past={past} />
       <Drawer open={openId !== null} onClose={onClose} onClosed={restore}>
-        {openId && <InvoiceDetails books={books} id={openId} onDone={onClose} />}
+        {openId && openKind === "contract" && <ContractDetails key={openId} books={books} id={openId} onOpenInvoice={onOpen} onDone={onClose} />}
+        {openId && openKind === "invoice" && <InvoiceDetails books={books} id={openId} onDone={onClose} onOpenFile={(documentId) => onOpen(documentId, "contract")} />}
       </Drawer>
     </>
   );
