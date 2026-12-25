@@ -119,8 +119,10 @@ draft of each chosen payment. A payment is on one invoice at a time, which Postg
 billed again once that invoice is discarded or voided.
 
 - Only US dollars, and only what the company sells: a file in which it is the buyer is refused, and belongs in the queue.
-- Percentages become cents, and the last payment takes the rest. A fee without an end lists 12 payments, beginning with the current period.
+- Percentages become cents, and the last payment takes the rest. A fee without an end lists 12 payments,
+  beginning with the current period, and later ones need an invoice of their own.
 - Tax is on or off at the company's rate. Another rate, a discount, a missing date and one in a locked month are written on the draft.
+  What does not add up, and a payment without an amount, is said beside the file.
 - `GET /v1/sales-documents` says whether files can be read here (`canRead`), and lists those with something left to do or with a
   draft that leads back to them. `POST /v1/sales-documents/:id/dismiss` puts one away, and the same file again brings it back.
 - When Claude is silent, the file is read again after 10 seconds, 30 seconds, 2 and 5 minutes. Then a person decides.

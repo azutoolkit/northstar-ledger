@@ -12,6 +12,9 @@ module Northstar
     WHOLE   = 1_000_000_i64
     PERCENT = /\A([0-9]{1,3})(?:\.([0-9]{1,4}))?%?\z/
     COUNT   = /\A([0-9]{1,4})(?:\.0+)?\z/
+    # A price of one may have parts of a cent, and a quantity may have parts.
+    DECIMAL = /\A(-?)([0-9]{1,9})(?:\.([0-9]{1,8}))?\z/
+    PARTS   = 100_000_000_i128
 
     @concerns = [] of String
     @terms_days : Int32?
@@ -22,7 +25,7 @@ module Northstar
     def initialize(@said : SalesDocuments::Reader::Reading, @today : Day)
       @terms_days = @said.days_to_pay.strip.to_i?.try { |days| days if 0 <= days <= 365 }
       # What percentages are of.
-      @base = subtotal || total.try { |all| all - (tax || 0_i64) }
+      @base = (subtotal || total.try { |all| all - (tax || 0_i64) }).try { |price| price if price > 0 }
     end
 
     def facts : SalesFacts
@@ -39,7 +42,7 @@ module Northstar
       check_dates(payments)
       SalesFacts.new(
         kind: @said.kind, number: clean(@said.number).presence, seller: clean(@said.seller)[0, LONGEST_NAME], buyer: buyer,
-        summary: clean(@said.summary), taxed: taxed?, tax_bps: tax_bps, tax: tax, payments: payments, concerns: @concerns,
+        summary: clean(@said.summary), price: @base, taxed: taxed?, tax_bps: tax_bps, tax: tax, payments: payments, concerns: @concerns.uniq,
       )
     end
 
@@ -69,6 +72,7 @@ module Northstar
         label = short(payment.label).presence || "Payment #{index + 1}"
         issue_date, due_date = days(day(payment.invoice_date), day(payment.due_date))
         items, note = items(payment, label, amounts[index])
+        @concerns << "The file does not say what “#{label}” comes to, so it is not listed." if items.empty? && amounts[index].nil?
         SalesPayment.new(label: label, issue_date: issue_date, due_date: due_date, items: items, note: note) unless items.empty?
       end.to_a
     end
@@ -89,7 +93,10 @@ module Northstar
       return amounts if last.nil? || base.nil? || last.percent.blank? || !last.amount.blank?
       rest = base - amounts[...-1].sum(0_i64) { |amount| amount || 0_i64 }
       left_over = (rest - (amounts.last || 0_i64)).abs
-      amounts[-1] = rest if rest > 0 && left_over <= {base // 100, amounts.size.to_i64}.max
+      return amounts unless rest > 0 && left_over <= {base // 100, amounts.size.to_i64}.max
+      # 33.3% three times is a way of writing a third. 40%, 30% and 29% may be a mistake.
+      @concerns << "The shares in the file do not quite come to everything. The last payment takes the rest." if left_over > {base // 500, amounts.size.to_i64}.max
+      amounts[-1] = rest
       amounts
     end
 
@@ -101,18 +108,9 @@ module Northstar
 
     # What goes on the invoice, and what it cannot say. An invoice has whole quantities and nothing below zero.
     private def items(payment : SalesDocuments::Reader::Payment, label : String, amount : Cents?) : {Array(InvoiceItem), String?}
-      discount = (cents(payment.discount) || 0_i64).abs
-      items = [] of InvoiceItem
-      payment.items.each do |said|
-        value = worth(said)
-        value < 0 ? (discount -= value) : (items << item(said, value, label) if value > 0)
-      end
+      items, discount = printed_items(payment, label, amount)
       sum = items.sum(0_i64, &.total)
-      if sum == 0
-        items = amount && amount > 0 ? [single(label, amount)] : [] of InvoiceItem
-        # The amount is what is left after the discount, so there is nothing more to say.
-        return {items, nil}
-      end
+      return single_amount(payment, label, amount, discount) if sum == 0
       @concerns << "The items of “#{label}” come to #{Money.format(sum - discount)}, and the file says #{Money.format(amount)}." if amount && sum - discount != amount
       notes = [] of String
       if items.size > ITEMS
@@ -123,16 +121,43 @@ module Northstar
       {items, notes.join(' ').presence}
     end
 
-    private def worth(said : SalesDocuments::Reader::Item) : Cents
-      cents(said.amount) || begin
-        price = cents(said.unit_price) || unreadable
-        said.quantity.blank? ? price : price * (COUNT.match(said.quantity.strip).try(&.[1].to_i) || unreadable)
+    # The items worth something, and all that is taken off them.
+    private def printed_items(payment : SalesDocuments::Reader::Payment, label : String, amount : Cents?) : {Array(InvoiceItem), Cents}
+      discount = (cents(payment.discount) || 0_i64).abs
+      items = [] of InvoiceItem
+      payment.items.each do |said|
+        value = worth(said)
+        # What the payment comes to is enough where an item does not say what it comes to.
+        return {[] of InvoiceItem, discount} if value.nil? && amount
+        value || unreadable
+        value < 0 ? (discount -= value) : (items << item(said, value, label) if value > 0)
       end
+      {items, discount}
+    end
+
+    # A stated amount is what is left after the discount. The whole price, or a share of it, may not be.
+    private def single_amount(payment : SalesDocuments::Reader::Payment, label : String, amount : Cents?, discount : Cents) : {Array(InvoiceItem), String?}
+      return {[] of InvoiceItem, nil} unless amount && amount > 0
+      note = "The file takes off #{Money.format(discount)}. Check whether this amount is what is left." if discount > 0 && payment.amount.blank?
+      {[single(label, amount)], note}
+    end
+
+    # Nil when the file does not say.
+    private def worth(said : SalesDocuments::Reader::Item) : Cents?
+      if amount = cents(said.amount)
+        return amount
+      end
+      price = decimal(said.unit_price) || return
+      count = said.quantity.blank? ? PARTS : decimal(said.quantity) || return
+      # Half a cent goes up, away from zero.
+      worth = ((price * count).abs * 200 + PARTS * PARTS) // (PARTS * PARTS * 2)
+      unreadable if worth > Money::MOST
+      price * count < 0 ? -worth.to_i64 : worth.to_i64
     end
 
     private def item(said : SalesDocuments::Reader::Item, amount : Cents, label : String) : InvoiceItem
       description = short(said.description).presence || label
-      quantity, price = COUNT.match(said.quantity.strip).try(&.[1].to_i), cents(said.unit_price)
+      quantity, price = COUNT.match(said.quantity.strip).try(&.[1].to_i), whole_cents(said.unit_price)
       if quantity && price && quantity > 0 && price > 0 && price * quantity == amount && price <= Invoices::Drafting::MAX_PRICE
         return InvoiceItem.new(description: description, quantity: quantity, unit_price: price)
       end
@@ -154,17 +179,40 @@ module Northstar
     private def again : Array(SalesPayment)
       fee = @said.recurring
       return [] of SalesPayment if fee.every == "none"
-      amount = cents(fee.amount) || unreadable
-      return [] of SalesPayment unless amount > 0
-      first = day(fee.start)
-      @concerns << "The file does not say when “#{short(fee.label)}” begins, so it is listed from today." unless first
       label = short(fee.label).presence || "Fee"
-      days, @partly = SalesDocuments::FeeDays.of(fee.every, first || @today, day(fee.end), @today, MOST)
-      @concerns << "“#{label}” began long ago. Only what comes from now on is listed." if @partly
+      amount = cents(fee.amount)
+      @concerns << "The file does not say what “#{label}” comes to, so it is not listed." unless amount
+      return [] of SalesPayment unless amount && amount > 0
+      @concerns << "The file does not say when “#{label}” begins, so it is listed from today." unless day(fee.start)
+      first, last = day(fee.start) || @today, day(fee.end)
+      days, @partly = SalesDocuments::FeeDays.of(fee.every, first, last, @today, MOST)
+      check_span(label, fee.every, first, last)
       days.map do |day|
         issue_date, due_date = days(day, nil)
-        SalesPayment.new(label: label, issue_date: issue_date, due_date: due_date, items: [single(label, amount)], note: nil)
+        SalesPayment.new(label: label, issue_date: issue_date, due_date: due_date, items: [single(from(label, day), amount)], note: nil)
       end
+    end
+
+    # What is not among the payments of a fee, and a person may expect there.
+    private def check_span(label : String, every : String, first : Day, last : Day?) : Nil
+      @concerns << "“#{label}” began earlier. Only this period and the ones after it are listed." if @partly
+      if last.nil?
+        @concerns << "“#{label}” has no end in the file. #{SalesDocuments::FeeDays::AHEAD} payments are listed, and later ones need an invoice of their own."
+      elsif last < first
+        @concerns << "The file has “#{label}” end before it begins. Only its first payment is listed."
+      elsif SalesDocuments::FeeDays.begins?(every, first, last)
+        @concerns << "“#{label}” ends on #{written(last)}, the day another period would begin. That one is not listed."
+      end
+    end
+
+    # "Coffee service, from January 15, 2027": which of many it is, on the invoice itself.
+    private def from(label : String, day : Day) : String
+      period = ", from #{written(day)}"
+      label[0, LONGEST_TEXT - period.size] + period
+    end
+
+    private def written(day : Day) : String
+      day.to_s("%B %-d, %Y")
     end
 
     # The day of the invoice and the last day to pay. If the file only says when to pay, the invoice goes out as many days
@@ -194,7 +242,7 @@ module Northstar
     end
 
     private def printed(payment : SalesDocuments::Reader::Payment) : Cents
-      payment.items.sum(0_i64) { |item| worth(item) } - (cents(payment.discount) || 0_i64).abs
+      payment.items.sum(0_i64) { |item| worth(item) || 0_i64 } - (cents(payment.discount) || 0_i64).abs
     end
 
     private def check_dates(payments : Array(SalesPayment)) : Nil
@@ -239,6 +287,19 @@ module Northstar
       amount = Documents::BillAnswer.cents(text) || unreadable
       unreadable if amount.abs > Money::MOST
       amount
+    end
+
+    # In hundred-millionths, so 0.045 is 4,500,000.
+    private def decimal(text : String) : Int128?
+      return unless match = DECIMAL.match(text.strip)
+      parts = match[2].to_i128 * PARTS + (match[3]? || "").ljust(8, '0').to_i128
+      match[1].empty? ? parts : -parts
+    end
+
+    # A price an invoice can have: "0.045" is none.
+    private def whole_cents(text : String) : Cents?
+      cents, rest = ((decimal(text) || return) * 100).divmod(PARTS)
+      cents.to_i64 if rest == 0 && cents.abs <= Money::MOST
     end
 
     private def day(text : String) : Day?

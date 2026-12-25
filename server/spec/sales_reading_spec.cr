@@ -47,6 +47,13 @@ module Northstar::Specs::SalesReading
       facts.concerns.should eq ["The payments come to 6,000.00, and the file says 10,000.00 before tax."]
     end
 
+    it "says when the shares are nearly everything, and refuses those of nothing" do
+      facts = C.facts(C.answer(payments: %w[40 30 29].map { |text| C.payment(percent: text, invoice_date: "2027-01-01") }))
+      amounts(facts).should eq [400_000, 300_000, 300_000]
+      facts.concerns.should eq ["The shares in the file do not quite come to everything. The last payment takes the rest."]
+      C.refusal(C.answer(subtotal: "", total: "50.00", tax: "80.00")).should contain "the price could not be read"
+    end
+
     it "takes shares of the price before tax" do
       facts = C.facts(C.answer(subtotal: "", total: "108.00", tax: "8.00", payments: [C.payment(percent: "100", invoice_date: "2027-01-01")]))
       amounts(facts).should eq [10_000]
@@ -94,7 +101,7 @@ module Northstar::Specs::SalesReading
     it "leaves out what is long over, and stops at sixty" do
       facts = C.facts(only(fee(start: "2015-01-01", end: "2027-03-31")))
       dates(facts).should eq %w[2026-12-01 2027-01-01 2027-02-01 2027-03-01]
-      facts.concerns.should eq ["“Coffee service” began long ago. Only what comes from now on is listed."]
+      facts.concerns.should eq ["“Coffee service” began earlier. Only this period and the ones after it are listed."]
       facts = C.facts(only(fee(start: "2027-01-01", end: "2040-12-31")))
       facts.payments.size.should eq 60
       facts.concerns.should eq ["The file has 168 payments. Only the first 60 are listed."]
@@ -103,7 +110,27 @@ module Northstar::Specs::SalesReading
     it "begins today when the file does not say when" do
       facts = C.facts(only(fee(start: "")))
       dates(facts).first.should eq "2026-12-24"
-      facts.concerns.size.should eq 1
+      facts.concerns.first.should eq "The file does not say when “Coffee service” begins, so it is listed from today."
+    end
+
+    it "says what a person may miss among the payments" do
+      said = ->(changes : String) { C.facts(changes).concerns }
+      said.call(only(fee(start: "2027-01-01"))).should eq ["“Coffee service” has no end in the file. 12 payments are listed, and later ones need an invoice of their own."]
+      said.call(only(fee(start: "2025-01-01"))).first.should eq "“Coffee service” began earlier. Only this period and the ones after it are listed."
+      said.call(only(fee(start: "2027-01-01", end: "2027-12-01"))).should eq ["“Coffee service” ends on December 1, 2027, the day another period would begin. That one is not listed."]
+      said.call(only(fee(start: "2027-01-01", end: "2027-12-31"))).should be_empty
+      said.call(only(fee(start: "2027-01-01", end: "2026-01-01"))).should eq ["The file has “Coffee service” end before it begins. Only its first payment is listed."]
+    end
+
+    it "says on each invoice which period it is for" do
+      C.facts(only(fee)).payments.first.items.first.description.should eq "Coffee service, from December 15, 2026"
+      C.facts(only(fee(label: "f" * 200))).payments.first.items.first.description.size.should eq 120
+    end
+
+    it "keeps the other payments when it does not say what it costs" do
+      facts = C.facts(C.answer(subtotal: "", payments: [C.payment(amount: "100", invoice_date: "2027-01-01")], recurring: fee(amount: "")))
+      amounts(facts).should eq [10_000]
+      facts.concerns.should eq ["The file does not say what “Coffee service” comes to, so it is not listed."]
     end
   end
 
@@ -120,6 +147,37 @@ module Northstar::Specs::SalesReading
       facts = C.facts(C.invoice(subtotal: "170.00", total: "170.00", payments: [C.payment(label: "Work", invoice_date: "2026-12-10", items: items)]))
       facts.payments.first.items.map { |one| {one.description, one.quantity, one.unit_price} }.should eq [{"Consulting (1.5)", 1, 15_000}, {"Beans (3)", 1, 1000}, {"Trays", 2, 500}]
       facts.concerns.should be_empty
+    end
+
+    it "takes prices with parts of a cent, and large or part quantities without an amount" do
+      items = [C.item("Labels", "1000", "0.045", "45.00"), C.item("Consulting", "1.5", "100.00", ""), C.item("Stickers", "12000", "0.0125", "")]
+      facts = C.facts(C.invoice(subtotal: "345.00", total: "345.00", payments: [C.payment(invoice_date: "2026-12-10", items: items)]))
+      facts.payments.first.items.map { |one| {one.description, one.quantity, one.unit_price} }.should eq [{"Labels (1000)", 1, 4500}, {"Consulting (1.5)", 1, 15_000}, {"Stickers (12000)", 1, 15_000}]
+      facts.concerns.should be_empty
+      unclear = [C.payment(label: "Work", amount: "150.00", invoice_date: "2026-12-10", items: [C.item("Work", "some", "", "")])]
+      C.facts(C.invoice(payments: unclear)).payments.first.items.should eq [InvoiceItem.new(description: "Work", quantity: 1, unit_price: 15_000_i64)]
+    end
+
+    it "names a payment it cannot list" do
+      payments = [C.payment(label: "Start", amount: "100.00", invoice_date: "2027-01-01"), C.payment(label: "Final, on completion")]
+      facts = C.facts(C.answer(subtotal: "", payments: payments))
+      amounts(facts).should eq [10_000]
+      facts.concerns.should eq ["The file does not say what “Final, on completion” comes to, so it is not listed."]
+    end
+
+    it "says that a discount may not be taken off the whole price" do
+      payment = C.facts(C.answer(subtotal: "1000.00", payments: [C.payment(discount: "100.00", invoice_date: "2027-01-01")])).payments.first
+      {payment.amount, payment.note}.should eq({100_000, "The file takes off 100.00. Check whether this amount is what is left."})
+      C.facts(C.answer(subtotal: "", payments: [C.payment(amount: "900.00", discount: "100.00", invoice_date: "2027-01-01")])).payments.first.note.should be_nil
+    end
+
+    it "compares tax without a rate with the price it is on" do
+      policy = Books.view(Company.new.org_id, &.policy).copy_with(sales_tax_bps: 825)
+      items = [C.item("House blend", "10", "15.00", "150.00")]
+      of = ->(changes : String) { SalesDocuments::Tax.of(C.facts(changes), policy).note }
+      of.call(C.invoice(subtotal: "125.00", tax: "10.31", total: "135.31", payments: [C.payment(discount: "25.00", items: items)])).should be_nil
+      of.call(C.invoice(tax: "7.50", total: "157.50")).should eq "The file charges 7.50 of sales tax, which is another rate. Here it is 8.25%."
+      of.call(C.invoice(subtotal: "", tax: "7.50", total: "")).should eq "The file charges 7.50 of sales tax. Here it is 8.25%."
     end
 
     it "says what a discount takes off, and puts nothing below zero on it" do

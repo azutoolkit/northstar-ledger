@@ -7,6 +7,13 @@ module Northstar::Specs::SalesFiles
 
   SalesDocuments::Reader.current = C.reader
 
+  # Fails in a way nobody foresaw.
+  private class Broken < SalesDocuments::Reader
+    def read(content : IncomingDocuments::Content, today : Day) : SalesFacts
+      raise ArgumentError.new("Nobody foresaw this")
+    end
+  end
+
   private def self.upload(company : Company, answer : String, stop : String = "end_turn") : String
     upload(company, FakeClaude.pdf(answer, stop))
   end
@@ -167,6 +174,19 @@ module Northstar::Specs::SalesFiles
       C::READER.failures = 0
     end
 
+    it "ends whatever goes wrong, and says so" do
+      company = Company.new
+      id = upload(company, C.answer)
+      SalesDocuments::Reader.current = Broken.new(Documents::Claude.new("spec-only", "spec-model", URI.parse(C::READER.url)))
+      row = work(company).first
+      Northstar::SalesReading::TRIES.times { OutboxJob.new(row).perform }
+      found = document(company, id)
+      {found.status, found.problem}.should eq({SalesDocumentStatus::FAILED, "This file could not be read."})
+      work(company).should be_empty
+    ensure
+      SalesDocuments::Reader.current = C.reader
+    end
+
     it "gives up on a file whose reading never comes back" do
       company = Company.new
       id = upload(company, C.answer)
@@ -249,6 +269,14 @@ module Northstar::Specs::SalesFiles
       # All of them or none.
       bill(company, id, [1, 0], who).body.should contain "is on an invoice already"
       count.call.should eq 1
+    end
+
+    it "answers a repeated command with what was made the first time" do
+      company = Company.new
+      id, who = ready(company), customer(company)
+      twice = Array.new(2) { company.send("/v1/sales-documents/#{id}/bill", {customerId: who, payments: [0]}, key: "billing-twice-1") }
+      twice.map(&.status_code).should eq [200, 200]
+      twice.first.body.should eq twice.last.body
     end
 
     it "is kept from billing twice by PostgreSQL as well" do

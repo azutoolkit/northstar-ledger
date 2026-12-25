@@ -14,9 +14,15 @@ module Northstar
       end
       return new(0, *twice("The file charges sales tax, and this company has no rate for it, so it is left out.")) if ours == 0
       theirs = facts.tax_bps
-      return new(ours, nil, nil) if theirs == ours || (theirs.nil? && facts.tax == Money.share(facts.payments.sum(&.amount), ours, 10_000))
-      said = theirs ? "#{Paper.percent(theirs)} sales tax" : "#{Money.format(facts.tax || 0_i64)} of sales tax, which is another rate"
+      return new(ours, nil, nil) if theirs == ours || (theirs.nil? && same_rate?(facts, ours))
+      said = theirs ? "#{Paper.percent(theirs)} sales tax" : "#{Money.format(facts.tax || 0_i64)} of sales tax#{", which is another rate" if facts.price}"
       new(ours, *twice("The file charges #{said}. Here it is #{Paper.percent(ours)}."))
+    end
+
+    # A file that rounds the tax of each item may be a cent or two off.
+    private def self.same_rate?(facts : SalesFacts, ours : Int32) : Bool
+      price, tax = facts.price, facts.tax
+      !price.nil? && !tax.nil? && (tax - Money.share(price, ours, 10_000)).abs <= 2
     end
 
     private def self.twice(text : String) : {String, String}

@@ -7,13 +7,18 @@ module Northstar
     AHEAD  = 12
     MONTHS = {"month" => 1, "quarter" => 3, "year" => 12}
 
-    # Each day until the end, or this period and the ones after it when there is none. Says whether earlier ones were left out
-    # because there are more than `most`.
+    # Each day until the end, or this period and the ones after it when there is none or there are more than `most`. Says
+    # whether earlier ones were left out.
     def of(every : String, first : Day, last : Day?, today : Day, most : Int32) : {Array(Day), Bool}
       days = up_to(last || horizon(every, {first, today}.max), every, first)
       return {days, false} if last && days.size <= most
       current = days.rindex { |day| day <= today } || 0
-      last ? {days[current..], current > 0} : {days[current, AHEAD], false}
+      {last ? days[current..] : days[current, AHEAD], current > 0}
+    end
+
+    # Whether a later period begins on this day.
+    def begins?(every : String, first : Day, day : Day) : Bool
+      day > first && nth(every, first, up_to(day, every, first).size) == day
     end
 
     # The day an agreement ends is not the beginning of another period.

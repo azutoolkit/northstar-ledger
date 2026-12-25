@@ -60,6 +60,7 @@ function Contract({ books, read, onOpenInvoice, onDone }: Omit<ContractDetailsPr
   // Somebody whose customer could not be saved is asked again.
   const customer = findById(books.customers, customerPicked ?? read.customerId ?? "");
   const [isAdding, setIsAdding] = useState(read.customerId === undefined && facts.buyer.name !== "");
+  const [askedToAdd, setAskedToAdd] = useState(false);
   const [tried, setTried] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const select = useRef<HTMLSelectElement>(null);
@@ -142,6 +143,7 @@ function Contract({ books, read, onOpenInvoice, onDone }: Omit<ContractDetailsPr
               {!customer && facts.buyer.name && <p className="mt-3 text-pretty text-muted">{facts.buyer.name} is not a customer yet. This is what the file says about them.</p>}
               <NewCustomer
                 from={facts.buyer}
+                takesFocus={askedToAdd}
                 onAdded={(added) => {
                   setCustomerPicked(added.id);
                   setIsAdding(false);
@@ -154,7 +156,7 @@ function Contract({ books, read, onOpenInvoice, onDone }: Omit<ContractDetailsPr
               />
             </>
           ) : (
-            <Button variant="ghost" className="mt-1 -ml-3" onClick={() => setIsAdding(true)}>
+            <Button variant="ghost" className="mt-1 -ml-3" onClick={() => { setAskedToAdd(true); setIsAdding(true); }}>
               <Plus aria-hidden className="size-4" />
               New customer
             </Button>

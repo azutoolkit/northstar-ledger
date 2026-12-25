@@ -10,12 +10,14 @@ import { Field } from "@/ui/field";
 interface NewCustomerProps {
   /** What is filled in already. Nothing is added before somebody says so. */
   readonly from?: { readonly name: string; readonly email?: string; readonly address?: string } | undefined;
+  /** False where the form is there before anybody asked for it. */
+  readonly takesFocus?: boolean;
   readonly onAdded: (customer: Customer) => void;
   readonly onCancel: () => void;
 }
 
 /** Sits inside another form, so Enter adds the customer and does nothing else. */
-export function NewCustomer({ from, onAdded, onCancel }: NewCustomerProps) {
+export function NewCustomer({ from, takesFocus = true, onAdded, onCancel }: NewCustomerProps) {
   const { run } = useLedger();
   const [name, setName] = useState(from?.name ?? "");
   const [email, setEmail] = useState(from?.email ?? "");
@@ -41,7 +43,7 @@ export function NewCustomer({ from, onAdded, onCancel }: NewCustomerProps) {
       <div className="grid grid-cols-[1fr_7rem] gap-x-3 gap-y-4">
         <div className="col-span-2">
           <Field label="Name">
-            {(control) => <input {...control} autoComplete="off" maxLength={200} autoFocus={!from} value={name} onChange={(event) => setName(event.target.value)} />}
+            {(control) => <input {...control} autoComplete="off" maxLength={200} autoFocus={takesFocus} value={name} onChange={(event) => setName(event.target.value)} />}
           </Field>
         </div>
         <Field label="Email, for invoices">

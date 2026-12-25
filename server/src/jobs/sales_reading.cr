@@ -40,6 +40,12 @@ module Northstar
       Outbox::Log.warn { "File #{id} was not read: #{ex.message}" }
       pause = try.try { |count| PAUSES[count - 1]? }
       pause || finish(org_id, id) { |_, files| files.failed(id, "Reading files is not working right now. Try again later.") }
+    rescue ex
+      # Nothing was started, so nobody was asked, and the outbox tries again.
+      raise ex unless try
+      # Whatever went wrong, it ends, and a person hears of it.
+      Outbox::Log.error(exception: ex) { "File #{id} could not be read" }
+      PAUSES[try - 1]? || finish(org_id, id) { |_, files| files.failed(id, "This file could not be read.") }
     end
 
     private def reader : SalesDocuments::Reader
