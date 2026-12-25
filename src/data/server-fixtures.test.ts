@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { type BankFile, writeBankFile } from "@/ledger/bank-file";
+import { isBankingDay } from "@/ledger/banking-days";
+import { cents } from "@/ledger/money";
 import { readSpan } from "@/ledger/spans";
 import { totalsOf } from "@/ledger/statements";
 import { activityOf } from "@/ledger/activity";
@@ -6,7 +9,7 @@ import type { Books, Slice } from "@/ledger/books";
 import { applyCommand } from "@/ledger/commands";
 import type { BankMatch } from "@/ledger/bank";
 import { type History, pageOf } from "@/ledger/history";
-import type { IsoDate } from "@/ledger/calendar";
+import { type IsoDate, addDays } from "@/ledger/calendar";
 import { journalCsv } from "@/ledger/journal-csv";
 import { suggestMatch } from "@/ledger/matching";
 import { assess } from "@/ledger/policy";
@@ -36,6 +39,24 @@ const BANK_WALKS = "../../server/spec/fixtures/bank-walks.json";
 
 /** The same span of the sample's journal, as both sides write it for a spreadsheet. */
 const JOURNAL_FILE = "../../server/spec/fixtures/journal.csv";
+
+/** What a bank is sent, and the days it does not work. */
+const BANK_FILES = "../../server/spec/fixtures/bank-files.json";
+const FIRST_DAY: IsoDate = "2026-01-01";
+const DAYS = 8 * 366;
+
+const bankFile = (count: number, balanced: boolean): BankFile => ({
+  settings: {
+    bankName: "First Bank of Portland", routing: "021000021", originId: "123456789", companyId: "1234567890", companyName: "Meridian Goods, Inc.",
+    ...(balanced ? { balancedBy: { routing: "021000021", number: "777000", kind: "SAVINGS" } } : {}),
+  },
+  number: 1000 + count, createdOn: "2026-12-24", createdAt: "0930", modifier: "B", payOn: "2026-12-28",
+  payments: Array.from({ length: count }, (_, index) => ({
+    holder: ["Café Brûlé & Söhne", "Sam Rivera", "Ørsted ﬁlms ß / Straße 7", "日本 Paper"][index % 4] ?? "",
+    account: { routing: ["011401533", "091000019", "322271627"][index % 3] ?? "", number: String(5_550_042 + index), kind: index % 5 === 0 ? "SAVINGS" as const : "CHECKING" as const },
+    business: index % 3 !== 1, amount: cents(123_456 + index * 1_001), reference: `INV_${index}/2026 – a long one`,
+  })),
+});
 
 const WALK_COUNT = 18;
 const SERVICE_WALK_COUNT = 9;
@@ -130,6 +151,12 @@ describe("what the server is held to", () => {
 
   it("the journal as a file", async () => {
     await expect(journalCsv(sampleBooks().journal, "2026-10-01" as IsoDate, "2026-12-31" as IsoDate)).toMatchFileSnapshot(JOURNAL_FILE);
+  });
+
+  it("files for a bank, and the days it does not work", async () => {
+    const files = [bankFile(1, false), bankFile(6, false), bankFile(6, true), bankFile(100, true)].map((file) => ({ file, written: writeBankFile(file) }));
+    const closed = Array.from({ length: DAYS }, (_, index) => addDays(FIRST_DAY, index)).filter((day) => !isBankingDay(day));
+    await expect(`${JSON.stringify({ files, days: { from: FIRST_DAY, count: DAYS, closed } })}\n`).toMatchFileSnapshot(BANK_FILES);
   });
 
   it("walks that reach every command, done and refused", async () => {
