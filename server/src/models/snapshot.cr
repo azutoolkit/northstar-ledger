@@ -5,5 +5,5 @@ module Northstar
     bills : Array(Bill), proposals : Array(Proposal), customers : Array(Customer), invoices : Array(Invoice), last_invoice : Int32, bank_balance : Cents, bank_lines : Array(BankLine),
     card_batches : Array(CardBatch), bill_payments : Array(BillPayment),
     payouts : Array(Payout), movements : Array(Movement), documents : Array(IncomingDocument),
-    matching : Bool? = nil
+    matching : Bool? = nil, export_trouble : ExportTrouble? = nil
 end

@@ -18,6 +18,7 @@ module Northstar
       when "invoice"      then invoice(input["mailId"].as_s)
       when "link"         then link(input["personId"].as_s)
       when "reconnect"    then reconnect(input["personId"].as_s, input["service"].as_s)
+      when "certificate"  then certificate(input["personId"].as_s)
       when "disagreement" then disagreement(input["personId"].as_s, input["problems"].as_a.map(&.as_s))
       else                     raise "Unknown letter: #{letter}"
       end
@@ -113,11 +114,32 @@ module Northstar
       return unless email && person.owner? && person.left_at.nil?
       return unless @books.connection(service).try(&.status.broken?)
       name = Connections::NAMES[service]
-      missing = BankService::NAMES.has_key?(service) ? "its lines do not come into the books of #{company}." : "customers of #{company} cannot pay with it, and its payments do not come into the books."
+      missing = case service
+                when .in?(BankService::NAMES.keys)       then "its lines do not come into the books of #{company}."
+                when .in?(AccountingService::NAMES.keys) then "no entries of #{company} go there. They follow once it is connected."
+                else                                          "customers of #{company} cannot pay with it, and its payments do not come into the books."
+                end
       message email, "#{name} needs to be connected again", <<-TEXT
         Hello #{person.name},
 
         #{name} does not let Northstar in any more. Until somebody connects it again, #{missing} Nothing is lost.
+
+        #{Letters.address}/settings#connections
+        TEXT
+    end
+
+    # Whoever has brought a new one meanwhile needs no mail.
+    private def certificate(person_id : String) : Azu::Mail::Message?
+      person = person(person_id) || return
+      email = person.email
+      return unless email && person.owner? && person.left_at.nil?
+      connection = @books.connection("netsuite")
+      return unless connection && connection.live? && (ends_on = Exports::Trouble.certificate_end(@books, connection))
+      message email, "The certificate for NetSuite ends on #{long(ends_on)}", <<-TEXT
+        Hello #{person.name},
+
+        Northstar shows NetSuite who it is with a certificate, and it ends on #{long(ends_on)}. After that, no entries of
+        #{company} go there until there is a new one. Making it takes a few minutes:
 
         #{Letters.address}/settings#connections
         TEXT

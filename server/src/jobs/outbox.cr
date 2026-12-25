@@ -54,6 +54,11 @@ module Northstar
       true
     end
 
+    # Somebody waits for work that is put off. Belongs in the transaction with what they changed.
+    def hurry(org_id : Int64, kind : String) : Nil
+      DATABASE.with_connection(&.exec("UPDATE job_outbox SET hand_over_at = now() WHERE org_id = $1 AND kind = $2 AND done_at IS NULL", org_id, kind))
+    end
+
     def kind(id : Int64) : String?
       DATABASE.with_connection(&.query_one?("SELECT kind FROM job_outbox WHERE id = $1", id, as: String))
     end

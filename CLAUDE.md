@@ -30,7 +30,7 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
 |---|---|
 | `ledger/` | Rules that need no database, and the twins of `src/ledger/*.ts` |
 | `models/` | Values, and `Books`: reading and writing one company's books under its lock |
-| `services/connections/` | `Provider`, what every service can do; `PaymentProvider` and `Bank`; one file for each service |
+| `services/connections/` | `Provider`, what every service can do; `PaymentProvider`, `Bank` and `AccountingProvider`; one file for each service |
 | `services/security/` | Sessions, links, passwords, codes, sealing, counting attempts |
 | `jobs/` | The outbox and what the worker does; `worker.cr` is the process |
 | `mailers/`, `pdfs/` | Mails, and invoices on paper |
@@ -51,6 +51,9 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
 - **Bank lines from a service come in through `BankLines::ReceiveService` only.** It knows them by `bank_links` and recognizes those
   from files. A line is never removed or changed in amount: `takes_back` adds the opposite.
 - **An access that costs money ends through `LettingGo`,** in the transaction that ends the connection.
+- **Entries go out through `Exports::SendService` only.** It writes each down before it asks, and looks for the mark there before it
+  sends one a second time. Refused is not lost: only a service that said no makes an entry `REFUSED`.
+- **Keys that change with each renewal** are renewed through `Connections::FreshKeys`, which lets one worker do it and saves them first.
 - **Never ask a service while the books are locked.** Ask first, then write under the lock, and look there whether it is still true.
   `Outbox.perform` runs a whole job in one transaction, so a job that asks a service goes through `Outbox.attend`: no
   transaction, it may run twice, and its block answers when to run again, or nil when it is done.
@@ -62,8 +65,9 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
 
 ## Names that outlive a version
 
-Do not rename these with a type: the steps of `BillIntake`, the names of services (`square`, `paypal`, `plaid`, `mercury`), the queue `northstar`,
-the `kind` and `key` of outbox rows, what `Sealed` seals for, the fields of answers (a repeated command gets the stored one), and migrations.
+Do not rename these with a type: the steps of `BillIntake`, the names of services (`square`, `paypal`, `plaid`, `mercury`, `quickbooks`, `xero`, `netsuite`), the queue `northstar`,
+the `kind` and `key` of outbox rows, what `Sealed` seals for, the marks that sent entries carry (`ExportMark`: change one, and
+entries go twice), the fields of answers (a repeated command gets the stored one), and migrations.
 `spec/moving_spec.cr` holds the steps, stored answers and the guards of every route.
 
 ## Before you say it is done

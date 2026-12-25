@@ -12,6 +12,8 @@ GET /v1/documents/:id/file viewer forbidden
 GET /v1/door public
 GET /v1/entries viewer forbidden
 GET /v1/entries/:id viewer forbidden
+GET /v1/entries/file viewer forbidden
+GET /v1/export viewer forbidden
 GET /v1/invoices viewer forbidden
 GET /v1/invoices/:id viewer forbidden
 GET /v1/invoices/:id/delivery viewer forbidden
@@ -32,12 +34,19 @@ POST /v1/connections/:service/place owner forbidden 16384
 POST /v1/connections/:service/refresh owner forbidden 16384
 POST /v1/connections/finish owner forbidden 16384
 POST /v1/connections/mercury owner forbidden 16384
+POST /v1/connections/netsuite owner forbidden 16384
+POST /v1/connections/netsuite/certificate owner forbidden 16384
 POST /v1/connections/paypal owner forbidden 16384
 POST /v1/customers bookkeeper forbidden 65536
 POST /v1/documents bookkeeper forbidden 14680064
 POST /v1/documents/:id/dismiss bookkeeper forbidden 65536
 POST /v1/documents/:id/retry bookkeeper forbidden 65536
 POST /v1/entries/:id/reverse bookkeeper forbidden 65536
+POST /v1/export/accounts owner forbidden 65536
+POST /v1/export/accounts/create owner forbidden 16384
+POST /v1/export/accounts/refresh owner forbidden 16384
+POST /v1/export/retry bookkeeper forbidden 65536
+POST /v1/export/start owner forbidden 65536
 POST /v1/invoices/:id/credits bookkeeper forbidden 65536
 POST /v1/invoices/:id/finalize bookkeeper forbidden 65536
 POST /v1/invoices/:id/link bookkeeper forbidden 65536

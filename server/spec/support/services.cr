@@ -2,6 +2,9 @@ require "./fake_square"
 require "./fake_paypal"
 require "./fake_mercury"
 require "./fake_plaid"
+require "./fake_quickbooks"
+require "./fake_xero"
+require "./fake_netsuite"
 
 module Northstar::Specs
   SQUARE  = FakeSquare.new
@@ -9,15 +12,23 @@ module Northstar::Specs
   MERCURY = FakeMercury.new
   PLAID   = FakePlaid.new
 
+  QUICKBOOKS = FakeQuickBooks.new
+  XERO       = FakeXero.new
+  NETSUITE   = FakeNetSuite.new
+  LEDGERS    = [QUICKBOOKS, XERO, NETSUITE] of FakeLedger
+
   # The settings of a server that has both services, for one example.
   def self.with_services(&) : Nil
     settings = {"SQUARE_URL" => SQUARE.url, "PAYPAL_URL" => PAYPAL.url, "MERCURY_URL" => MERCURY.url, "PLAID_URL" => PLAID.url,
-                "PLAID_CLIENT_ID" => FakePlaid::ID, "PLAID_SECRET" => FakePlaid::SECRET, "SQUARE_APP_ID" => FakeSquare::APP, "SQUARE_APP_SECRET" => FakeSquare::SECRET}
+                "PLAID_CLIENT_ID" => FakePlaid::ID, "PLAID_SECRET" => FakePlaid::SECRET, "SQUARE_APP_ID" => FakeSquare::APP, "SQUARE_APP_SECRET" => FakeSquare::SECRET,
+                "QUICKBOOKS_URL" => QUICKBOOKS.url, "QUICKBOOKS_APP_ID" => "qb-spec", "QUICKBOOKS_APP_SECRET" => FakeLedger::SECRET,
+                "XERO_URL" => XERO.url, "XERO_APP_ID" => "xero-spec", "XERO_APP_SECRET" => FakeLedger::SECRET, "NETSUITE_URL" => NETSUITE.url}
     settings.each { |name, value| ENV[name] = value }
     # Every example has a seller of its own.
     SQUARE.merchant = "M-#{Random::Secure.hex(4)}"
     MERCURY.begin
     PLAID.begin
+    LEDGERS.each(&.begin)
     yield
   ensure
     settings.try(&.each_key { |name| ENV.delete(name) })

@@ -3,6 +3,7 @@ import type { Books, Slice } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
 import { type Outcome, applyCommand } from "@/ledger/commands";
 import { type History, type HistoryPage, pageOf } from "@/ledger/history";
+import { journalCsv } from "@/ledger/journal-csv";
 import { searchBooks } from "@/ledger/search";
 import { type SpanTotals, totalsOf } from "@/ledger/statements";
 import { type Ref, closureOf, workingSet } from "@/ledger/working-set";
@@ -67,6 +68,11 @@ export class MockLedgerClient implements SampleClient {
   async totals(_readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals> {
     await this.arrive();
     return totalsOf(this.read().books.journal, from, to);
+  }
+
+  async journalFile(_readerId: string, from: IsoDate, to: IsoDate): Promise<string> {
+    await this.arrive();
+    return journalCsv(this.read().books.journal, from, to);
   }
 
   async search(_readerId: string, text: string): Promise<Slice> {

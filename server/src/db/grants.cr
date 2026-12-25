@@ -10,8 +10,8 @@ module Northstar
     NEVER_CHANGED = %w[journal_entries journal_lines commands account_balances cql_schema_migrations]
     # `account_balances` belongs to its trigger, and the list of migrations to `northstar migrate`.
     NEVER_ADDED = %w[account_balances cql_schema_migrations]
-    # Sessions, links, codes, counts and attempts end. An approval is taken back. Keys go once they are given back. Books that begin earlier lose their empty months.
-    REMOVED = %w[access_tokens links recovery_codes attempts connection_attempts proposal_approvals accounting_periods accesses_ending]
+    # Sessions, links, codes, counts and attempts end. An approval is taken back. Keys go once they are given back, and certificates once they are in use. Books that begin earlier lose their empty months.
+    REMOVED = %w[access_tokens links recovery_codes attempts connection_attempts proposal_approvals accounting_periods accesses_ending certificates]
 
     # The whole list again after every migration, so nothing granted before stays by accident.
     def give(role : String) : Nil

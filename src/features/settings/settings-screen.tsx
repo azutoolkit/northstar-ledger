@@ -29,7 +29,7 @@ export function SettingsScreen() {
             <Connections isOwner={isOwner} />
           ) : (
             <Group title="Connections">
-              <p className="px-3 text-pretty text-muted">{ON_SERVER ? "A sample company has nothing to connect. A real one" : "Connections need the server. With it, a company"} connects Square or PayPal here, so customers pay invoices online, and its bank, so transactions come in by themselves.</p>
+              <p className="px-3 text-pretty text-muted">{ON_SERVER ? "A sample company has nothing to connect. A real one" : "Connections need the server. With it, a company"} connects Square or PayPal here, so customers pay invoices online, its bank, so transactions come in by themselves, and its accounting software, so entries go there. <Link href="/export" className={`text-ink ${linkStyle}`}>Download the journal as a file</Link></p>
             </Group>
           )}
           <Customers customers={customers} />

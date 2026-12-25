@@ -94,6 +94,7 @@ module Northstar
         movements: slice.movements,
         documents: unfinished_documents(org_id),
         matching: matching?(org_id),
+        export_trouble: Exports::Trouble.of(books),
       )
     end
 

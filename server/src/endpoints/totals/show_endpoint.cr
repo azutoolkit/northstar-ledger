@@ -8,16 +8,10 @@ module Northstar
     def call : Azu::Response::Json(SpanTotals)
       input = show_request
       read do |org_id|
-        from, to = day(input.from), day(input.to)
+        from, to = Dates.read(input.from), Dates.read(input.to)
         Northstar.refuse("invalid_input", "The first day is after the last.") if from > to
         Books::SnapshotReader.totals(org_id, from, to)
       end
-    end
-
-    private def day(text : String) : Day
-      Dates::WIRE.parse(text).tap { |day| raise ArgumentError.new unless Dates::WIRE.format(day) == text && day.year >= 1900 }
-    rescue Time::Format::Error | ArgumentError
-      Northstar.refuse("invalid_input", "Give two days, written like 2026-12-24.")
     end
   end
 end

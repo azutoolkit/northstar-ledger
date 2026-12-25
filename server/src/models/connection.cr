@@ -16,5 +16,9 @@ module Northstar
     def bank? : Bool
       BankService::NAMES.has_key?(service)
     end
+
+    def accounting? : Bool
+      AccountingService::NAMES.has_key?(service)
+    end
   end
 end

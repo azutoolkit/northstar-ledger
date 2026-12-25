@@ -179,6 +179,29 @@ after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new o
   `accesses_ending` until Plaid confirms the end, and the worker asks every hour. A token of Mercury has to be deleted at Mercury.
 - `PAYMENTS_SANDBOX=true` means the sandboxes of Plaid and Mercury too.
 
+**Accounting export.** One way: entries go out, nothing comes in. One of QuickBooks Online, Xero and NetSuite at a time.
+
+- *QuickBooks* and *Xero* are one click. Whoever runs this server registers an application at each (`QUICKBOOKS_APP_ID`,
+  `QUICKBOOKS_APP_SECRET`, `XERO_APP_ID`, `XERO_APP_SECRET`) with `NORTHSTAR_URL/connect` as redirect URL. *NetSuite* takes a
+  certificate made here, for one company. Its private key never leaves the server, and it ends after two years: owners get a mail
+  30 days before. Only addresses at `suitetalk.api.netsuite.com` are asked.
+- Each of the 28 accounts gets one there, and an owner starts the export with a first month. That can later only move to an
+  earlier one. Opening balances stay out unless somebody asks for them. Accounts that need a customer, a vendor or a bank
+  statement there cannot be chosen, with the reason beside them. Books there must be in US dollars.
+- *Each entry goes once.* It is written down in `exported_entries` before it is asked for, and carries a mark there. If an
+  answer is lost, the worker first looks for the mark, ten minutes later, and sends again only if it is not there.
+- *A refused entry waits* with the reason, and later ones go on. After 25 refusals in a row there is a pause of five minutes.
+  `POST /v1/export/retry` sends it again. Dates are never moved. An entry that takes back another waits for that one, and both go
+  to the same accounts.
+- What was posted after the start and does not go, because of its date or because it is about opening balances that stay out, is
+  counted on the page. Somebody has to enter it there.
+- The worker looks every two minutes, and at once after a start or another try. One worker at a time holds an export. "Too many
+  requests" waits as long as the service says: with 1,000 calls a day at Xero, many years of entries take days.
+- Disconnecting and connecting the same company there goes on where it stopped. Another company there is a new export.
+- `GET /v1/entries/file?from=&to=` answers the journal as CSV, for a year at most, also without a connection.
+- *Not tried against the real services yet.* The addresses and answers come from their documentation and libraries, and the specs
+  and browser tests use stand-ins. `PAYMENTS_SANDBOX=true` asks Intuit's sandbox; Xero has a demo company instead.
+
 **Closing a month.** `POST /v1/periods/:start/lock` is for owners, one month after the other, once the month is over. It
 is refused while the ledger and its documents disagree, and it cannot be taken back: corrections go into a later month.
 

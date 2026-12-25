@@ -386,7 +386,55 @@ module Northstar
       text :cursor, null: true
       bigint :balance_cents, null: true
       integer :revision
+      timestamptz :renewing_until, null: true
       primary_key [:org_id, :service]
+    end
+
+    table :exports do
+      bigint :org_id
+      text :id
+      text :service
+      text :company_id
+      text :company_name
+      json :choices
+      timestamptz :read_at
+      date :first_day, null: true
+      boolean :opening
+      text :started_by, null: true
+      timestamptz :started_at, null: true
+      text :held_by, null: true
+      timestamptz :held_until, null: true
+      integer :revision
+      primary_key [:org_id, :id]
+    end
+
+    table :export_accounts do
+      bigint :org_id
+      text :export_id
+      text :account
+      text :outside_id, null: true
+      primary_key [:org_id, :export_id, :account]
+    end
+
+    table :exported_entries do
+      bigint :org_id
+      text :export_id
+      text :entry_id
+      text :status
+      json :accounts
+      text :outside_id, null: true
+      text :reason, null: true
+      timestamptz :asked_at, null: true
+      integer :attempts
+      integer :round
+      primary_key [:org_id, :export_id, :entry_id]
+    end
+
+    table :certificates do
+      primary :org_id, Int64, auto_increment: false
+      text :sealed_key
+      text :certificate
+      timestamptz :ends_at
     end
 
     table :connection_attempts do

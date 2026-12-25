@@ -6,6 +6,8 @@ import type { Books, Slice } from "@/ledger/books";
 import { applyCommand } from "@/ledger/commands";
 import type { BankMatch } from "@/ledger/bank";
 import { type History, pageOf } from "@/ledger/history";
+import type { IsoDate } from "@/ledger/calendar";
+import { journalCsv } from "@/ledger/journal-csv";
 import { suggestMatch } from "@/ledger/matching";
 import { assess } from "@/ledger/policy";
 import { searchBooks } from "@/ledger/search";
@@ -31,6 +33,9 @@ const SERVICE_WALKS = "../../server/spec/fixtures/service-walks.json";
 
 /** The same from a company whose bank took lines back. */
 const BANK_WALKS = "../../server/spec/fixtures/bank-walks.json";
+
+/** The same span of the sample's journal, as both sides write it for a spreadsheet. */
+const JOURNAL_FILE = "../../server/spec/fixtures/journal.csv";
 
 const WALK_COUNT = 18;
 const SERVICE_WALK_COUNT = 9;
@@ -121,6 +126,10 @@ function walk(seed: number, start: Books, walker: Walker, rows: readonly Row[]) 
 describe("what the server is held to", () => {
   it("the sample company", async () => {
     await expect(`${JSON.stringify(sampleBooks(), null, 1)}\n`).toMatchFileSnapshot(SAMPLE);
+  });
+
+  it("the journal as a file", async () => {
+    await expect(journalCsv(sampleBooks().journal, "2026-10-01" as IsoDate, "2026-12-31" as IsoDate)).toMatchFileSnapshot(JOURNAL_FILE);
   });
 
   it("walks that reach every command, done and refused", async () => {

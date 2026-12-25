@@ -76,7 +76,9 @@ module Northstar::Specs
       {"PAYMENTS_SANDBOX" => "true", "SQUARE_APP_ID" => "sandbox-sq0idb-x"}.each do |name, value|
         ending("serve", {name => value, "DATABASE_URL" => SERVER_URL}).should match(/refused: .*play money/)
       end
-      ending("serve", {"PAYPAL_URL" => "http://127.0.0.1:1", "DATABASE_URL" => SERVER_URL}).should match(/refused: .*Remove PAYPAL_URL/)
+      %w[PAYPAL_URL QUICKBOOKS_URL XERO_URL NETSUITE_URL].each do |name|
+        ending("serve", {name => "http://127.0.0.1:1", "DATABASE_URL" => SERVER_URL}).should match(/refused: .*Remove #{name}/)
+      end
     end
 
     it "in production needs a password for Redis, and no sample" do

@@ -7,7 +7,7 @@ module Northstar
 
     def call : Azu::Response::Json(Connections::ShowResponse)
       input = finish_request
-      connecting(Connections::ShowResponse) { |member| Connections::FinishService.new(member).call(input.state, input.code) }
+      connecting(Connections::ShowResponse) { |member| Connections::FinishService.new(member).call(input.state, input.code, input.realm) }
     end
   end
 end

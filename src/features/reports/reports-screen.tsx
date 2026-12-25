@@ -1,10 +1,12 @@
 "use client";
 
 import { Download, Printer } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { today } from "@/data/clock";
 import { useTotals } from "@/data/use-totals";
 import { longDate } from "@/features/shared/format";
+import { BUTTON_LINK } from "@/features/shared/link-style";
 import { Page } from "@/features/shared/page";
 import type { Books } from "@/ledger/books";
 import { ZERO, formatMoney } from "@/ledger/money";
@@ -19,7 +21,7 @@ import { StatementTable } from "./statement-table";
 /** Which days it is about is in the address, so a link or a bookmark opens the same report. */
 export function ReportsScreen() {
   const span = readSpan(useSearchParams().get("period") ?? "") ?? spanAround("month", today());
-  return <Page title="Reports">{(books) => <Reports key={spanKey(span)} books={books} span={span} />}</Page>;
+  return <Page title="Reports" aside={<Link href="/export" className={BUTTON_LINK}>Accounting export</Link>}>{(books) => <Reports key={spanKey(span)} books={books} span={span} />}</Page>;
 }
 
 function Reports({ books, span }: { readonly books: Books; readonly span: Span }) {

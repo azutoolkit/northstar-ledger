@@ -121,6 +121,15 @@ export interface IncomingDocument {
   readonly addedAt: string;
 }
 
+/** What keeps entries from the accounting software, and only a person can change. */
+export interface ExportTrouble {
+  readonly service: "quickbooks" | "xero" | "netsuite";
+  readonly refused: number;
+  readonly broken: boolean;
+  /** When its certificate ends, if that is soon. */
+  readonly endsOn?: IsoDate;
+}
+
 /**
  * What the ledger knows. Commands take one and answer with the next. The lists in `Slice` grow for ever, so the books may
  * hold only the part that matters now (`working-set.ts`); everything else is always whole.
@@ -147,6 +156,8 @@ export interface Books extends Ledger {
   readonly documents: readonly IncomingDocument[];
   /** New bank lines are being compared with the books. */
   readonly matching?: boolean;
+  /** Missing while all is well with the accounting software, or without one. */
+  readonly exportTrouble?: ExportTrouble;
 }
 
 /** The lists that grow with every day of business. */

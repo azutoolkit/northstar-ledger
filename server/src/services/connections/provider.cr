@@ -5,6 +5,15 @@ module Northstar
     class Silent < Exception
     end
 
+    # It took no more requests, and did nothing. `pause` is how long it wants to be left alone, if it said so.
+    class Busy < Silent
+      getter pause : Time::Span?
+
+      def initialize(message : String, @pause)
+        super(message)
+      end
+    end
+
     # It does not accept our keys. Only somebody at the company can change that. The message is for them.
     class Locked < Exception
     end
