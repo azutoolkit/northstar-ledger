@@ -16,6 +16,7 @@ module Northstar
       Outbox::Log.error { "Organization #{@books.org_id}: #{disagreements.join("; ")}" } unless disagreements.empty?
       # This is no reminder, so it does not wait for reminders to be turned on.
       warn_owners(disagreements) unless disagreements.empty?
+      warn_of_certificate
       return unless @books.policy.send_reminders
       remind_customers
       remind_approvers
@@ -56,6 +57,15 @@ module Northstar
       day = Dates::WIRE.format(@books.now)
       @books.people.select(&.owner?).each do |person|
         send("disagreement-#{person.id}-#{day}", {letter: "disagreement", personId: person.id, problems: problems.first(20)})
+      end
+    end
+
+    # Once for each certificate.
+    private def warn_of_certificate : Nil
+      connection = @books.connection("netsuite")
+      return unless connection && connection.live? && (ends_on = Exports::Trouble.certificate_end(@books, connection))
+      @books.people.select(&.owner?).each do |person|
+        send("certificate-#{person.id}-#{Dates::WIRE.format(ends_on)}", {letter: "certificate", personId: person.id})
       end
     end
 

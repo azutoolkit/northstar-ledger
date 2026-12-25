@@ -17,6 +17,9 @@ module Northstar::Specs
     # Runs after a request was taken and before it is answered: what happens meanwhile.
     property meanwhile : Proc(Asked, Nil)?
 
+    # What the next answer says besides.
+    getter headers = {} of String => String
+
     def initialize
       @server = HTTP::Server.new { |context| handle(context) }
       @url = "http://#{@server.bind_tcp("127.0.0.1", 0)}"
@@ -42,7 +45,9 @@ module Northstar::Specs
         return
       end
       context.response.status_code, body = answer(found)
-      context.response.print(body.to_json)
+      headers.each { |name, value| context.response.headers[name] = value }
+      headers.clear
+      context.response.print(body.to_json) unless context.response.status_code == 204
     end
 
     private def say(status : Int32, body) : {Int32, JSON::Any}

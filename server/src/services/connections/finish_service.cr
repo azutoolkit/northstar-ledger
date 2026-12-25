@@ -5,12 +5,23 @@ module Northstar
   class Connections::FinishService
     include Connections::Keeping
 
-    def call(state : String, code : String?) : Connections::ShowResponse
+    # `realm` is the company, which only Intuit names.
+    def call(state : String, code : String?, realm : String? = nil) : Connections::ShowResponse
       check_now
       service, sealed = take(state) || Northstar.refuse("link_gone", "This took too long, or was used before. Connect it again.")
       return finish_at_bank(Plaid::Visit.from_json(Sealed.open(sealed, BeginService.purpose(BeginService.digest(state))))) if sealed
-      keys = asking(service) { Square.keys_for(code || raise Provider::Locked.new("Nothing was connected, because access was not allowed.")) }
-      keep(service, keys, Square.new(keys, nil), renew_at: Azu::Clock.now + Square::RENEWAL)
+      Northstar.refuse("not_connected", "Nothing was connected, because access was not allowed.") unless code
+      case service
+      when "quickbooks"
+        keys = asking(service) { QuickBooks.keys_for(code, realm || raise Provider::Locked.new("QuickBooks did not say which company this is. Connect it again.")) }
+        keep(service, keys, QuickBooks.new(keys), renew_at: Azu::Clock.now + QuickBooks::RENEWAL)
+      when "xero"
+        keys = asking(service) { Xero.keys_for(code) }
+        keep(service, keys, Xero.new(keys, nil), renew_at: Azu::Clock.now + Xero::RENEWAL)
+      else
+        keys = asking(service) { Square.keys_for(code) }
+        keep(service, keys, Square.new(keys, nil), renew_at: Azu::Clock.now + Square::RENEWAL)
+      end
     end
 
     # The browser says nothing about what happened at the bank. Plaid is asked.

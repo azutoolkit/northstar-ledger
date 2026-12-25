@@ -57,8 +57,8 @@ module Northstar
       change do |books|
         before = books.connection(service)
         check_same(before, account, service)
-        check_one_bank(books, service)
-        same = before if before && before.account_id == account.id
+        check_alone(books, service)
+        same = before if before && same_company?(before, account)
         # A sign-in that is over for good, with a new one in its place.
         before.try(&.sealed_keys).try { |old| LettingGo.later(books.org_id, service, old) } if same.nil? && LettingGo::SERVICES.includes?(service)
         connection = connection(books, service, account, same).copy_with(
@@ -98,16 +98,22 @@ module Northstar
 
     # What lies at the first account would never be paid out here.
     private def check_same(before : Connection?, account : Provider::Account, service : String) : Nil
-      return if before.nil? || before.status.disconnected? || before.account_id == account.id
+      return if before.nil? || before.status.disconnected? || same_company?(before, account)
       # Every sign-in through Plaid is an account of its own. Which bank account it is for is chosen again.
       return if service == "plaid" && before.status.broken?
       Northstar.refuse("wrong_state", "This is another account than #{before.account_name}. Disconnect that one first.")
     end
 
-    # Two banks at once would mix two accounts in one balance.
-    private def check_one_bank(books : Books, service : String) : Nil
-      return unless BankService::NAMES.has_key?(service)
-      other = books.bank_connection
+    # At Xero an account is a person. Several may see the same company, and one may see several.
+    private def same_company?(before : Connection, account : Provider::Account) : Bool
+      return before.account_id == account.id unless before.service == "xero" && (company = before.place_id)
+      account.places.try(&.any? { |place| place.id == company }) || false
+    end
+
+    # Two banks at once would mix two accounts in one balance. Entries go to one other place, so that it is clear which.
+    private def check_alone(books : Books, service : String) : Nil
+      other = books.bank_connection if BankService::NAMES.has_key?(service)
+      other = books.accounting_connection if AccountingService::NAMES.has_key?(service)
       Northstar.refuse("wrong_state", "#{other.account_name} is connected already. Disconnect it first.") if other && other.service != service
     end
 

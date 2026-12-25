@@ -26,6 +26,9 @@ module Northstar
       case service
       when "square"
         address, lasting = asking(service) { Square.address(state) }, LASTING
+      when "quickbooks", "xero"
+        Books.view(@member.org_id) { |books| check_alone(books, service) }
+        address, lasting = asking(service) { service == "xero" ? Xero.address(state) : QuickBooks.address(state) }, LASTING
       when "plaid"
         address, visit = asking(service) { visit("#{Letters.address}/connect?state=#{state}") }
         lasting = LASTING_AT_BANK
@@ -43,7 +46,7 @@ module Northstar
     # Whoever is locked out signs in again. Only when that access is over for good, it takes a new one.
     private def visit(back : String) : {String, Plaid::Visit}
       broken = Books.view(@member.org_id) do |books|
-        check_one_bank(books, "plaid")
+        check_alone(books, "plaid")
         found = books.connection("plaid")
         Northstar.refuse("wrong_state", "Your bank is connected already. Disconnect it first.") if found && !found.status.disconnected? && !found.status.broken?
         found if found && found.status.broken?

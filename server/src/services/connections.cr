@@ -6,7 +6,7 @@ module Northstar
     extend self
 
     # In the order in which they are offered.
-    NAMES = PaymentService::NAMES.merge(BankService::NAMES)
+    NAMES = PaymentService::NAMES.merge(BankService::NAMES).merge(AccountingService::NAMES)
 
     SECRET_CHANGED = "The server's own secret changed, so the keys cannot be read any more. Connect it again."
 
@@ -20,12 +20,14 @@ module Northstar
       Azu::Env.fetch?("#{service.upcase}_URL")
     end
 
-    # Square and Plaid need an app of whoever runs Northstar. PayPal and Mercury need one of the company itself.
+    # Square, Plaid, QuickBooks and Xero need an app of whoever runs Northstar. The others need something of the company itself.
     def offered?(service : String) : Bool
       case service
-      when "square" then Square.app? != nil
-      when "plaid"  then Plaid.app? != nil
-      else               true
+      when "square"     then Square.app? != nil
+      when "plaid"      then Plaid.app? != nil
+      when "quickbooks" then QuickBooks.app? != nil
+      when "xero"       then Xero.app? != nil
+      else                   true
       end
     end
 
@@ -42,9 +44,18 @@ module Northstar
       provider(org_id, connection).as(Bank)
     end
 
+    # The software that takes our entries, with keys that work now.
+    def accounting(org_id : Int64, connection : Connection) : AccountingProvider
+      provider(org_id, FreshKeys.of(org_id, connection)).as(AccountingProvider)
+    end
+
     # Reads the news of a service from now on. Belongs in the transaction that connects.
     def begin_reading(books : Books, connection : Connection) : Nil
-      connection.bank? ? BankSync.begin(books, connection) : ProviderSync.begin(books, connection)
+      case
+      when connection.bank?       then BankSync.begin(books, connection)
+      when connection.accounting? then EntryExport.begin(books, connection)
+      else                             ProviderSync.begin(books, connection)
+      end
     end
 
     def provider(org_id : Int64, connection : Connection) : Provider
@@ -54,11 +65,14 @@ module Northstar
     def provider(org_id : Int64, service : String, sealed_keys : String, place_id : String? = nil) : Provider
       keys = opened(org_id, service, sealed_keys)
       case service
-      when "square"  then Square.new(Square::Keys.from_json(keys), place_id)
-      when "paypal"  then PayPal.new(PayPal::Keys.from_json(keys))
-      when "plaid"   then Plaid.new(Plaid::Keys.from_json(keys), place_id)
-      when "mercury" then Mercury.new(Mercury::Keys.from_json(keys), place_id)
-      else                raise "Unknown service: #{service}"
+      when "square"     then Square.new(Square::Keys.from_json(keys), place_id)
+      when "paypal"     then PayPal.new(PayPal::Keys.from_json(keys))
+      when "plaid"      then Plaid.new(Plaid::Keys.from_json(keys), place_id)
+      when "mercury"    then Mercury.new(Mercury::Keys.from_json(keys), place_id)
+      when "quickbooks" then QuickBooks.new(QuickBooks::Keys.from_json(keys))
+      when "xero"       then Xero.new(Xero::Keys.from_json(keys), place_id)
+      when "netsuite"   then NetSuite.new(NetSuite::Keys.from_json(keys), place_id)
+      else                   raise "Unknown service: #{service}"
       end
     end
 
@@ -76,8 +90,13 @@ module Northstar
 
     # New keys for old ones, sealed.
     def renewed(org_id : Int64, connection : Connection) : String
-      keys = Square::Keys.from_json(opened(org_id, connection.service, sealed(connection)))
-      seal(org_id, connection.service, Square.renewed(keys))
+      keys = opened(org_id, connection.service, sealed(connection))
+      new_keys = case connection.service
+                 when "quickbooks" then QuickBooks.renewed(QuickBooks::Keys.from_json(keys))
+                 when "xero"       then Xero.renewed(Xero::Keys.from_json(keys))
+                 else                   Square.renewed(Square::Keys.from_json(keys))
+                 end
+      seal(org_id, connection.service, new_keys)
     end
 
     # Notes that a service does not let us in any more, and tells the owners. Nobody is told twice.
