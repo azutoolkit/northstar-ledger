@@ -11,6 +11,8 @@ module Northstar::Specs
     getter url : String
     # How many calls to answer with "overloaded" first.
     property failures = 0
+    # What happens before it answers.
+    property meanwhile : Proc(Nil)?
 
     def initialize
       @server = HTTP::Server.new do |context|
@@ -22,6 +24,7 @@ module Northstar::Specs
           context.response.status_code = 529
           next
         end
+        @meanwhile.try(&.call)
         context.response.content_type = "application/json"
         context.response.print(message(body))
       end

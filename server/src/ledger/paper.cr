@@ -23,9 +23,13 @@ module Northstar
       end
     end
 
-    # "7.25%"
     def tax_rate : String
-      whole, rest = tax_bps.divmod(100)
+      Paper.percent(tax_bps)
+    end
+
+    # "7.25%"
+    def self.percent(bps : Int32) : String
+      whole, rest = bps.divmod(100)
       "#{whole}#{".#{rest.to_s.rjust(2, '0').rstrip('0')}" if rest > 0}%"
     end
   end

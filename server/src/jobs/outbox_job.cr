@@ -19,6 +19,7 @@ module Northstar
       when LettingGo::KIND        then return Outbox.attend(work_id) { |item| LettingGo.perform(item) }
       when EntryExport::KIND      then return Outbox.attend(work_id) { |item| EntryExport.perform(item) }
       when ProviderSync::KIND     then return Outbox.attend(work_id) { |item| ProviderSync.perform(item) }
+      when SalesReading::KIND     then return Outbox.attend(work_id) { |item| SalesReading.perform(item) }
       end
       Outbox.perform(work_id) { |item| OutboxJob.carry_out(item) }
     end
