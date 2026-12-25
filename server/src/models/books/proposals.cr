@@ -46,14 +46,14 @@ module Northstar
         rationale: proposal.rationale, received_at: proposal.received_at, document: json(proposal.document),
         bank_last4: proposal.bank_last4, purchase_order: json(proposal.purchase_order), status: proposal.status.to_s,
         bank_verified_by: proposal.bank_verified_by, rejection: json(proposal.rejection),
-        decided_at: proposal.decided_at, bill_id: proposal.bill_id, revision: proposal.revision, added_by: proposal.added_by,
+        decided_at: proposal.decided_at, bill_id: proposal.bill_id, revision: proposal.revision, added_by: proposal.added_by, split: json(proposal.split),
       ).commit
       add_approvals(proposal)
     end
 
     def save_proposal(proposal : Proposal) : Nil
       update(:proposals, proposal.id).set(
-        amount_cents: proposal.amount, account: proposal.account, posting_date: proposal.posting_date,
+        amount_cents: proposal.amount, account: proposal.account, split: json(proposal.split), posting_date: proposal.posting_date,
         due_date: proposal.due_date, status: proposal.status.to_s, bank_verified_by: proposal.bank_verified_by,
         rejection: json(proposal.rejection), decided_at: proposal.decided_at, bill_id: proposal.bill_id,
         revision: proposal.revision,

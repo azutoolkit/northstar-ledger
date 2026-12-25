@@ -1,7 +1,6 @@
 import { accountOf } from "./accounts";
 import { isPeriodOpen } from "./calendar";
-import { type Bill, type Books, type Proposal, type ProposalTerms, type Vendor, findById, mayApprove } from "./books";
-import { type JournalLine, credit, debit } from "./journal";
+import { type Bill, type Books, type Proposal, type Vendor, findById, mayApprove } from "./books";
 import { type Cents, cents, formatMoney, sumBy } from "./money";
 import { differInForm, plainNumber } from "./names";
 import { newestFirst, placeOfBill } from "./order";
@@ -24,7 +23,8 @@ export type Doubt =
   | { readonly kind: "no_account"; readonly onFile: string }
   | { readonly kind: "similar_bill"; readonly bill: Bill }
   | { readonly kind: "similar_proposal"; readonly proposal: Proposal }
-  | { readonly kind: "similar_vendor"; readonly vendor: Vendor };
+  | { readonly kind: "similar_vendor"; readonly vendor: Vendor }
+  | { readonly kind: "split" };
 
 /** Why one person is not enough: the amount, a changed bank account, or many bills added by the one who approves. */
 export type SecondPerson = "amount" | "bank" | "own";
@@ -156,6 +156,7 @@ function findDoubts(books: Books, proposal: Proposal, isFirst: boolean): readonl
     ...(bill ? [{ kind: "similar_bill", bill } as const] : []),
     ...(other ? [{ kind: "similar_proposal", proposal: other } as const] : []),
     ...(lookalike ? [{ kind: "similar_vendor", vendor: lookalike } as const] : []),
+    ...(proposal.split ? [{ kind: "split" } as const] : []),
   ];
 }
 
@@ -172,7 +173,7 @@ function historyOf(count: number): string {
 function weighEvidence(proposal: Proposal, prior: readonly Bill[]): readonly Signal[] {
   const usual = median(prior.map((bill) => bill.amount));
   const inRange = usual > 0 && Math.abs(proposal.amount - usual) <= usual * USUAL_RANGE;
-  const usualAccount = prior[0]?.account;
+  const last = prior[0];
   const documentTotal = sumBy(proposal.document.lines, (line) => line.amount);
   const order = proposal.purchaseOrder;
   const isRecurring = prior.length >= FAMILIAR_BILLS && inRange;
@@ -195,9 +196,9 @@ function weighEvidence(proposal: Proposal, prior: readonly Bill[]): readonly Sig
     {
       id: "account",
       label: "Usual account",
-      detail: usualAccount ? `Last charged to ${accountOf(usualAccount).name}` : "No earlier account",
+      detail: last?.split ? "Last split over several accounts" : last ? `Last charged to ${accountOf(last.account).name}` : "No earlier account",
       weight: 20,
-      passed: usualAccount === proposal.account,
+      passed: last?.account === proposal.account && !last.split && !proposal.split,
     },
     {
       id: "expected",
@@ -252,9 +253,3 @@ export function assess(books: Books, proposal: Proposal): Assessment {
     secondPerson,
   };
 }
-
-/** The entry approving these terms would post. The preview and the posting both use this. */
-export const billLines = ({ account, amount }: Pick<ProposalTerms, "account" | "amount">): readonly JournalLine[] => [
-  debit(account, amount),
-  credit("2010", amount),
-];

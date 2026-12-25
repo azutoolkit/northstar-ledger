@@ -22,7 +22,7 @@ module Northstar
       checked BillFacts.new(
         vendor: clean(parsed.vendor), number: clean(parsed.number), bill_date: day(parsed.bill_date) || unreadable("date"),
         due_date: parsed.due_date.try { |date| day(date) }, amount: cents(parsed.total) || unreadable("total"),
-        lines: parsed.lines.map { |line| DocumentLine.new(description: clean(line.description), amount: cents(line.amount) || unreadable("lines")) },
+        lines: parsed.lines.map { |line| DocumentLine.new(description: clean(line.description), amount: cents(line.amount) || unreadable("lines"), account: line.account) },
         bank_last4: parsed.bank_last4.try { |digits| digits.gsub(/[^0-9]/, "")[-4..]? }, purchase_order: parsed.purchase_order.try { |order| clean(order).presence },
         account: parsed.account, summary: clean(parsed.summary),
       )

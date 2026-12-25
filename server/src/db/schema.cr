@@ -203,6 +203,7 @@ module Northstar
       text :proposal_id, null: true
       integer :revision
       boolean :opening, null: true
+      json :split, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end
@@ -215,6 +216,7 @@ module Northstar
       date :bill_date
       bigint :amount_cents
       text :account
+      json :split, null: true
       date :posting_date
       date :due_date
       text :summary

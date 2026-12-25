@@ -183,7 +183,10 @@ describe("what the server is held to", () => {
     const judged = steps.flatMap((step) => ("judged" in step && step.judged ? [step.judged] : []));
     expect(new Set(judged.flatMap(({ proposals }) => proposals.map(({ tier }) => tier)))).toEqual(new Set([1, 2, 3]));
     expect(new Set(judged.flatMap(({ proposals }) => proposals.map(({ secondPerson }) => secondPerson)))).toEqual(new Set([null, "amount", "bank", "own"]));
-    expect(new Set(judged.flatMap(({ proposals }) => proposals.flatMap(({ doubts }) => doubts)))).toEqual(new Set(["no_account"]));
+    expect(new Set(judged.flatMap(({ proposals }) => proposals.flatMap(({ doubts }) => doubts)))).toEqual(new Set(["no_account", "split"]));
+    const posted = steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "posted" && step.outcome.proposal.split ? [step.outcome.entry.lines.length] : []));
+    expect(posted.length).toBeGreaterThan(5);
+    expect(steps.some((step) => "error" in step && step.error.message === "The parts must come to the amount of the bill.")).toBe(true);
     expect(judged.some(({ bankLines }) => bankLines.some((line) => "exact" in line))).toBe(true);
     await expect(`${JSON.stringify({ walks })}\n`).toMatchFileSnapshot(WALKS);
   });

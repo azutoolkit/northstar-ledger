@@ -58,7 +58,7 @@ module Northstar
       DATABASE.insert.into(:bills).values(
         org_id: org_id, id: bill.id, vendor_id: bill.vendor_id, number: bill.number, bill_date: bill.bill_date,
         due_date: bill.due_date, amount_cents: bill.amount, paid_cents: bill.paid, account: bill.account,
-        voided: bill.voided, entry_id: bill.entry_id, proposal_id: bill.proposal_id, revision: bill.revision, opening: bill.opening,
+        voided: bill.voided, entry_id: bill.entry_id, proposal_id: bill.proposal_id, revision: bill.revision, opening: bill.opening, split: json(bill.split),
       ).commit
     end
 

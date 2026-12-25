@@ -3,7 +3,8 @@ import { type Books, amountDue } from "@/ledger/books";
 import type { Command } from "@/ledger/commands";
 import { type Invoice, type InvoiceTerms, invoiceDue } from "@/ledger/invoices";
 import { suggestMatch } from "@/ledger/matching";
-import { cents } from "@/ledger/money";
+import { type Cents, cents } from "@/ledger/money";
+import type { Part } from "@/ledger/splitting";
 import { TODAY } from "./clock";
 
 /** Small and repeatable (mulberry32). */
@@ -53,6 +54,12 @@ export class Walker {
     };
   }
 
+  private split(amount: Cents): readonly Part[] {
+    const first = Math.floor(amount * this.pick([0.25, 0.5, 0.5, 1]));
+    const [one, other] = [this.pick(["5010", "5050", "1510"] as const), this.pick(["5050", "5090", "5090", "2010"] as const)];
+    return [{ account: one, amount: cents(first) }, { account: other, amount: cents(amount - first + this.pick([0, 0, 0, 0, 1])) }];
+  }
+
   private onProposal(books: Books): Command {
     const pending = books.proposals.filter((proposal) => proposal.status === "PENDING");
     const proposal = this.pick(pending.length > 0 && this.chance(0.75) ? pending : books.proposals);
@@ -61,9 +68,11 @@ export class Walker {
     const roll = this.random();
     if (roll < 0.15) return { type: "reject", proposalId, revision, reason: this.pick(["Wrong company", "  Not ours ", " "]) };
     if (roll < 0.35) return { type: "undo", proposalId, revision };
+    const amount = cents(this.pick([proposal.amount, 0, 12_345, 5_000_01, 9_950_00]));
     const terms = this.chance(0.4)
       ? {
-          amount: cents(this.pick([proposal.amount, 0, 12_345, 5_000_01, 9_950_00])),
+          amount,
+          ...(this.chance(0.5) ? { split: this.split(amount) } : {}),
           account: this.pick([proposal.account, proposal.account, "5010", "1040", "2010"] as const),
           postingDate: this.pick([proposal.postingDate, TODAY, "2026-12-03", "2026-11-03", "2026-12-25"] as const),
           dueDate: proposal.dueDate,

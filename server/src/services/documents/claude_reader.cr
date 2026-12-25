@@ -23,6 +23,7 @@ module Northstar
       include JSON::Serializable
       getter description : String
       getter amount : String
+      getter account : String?
     end
 
     struct Answer
@@ -67,9 +68,11 @@ module Northstar
     ACCOUNT_CHOICES = Chart::ACCOUNTS.select { |account| Chart.billable?(account.code) }
 
     SCHEMA = begin
+      codes = [{type: "string", enum: ACCOUNT_CHOICES.map(&.code)}, {type: "null"}]
+      choices = ACCOUNT_CHOICES.join(", ") { |account| "#{account.code} #{account.name}" }
       line = {
-        type: "object", additionalProperties: false, required: %w[description amount],
-        properties: {description: text("What was charged"), amount: text("A decimal such as 1234.56, negative for a discount")},
+        type: "object", additionalProperties: false, required: %w[description amount account],
+        properties: {description: text("What was charged"), amount: text("A decimal such as 1234.56, negative for a discount"), account: {anyOf: codes, description: "What this line is for, from: #{choices}. Tax, shipping and discounts take the account of what they were charged on."}},
       }
       properties = {
         is_bill:        {type: "boolean", description: "True only for one bill or invoice addressed to a buyer, asking for payment"},
@@ -83,8 +86,8 @@ module Northstar
         bank_last4:     maybe("The last four digits of the vendor's bank account, if printed"),
         purchase_order: maybe("The buyer's order number, if printed"),
         account:        {
-          anyOf:       [{type: "string", enum: ACCOUNT_CHOICES.map(&.code)}, {type: "null"}],
-          description: "The best match: #{ACCOUNT_CHOICES.join(", ") { |account| "#{account.code} #{account.name}" }}",
+          anyOf:       codes,
+          description: "The best match for the whole bill: #{choices}",
         },
         summary: text("One plain sentence: what was bought"),
       }

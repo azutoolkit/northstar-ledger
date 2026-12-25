@@ -33,14 +33,18 @@ module Northstar
     private def checked(bill : BillFacts) : BillFacts
       clean = bill.copy_with(
         vendor: Documents::BillAnswer.clean(bill.vendor), number: Documents::BillAnswer.clean(bill.number), summary: Documents::BillAnswer.clean(bill.summary),
-        lines: bill.lines.map { |line| line.copy_with(description: Documents::BillAnswer.clean(line.description)) },
+        lines: bill.lines.map { |line| line.copy_with(description: Documents::BillAnswer.clean(line.description), account: known(line.account)) },
         purchase_order: bill.purchase_order.try { |order| Documents::BillAnswer.clean(order) },
         bank_last4: bill.bank_last4.try { |digits| digits.matches?(/\A[0-9]{4}\z/) ? digits : refuse("invalid_input", "bankLast4 is four digits.") },
-        account: bill.account.try { |code| Chart::BY_CODE.has_key?(code) ? code : refuse("invalid_input", "There is no such account.") },
+        account: known(bill.account),
       )
       Documents::BillAnswer.checked(clean)
     rescue ex : Documents::BillReader::Unusable
       refuse("invalid_input", ex.message.to_s)
+    end
+
+    private def known(account : String?) : String?
+      account.try { |code| Chart::BY_CODE.has_key?(code) ? code : refuse("invalid_input", "There is no such account.") }
     end
 
     private def refuse(code : String, message : String) : NoReturn

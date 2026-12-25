@@ -82,6 +82,12 @@ module Northstar
       ) ORDER BY payout.id
       SQL
 
+    MISSPLIT = <<-SQL
+      SELECT id FROM bills bill WHERE org_id = $1 AND split IS NOT NULL AND (
+        amount_cents <> (SELECT SUM((part ->> 'amount')::bigint) FROM jsonb_array_elements(split) part) OR account <> split #>> '{0,account}'
+      ) ORDER BY id
+      SQL
+
     # A line and the one that takes it back are the same amount, and cancel each other out or neither does.
     MISCANCELLED = <<-SQL
       SELECT taker.id FROM bank_lines taker JOIN bank_lines taken ON taken.org_id = taker.org_id AND taken.id = taker.takes_back
@@ -117,6 +123,7 @@ module Northstar
         next if balance == expected
         found << "#{Chart.find(account).name} is #{Money.format(balance)}, and its documents come to #{Money.format(expected)}"
       end
+      found.concat ids(MISSPLIT, org_id).map { |id| "The parts of bill #{id} do not come to its amount" }
       found.concat ids(MISPAID, org_id).map { |id| "Bill #{id} does not agree with its payments" }
       found.concat ids(MISSENT, org_id).map { |id| "Payment #{id} does not agree with what is in it" }
       found.concat ids(MISPAID_OUT, org_id).map { |id| "Payout #{id} does not agree with what is in it" }

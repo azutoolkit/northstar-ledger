@@ -8,7 +8,8 @@ import { useSession } from "@/data/session";
 import { useLedger, useOpened } from "@/data/use-ledger";
 import { type Books, type Proposal, findById, personName, vendorName } from "@/ledger/books";
 import { ZERO, formatMoney } from "@/ledger/money";
-import { type SecondPerson, assess, bankChangeOf, billLines, findStops } from "@/ledger/policy";
+import { type SecondPerson, assess, bankChangeOf, findStops } from "@/ledger/policy";
+import { billLines } from "@/ledger/splitting";
 import { type Action, useActions } from "@/features/command/actions";
 import { Facts, Section } from "@/features/shared/facts";
 import { dateTime, dueLabel, shortDate } from "@/features/shared/format";
@@ -74,7 +75,8 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
 
   const vendor = vendorName(books, proposal.vendorId);
   const vendorOnFile = findById(books.vendors, proposal.vendorId);
-  const live: Proposal = { ...proposal, ...draft.terms };
+  const { split: _split, ...whole } = proposal;
+  const live: Proposal = draft.terms ? { ...whole, ...draft.terms } : proposal;
   const assessment = assess(books, live);
   const duplicate = assessment.stops.find((stop) => stop.kind === "duplicate");
   const isBlocked = !draft.terms || draft.errors.postingDate !== undefined || findStops(books, bankConfirmed ? { ...live, bankVerifiedBy: actor.id } : live).length > 0;
@@ -205,7 +207,7 @@ function Review({ books, proposal, intent, onDone }: ReviewProps) {
 
       {!duplicate && (
         <Section title="What this will post" aside={<span className="text-muted">{shortDate(live.postingDate)}</span>}>
-          <JournalPreview caption="Journal entry this approval will post" lines={billLines({ account: live.account, amount: draft.terms?.amount ?? ZERO })} />
+          <JournalPreview caption="Journal entry this approval will post" lines={billLines(draft.terms ?? { account: draft.typed.account, amount: ZERO })} />
         </Section>
       )}
       <Evidence proposal={live} assessment={assessment} />

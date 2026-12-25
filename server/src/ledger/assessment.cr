@@ -25,6 +25,7 @@ module Northstar
       SimilarBill
       SimilarProposal
       SimilarVendor
+      Split
     end
 
     # Why one person is not enough: the amount, a changed bank account, or many bills added by the one who approves.
@@ -135,6 +136,7 @@ module Northstar
       doubts << Assessment::Doubt::SimilarBill if duplicate_of(proposal).nil? && @books.similar_bill?(proposal)
       doubts << Assessment::Doubt::SimilarProposal if @books.similar_proposal?(proposal)
       doubts << Assessment::Doubt::SimilarVendor if first && lookalike?(proposal.vendor_id)
+      doubts << Assessment::Doubt::Split if proposal.split
       doubts
     end
 
@@ -152,7 +154,7 @@ module Northstar
       {
         "history"  => familiar,
         "amount"   => usual,
-        "account"  => earlier.first?.try(&.account) == proposal.account,
+        "account"  => proposal.split.nil? && earlier.first?.try { |bill| bill.split.nil? && bill.account == proposal.account } || false,
         "expected" => order ? order.amount == proposal.amount : familiar && usual,
         "document" => proposal.document.lines.sum(&.amount) == proposal.amount,
       }.select { |_, passed| passed }.keys

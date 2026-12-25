@@ -11,6 +11,7 @@ import { entriesOf } from "@/ledger/journal";
 import { formatMoney } from "@/ledger/money";
 import { billPaymentLines } from "@/ledger/paying";
 import { reservedIn } from "@/ledger/payment-runs";
+import { partsOf } from "@/ledger/splitting";
 import { payableAccount } from "@/ledger/vendor-accounts";
 import { type Action, useActions } from "@/features/command/actions";
 import { EntryHistory } from "@/features/shared/entry-history";
@@ -86,7 +87,7 @@ export function BillDetails({ books, bill }: { readonly books: Books; readonly b
         items={[
           ["Bill date", longDate(bill.billDate)],
           ["Due date", longDate(bill.dueDate)],
-          ["Account", bill.opening ? "In the opening balances" : accountOf(bill.account).name],
+          [bill.split ? "Accounts" : "Account", bill.opening ? "In the opening balances" : partsOf(bill).map(({ account }) => accountOf(account).name).join(", ")],
           ["Amount", <Money key="amount" amount={bill.amount} />],
           ["Paid", <Money key="paid" amount={bill.paid} />],
           ...(bill.proposalId && !bill.voided

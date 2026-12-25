@@ -68,6 +68,64 @@ module Northstar::Specs
     end
   end
 
+  describe "A bill for several accounts" do
+    lines = ->(boxes : String?, chair : String?) do
+      [DocumentLine.new(description: "Boxes", amount: 45_000_i64, account: boxes), DocumentLine.new(description: "Chair", amount: 25_000_i64, account: chair), DocumentLine.new(description: "Discount", amount: -5_000_i64, account: chair)]
+    end
+    parts = [Part.new(account: "5050", amount: 45_000_i64), Part.new(account: "1510", amount: 20_000_i64)]
+    split = ->(one : Int32, other : Int32, account : String) { [{account: "5050", amount: one}, {account: account, amount: other}] }
+
+    it "is proposed for a new vendor when every line has an account, and never posts by itself" do
+      company = Company.new
+      proposal = arrive(company, facts(vendor: "Oak & Paper", lines: lines.call("5050", "1510")))
+      {proposal.status, proposal.account, proposal.split}.should eq({ProposalStatus::PENDING, "5050", parts})
+      judged(company, proposal.id).doubts.should contain(Assessment::Doubt::Split)
+      arrive(company, facts(vendor: "Pine & Paper", lines: lines.call("5050", "5050"))).split.should be_nil
+      arrive(company, facts(vendor: "Elm & Paper", lines: lines.call("5050", nil), account: "5010")).terms.should eq(ProposalTerms.new(amount: 65_000_i64, account: "5010", posting_date: Time.utc(2026, 12, 23), due_date: Time.utc(2027, 1, 22)))
+      arrive(company, facts(vendor: "Ash & Paper", amount: 65_001_i64, lines: lines.call("5050", "1510"))).split.should be_nil
+    end
+
+    it "keeps a vendor's usual account" do
+      arrive(Company.new, facts(lines: lines.call("5050", "1510"))).split.should be_nil
+    end
+
+    it "debits each account with its part, and is judged against the parts of the last one" do
+      company = Company.new
+      proposal = arrive(company, facts(vendor: "Oak & Paper", bank_last4: nil))
+      send = ->(body : Array(NamedTuple(account: String, amount: Int32)), revision : Int32) do
+        terms = {amount: 65_000, account: "5010", postingDate: "2026-12-23", dueDate: "2027-01-22", split: body}
+        JSON.parse(company.send("/v1/proposals/#{proposal.id}/approve", {revision: revision, terms: terms}).body)
+      end
+      {
+        split.call(45_000, 20_001, "1510") => "The parts must come to the amount of the bill.",
+        split.call(65_000, 0, "1510")      => "Each part must be above zero.",
+        split.call(45_000, 20_000, "2010") => "A bill cannot be charged to Accounts Payable.",
+      }.each { |body, told| send.call(body, 1)["error"]["message"].should eq(told) }
+      send.call(split.call(1, 1, "1510") * 11, 1)["error"]["message"].should eq("A bill can be split over at most 20 accounts.")
+
+      posted = send.call(split.call(45_000, 20_000, "1510"), 1)
+      posted["entry"]["lines"].as_a.map { |line| {line["account"], line["debit"], line["credit"]} }.should eq([{"5050", 45_000, 0}, {"1510", 20_000, 0}, {"2010", 0, 65_000}])
+      Books::CheckService.problems(company.org_id).should be_empty
+      again = arrive(company, facts(vendor: "Oak & Paper", number: "BF-91901", bank_last4: nil))
+      judged(company, again.id).passed.should_not contain("account")
+      expect_raises(Exception, "is posted") { Specs.sql("UPDATE bills SET split = NULL WHERE org_id = $1 AND split IS NOT NULL", company.org_id) }
+    end
+
+    it "loses an earlier approval when its parts change" do
+      company = Company.new
+      proposal = arrive(company, facts(vendor: "Oak & Paper", amount: 6_500_000_i64, bank_last4: nil))
+      terms = {amount: 6_500_000, account: "5050", postingDate: "2026-12-23", dueDate: "2027-01-22"}
+      approve = ->(actor : String, revision : Int32, first : Int32) do
+        body = {revision: revision, terms: terms.merge({split: split.call(first, 6_500_000 - first, "1510")})}
+        JSON.parse(company.send("/v1/proposals/#{proposal.id}/approve", body, actor: actor).body)
+      end
+      approve.call("tom", 1, 4_500_000)["kind"].should eq("awaiting_second")
+      changed = approve.call("elena", 2, 4_500_001)
+      {changed["kind"], changed["proposal"]["approvals"].as_a.map(&.["by"])}.should eq({"awaiting_second", ["elena"]})
+      approve.call("tom", 3, 4_500_001)["kind"].should eq("posted")
+    end
+  end
+
   describe "Changed bank details" do
     it "need two people at any amount, and go when the bill is taken back" do
       company = Company.new

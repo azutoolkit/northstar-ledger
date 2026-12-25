@@ -14,13 +14,13 @@ module Northstar
         posting_date: proposal.posting_date,
         source: Source.new(type: SourceType::BILL, id: bill_id),
         description: "#{vendor.name}, bill #{proposal.bill_number}",
-        lines: [JournalLine.debit(proposal.account, proposal.amount), JournalLine.credit("2010", proposal.amount)],
+        lines: proposal.terms.bill_lines,
         idempotency_key: bill_id,
       )
       @books.add_bill Bill.new(
         id: bill_id, vendor_id: vendor.id, number: proposal.bill_number, bill_date: proposal.bill_date,
         due_date: proposal.due_date, amount: proposal.amount, paid: 0_i64, account: proposal.account, voided: false,
-        entry_id: entry.id, proposal_id: proposal.id, revision: 1,
+        entry_id: entry.id, proposal_id: proposal.id, revision: 1, split: proposal.split,
       )
       decided = proposal.copy_with(status: status, decided_at: @now, bill_id: bill_id)
       @books.save_proposal(decided)

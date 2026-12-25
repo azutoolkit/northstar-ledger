@@ -68,10 +68,11 @@ export function callFor(command: Command): Call {
   }
 }
 
-/** Callers may pass a whole proposal as its own terms. Only the four that can be corrected are sent. */
-const termsOf = ({ amount, account, postingDate, dueDate }: NonNullable<Extract<Command, { type: "approve" }>["terms"]>) => ({
+/** Callers may pass a whole proposal as its own terms. Only what can be corrected is sent. */
+const termsOf = ({ amount, account, split, postingDate, dueDate }: NonNullable<Extract<Command, { type: "approve" }>["terms"]>) => ({
   amount,
   account,
+  ...(split ? { split } : {}),
   postingDate,
   dueDate,
 });

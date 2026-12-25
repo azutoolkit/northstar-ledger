@@ -1,4 +1,3 @@
-import { accountOf, isBillable } from "./accounts";
 import { type Bill, type Books, type Proposal, type ProposalTerms, type Vendor, findById, vendorName } from "./books";
 import { dateOf } from "./calendar";
 import { type CloseCommand, type CloseOutcome, lockMonth } from "./closing";
@@ -9,10 +8,11 @@ import { type MovementCommand, type MovementOutcome, applyMovementCommand } from
 import { MOST, ZERO } from "./money";
 import { reservedIn, whyReserved } from "./payment-runs";
 import { type BillCommand, type BillOutcome, applyBillCommand } from "./paying";
-import { bankChangeOf, billLines, findStops, whySecondPerson } from "./policy";
+import { bankChangeOf, findStops, whySecondPerson } from "./policy";
 import { type PaymentCommand, type PaymentOutcome, applyPaymentCommand } from "./releasing";
 import { type BankCommand, type BankOutcome, applyBankCommand } from "./reconciling";
 import { type Result, fail, ok } from "./result";
+import { billLines, sameCharge, settledCharge } from "./splitting";
 import type { Ref } from "./working-set";
 
 export type Command =
@@ -85,7 +85,7 @@ function pendingProposal(books: Books, id: string, revision: number): Result<Pro
 }
 
 const sameTerms = (a: ProposalTerms, b: ProposalTerms): boolean =>
-  a.amount === b.amount && a.account === b.account && a.postingDate === b.postingDate && a.dueDate === b.dueDate;
+  sameCharge(a, b) && a.postingDate === b.postingDate && a.dueDate === b.dueDate;
 
 /** Posts the bill's entry and records the bill. Shared by a person's approval and the automatic tier. */
 export function postBill(books: Books, proposal: Proposal, context: Context): Result<{ books: Books; bill: Bill; entry: JournalEntry }> {
@@ -113,6 +113,7 @@ export function postBill(books: Books, proposal: Proposal, context: Context): Re
     amount: proposal.amount,
     paid: ZERO,
     account: proposal.account,
+    ...(proposal.split ? { split: proposal.split } : {}),
     voided: false,
     entryId: entry.id,
     proposalId: proposal.id,
@@ -128,15 +129,17 @@ function approve(books: Books, command: Extract<Command, { type: "approve" }>, c
   const terms = command.terms ?? found.value;
   if (terms.amount <= 0) return fail("invalid_input", "The amount must be above zero.");
   if (terms.amount > MOST) return fail("invalid_input", "This is more than one bill can be for.");
-  if (!isBillable(terms.account)) return fail("invalid_input", `A bill cannot be charged to ${accountOf(terms.account).name}.`);
+  const charge = settledCharge(terms);
+  if (!charge.ok) return charge;
   if (terms.postingDate > dateOf(context.now)) return fail("invalid_input", "A bill cannot be posted in the future.");
-  const edited = !sameTerms(found.value, terms);
+  const { postingDate, dueDate } = terms;
+  const edited = !sameTerms(found.value, { ...charge.value, postingDate, dueDate });
+  const { split: _split, ...rest } = found.value;
   const proposal: Proposal = {
-    ...found.value,
-    amount: terms.amount,
-    account: terms.account,
-    postingDate: terms.postingDate,
-    dueDate: terms.dueDate,
+    ...rest,
+    ...charge.value,
+    postingDate,
+    dueDate,
     // An earlier approval was given for other terms, so it does not carry over.
     approvals: edited ? [] : found.value.approvals,
     revision: found.value.revision + 1,

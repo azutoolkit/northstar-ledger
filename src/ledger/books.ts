@@ -7,6 +7,7 @@ import type { Letterhead } from "./letterhead";
 import type { Movement, Payout } from "./payouts";
 import { type Cents, ZERO, subtract } from "./money";
 import type { PaymentRun, Way } from "./payment-runs";
+import type { Charge } from "./splitting";
 import type { VendorAccount } from "./vendor-accounts";
 
 export interface Person {
@@ -39,15 +40,13 @@ export interface BankChange {
   readonly proposalId: string;
 }
 
-export interface Bill {
+export interface Bill extends Charge {
   readonly id: string;
   readonly vendorId: string;
   readonly number: string;
   readonly billDate: IsoDate;
   readonly dueDate: IsoDate;
-  readonly amount: Cents;
   readonly paid: Cents;
-  readonly account: AccountCode;
   readonly voided: boolean;
   readonly entryId: string;
   readonly proposalId?: string;
@@ -57,9 +56,7 @@ export interface Bill {
 }
 
 /** The parts of a proposal a reviewer may correct. */
-export interface ProposalTerms {
-  readonly amount: Cents;
-  readonly account: AccountCode;
+export interface ProposalTerms extends Charge {
   readonly postingDate: IsoDate;
   readonly dueDate: IsoDate;
 }
@@ -81,7 +78,7 @@ export interface Proposal extends ProposalTerms {
   readonly receivedAt: string;
   readonly document: {
     readonly name: string;
-    readonly lines: readonly { readonly description: string; readonly amount: Cents }[];
+    readonly lines: readonly { readonly description: string; readonly amount: Cents; readonly account?: AccountCode }[];
     /** Set when the original can be opened. */
     readonly fileId?: string;
   };

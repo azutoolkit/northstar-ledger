@@ -106,6 +106,12 @@ export function DoubtNotice({ doubt, vendor }: { readonly doubt: Doubt; readonly
           <p>Only the kind of company differs. Check that this bill is really from {vendor.name}.</p>
         </Notice>
       );
+    case "split":
+      return (
+        <Notice tone="look" title="Split over several accounts">
+          <p>Look at the entry below. Edit the bill to change what each account takes.</p>
+        </Notice>
+      );
   }
 }
 

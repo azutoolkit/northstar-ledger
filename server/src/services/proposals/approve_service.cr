@@ -11,11 +11,11 @@ module Northstar
     def call(id : String, revision : Int32, terms : ProposalTerms?, bank_verified : Bool) : Proposals::ApproveResponse
       found = pending(id, revision)
       terms ||= found.terms
-      check_terms(terms)
+      terms = checked(terms)
       # An earlier approval was given for other terms, so it does not carry over.
       approvals = terms == found.terms ? found.approvals : [] of Decision
       proposal = found.copy_with(
-        amount: terms.amount, account: terms.account, posting_date: terms.posting_date, due_date: terms.due_date,
+        amount: terms.amount, account: terms.account, split: terms.split, posting_date: terms.posting_date, due_date: terms.due_date,
         approvals: approvals, revision: found.revision + 1,
         bank_verified_by: bank_verified && assessor.bank_change(found) ? @actor_id : found.bank_verified_by,
       )
@@ -32,13 +32,12 @@ module Northstar
       apply(proposal)
     end
 
-    private def check_terms(terms : ProposalTerms) : Nil
+    private def checked(terms : ProposalTerms) : ProposalTerms
       Northstar.refuse("invalid_input", "The amount must be above zero.") if terms.amount <= 0
       Northstar.refuse("invalid_input", "This is more than one bill can be for.") if terms.amount > Money::MOST
-      unless Chart.billable?(terms.account)
-        Northstar.refuse("invalid_input", "A bill cannot be charged to #{Chart.find(terms.account).name}.")
-      end
+      account, split = terms.settled
       Northstar.refuse("invalid_input", "A bill cannot be posted in the future.") if terms.posting_date > Dates.of(@now)
+      terms.copy_with(account: account, split: split)
     end
 
     # What must be resolved before anybody can approve.
