@@ -16,6 +16,7 @@ import { Drawer } from "@/ui/sheet";
 import { EmptyState } from "@/ui/states";
 import { PaymentDetails } from "./payment-details";
 import { PaymentStatusText } from "./payment-status";
+import { PlaidMoneyLine } from "./plaid-money";
 import { WAY_NAMES } from "./way-names";
 
 export function PaymentsScreen() {
@@ -36,6 +37,7 @@ function Payments({ books }: { readonly books: Books }) {
 
   return (
     <>
+      <PlaidMoneyLine books={books} />
       {runs.length === 0 ? (
         <EmptyState title="No payments yet" action={<Link href="/bills?pay=bills" className={BUTTON_LINK}>Pay bills</Link>}>
           Choose bills to pay together. They are listed here with what became of them.

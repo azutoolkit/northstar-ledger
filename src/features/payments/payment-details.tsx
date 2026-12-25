@@ -20,6 +20,7 @@ import { saveFile } from "@/ui/save-file";
 import { DrawerLayout } from "@/ui/sheet";
 import { useToasts } from "@/ui/toast";
 import { PaymentStatusText } from "./payment-status";
+import { PlaidNeed } from "./plaid-money";
 import { usePaymentCommands } from "./use-payment-commands";
 import { WAY_NAMES } from "./way-names";
 
@@ -31,6 +32,7 @@ interface PaymentDetailsProps {
 /** Exactly what leaves, to whom, and who agreed to it. */
 export function PaymentDetails({ books, run }: PaymentDetailsProps) {
   const { mayChange } = useLedger();
+  const isPartly = new Set(run.items.map(({ status }) => status)).size > 1;
   const isOpen = run.status === "PREPARED" || run.status === "RELEASED";
   return (
     <DrawerLayout title={`Payment ${run.number}`} subtitle={WAY_NAMES[run.way]} footer={mayChange && isOpen && <NextStep key={run.revision} books={books} run={run} />}>
@@ -48,22 +50,32 @@ export function PaymentDetails({ books, run }: PaymentDetailsProps) {
       />
       <Section title={run.items.length === 1 ? "Bill" : "Bills"}>
         <ul className="space-y-3">
-          {run.items.map((item) => <Item key={item.billId} books={books} item={item} />)}
+          {run.items.map((item) => <Item key={item.billId} books={books} item={item} isPartly={isPartly} />)}
         </ul>
       </Section>
     </DrawerLayout>
   );
 }
 
+const PARTLY = { OPEN: "Not sent yet", PAID: "Sent", DROPPED: "Called off, so the bill is still owed" } as const;
 const ITEM_WORDS = { RETURNED: "Came back, so the bill is owed again", REFUSED: "Refused, so the bill is still owed" } as const;
 
-function Item({ books, item: { billId, vendorId, number, last4, amount, status, reason } }: { readonly books: Books; readonly item: PaymentItem }) {
+interface ItemProps {
+  readonly books: Books;
+  readonly item: PaymentItem;
+  /** Not the same happened to all of them. */
+  readonly isPartly: boolean;
+}
+
+function Item({ books, item: { billId, vendorId, number, last4, amount, status, reason }, isPartly }: ItemProps) {
   return (
     <li className="flex items-baseline justify-between gap-4">
       <span className="min-w-0">
         <span className="block truncate">{vendorName(books, vendorId)}</span>
         <span className="block text-muted"><Link href={`/bills?bill=${billId}`} className={linkStyle}>Bill {number}</Link>, to {maskedAccount(last4)}</span>
-        {(status === "RETURNED" || status === "REFUSED") && <span className="block text-pretty text-stop">{ITEM_WORDS[status]}{reason ? `: ${reason}` : ""}</span>}
+        {status === "RETURNED" || status === "REFUSED"
+          ? <span className="block text-pretty text-stop">{ITEM_WORDS[status]}{reason ? `: ${reason}` : ""}</span>
+          : isPartly && <span className="block text-muted">{PARTLY[status]}</span>}
       </span>
       <Money amount={amount} />
     </li>
@@ -75,7 +87,17 @@ function NextStep({ books, run }: PaymentDetailsProps) {
   if (isCancelling) return <Cancelling run={run} onBack={() => setCancelling(false)} />;
   const cancel = <Button variant="ghost" onClick={() => setCancelling(true)}>{run.status === "RELEASED" && run.way === "FILE" ? "Not used" : "Cancel payment"}</Button>;
   if (run.status === "PREPARED") return <Release books={books} run={run} cancel={cancel} />;
-  return run.way === "FILE" ? <Uploaded books={books} run={run} cancel={cancel} /> : <div className="flex justify-end">{cancel}</div>;
+  return run.way === "FILE" ? <Uploaded books={books} run={run} cancel={cancel} /> : <Sending run={run} cancel={cancel} />;
+}
+
+/** Nobody has to do anything while all goes well. */
+function Sending({ run, cancel }: { readonly run: PaymentRun; readonly cancel: ReactNode }) {
+  return (
+    <div className="space-y-3">
+      <p className={run.trouble ? "text-pretty text-stop" : "text-pretty text-muted"}>{run.trouble ?? "What is open leaves by itself as soon as there is enough money at Plaid. You can close this."}</p>
+      <div className="flex justify-end">{cancel}</div>
+    </div>
+  );
 }
 
 interface StepProps extends PaymentDetailsProps {
@@ -98,7 +120,7 @@ function Release({ books, run, cancel }: StepProps) {
         ? totalOf(run) > books.policy.dualApprovalAbove
           ? `Above ${limit}, so somebody else has to release it too.`
           : `With what you released alone in the last 24 hours this is above ${limit}, so somebody else has to release it too.`
-        : `Check the vendors and amounts. ${run.way === "FILE" ? "Then the file can go to your bank." : "Then the money leaves."}`;
+        : `Check the vendors and amounts. ${run.way === "FILE" ? "Then the file can go to your bank." : "Nobody can take this back once it is sent."}`;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     send({ type: "release_payments", runId: run.id, revision: run.revision }, twoStep ? code.trim() : undefined);
@@ -107,6 +129,7 @@ function Release({ books, run, cancel }: StepProps) {
   return (
     <form noValidate onSubmit={submit} className="space-y-3">
       <p className={moved ? "text-pretty text-stop" : "text-pretty text-muted"}>{why}</p>
+      {run.way === "PLAID" && !moved && <PlaidNeed books={books} amount={totalOf(run)} />}
       {twoStep && mayRelease && (
         <Field label="Code from your authenticator app">
           {({ className, ...control }) => (
@@ -178,7 +201,9 @@ function Cancelling({ run, onBack }: { readonly run: PaymentRun; readonly onBack
       <p className={mayBeOut ? "text-pretty text-stop" : "text-pretty text-muted"}>
         {mayBeOut
           ? "If your bank has the file, it pays anyway, and these bills could be paid twice. Go on only if nobody uploaded it."
-          : "Nothing is sent, and its bills can be paid again."}
+          : run.status === "RELEASED"
+            ? "What was sent stays sent. The rest is called off and can be paid again. Money that moved to Plaid stays there for later payments."
+            : "Nothing is sent, and its bills can be paid again."}
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="ghost" onClick={onBack}>Back</Button>

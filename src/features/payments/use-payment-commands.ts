@@ -12,7 +12,7 @@ function sentence({ did, run: { number, status } }: PaymentOutcome): string | nu
     case "release_payments":
       return status === "RELEASED" ? `Payment ${number} released` : `You released payment ${number}. It needs a second person.`;
     case "cancel_payments":
-      return `Payment ${number} cancelled. Its bills can be paid again.`;
+      return status === "SENT" ? `The rest of payment ${number} is called off` : `Payment ${number} cancelled. Its bills can be paid again.`;
     case "confirm_file":
       return `Payment ${number} was sent. Its bills are paid.`;
   }

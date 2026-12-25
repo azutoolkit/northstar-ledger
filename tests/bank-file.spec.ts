@@ -1,32 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { type Page, expect, test } from "@playwright/test";
 import { codeFor } from "./authenticator";
-import { enterOffice } from "./office";
-import { ON_SERVER, drawer, expectAccessible, openRow } from "./support";
+import { bringBill, confirmBank, enterOffice } from "./office";
+import { ON_SERVER, drawer, expectAccessible } from "./support";
 
 const PASSWORD = "a long enough password";
 /** Checking a password is slow on purpose. */
 const HASHING = { timeout: 15_000 };
-
-const now = new Date();
-const firstDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
-const dayBefore = new Date(Date.parse(firstDay) - 86_400_000).toISOString().slice(0, 10);
-
-/** The quickest way to a bill: one that was open when the books began. */
-async function bringBill(page: Page): Promise<void> {
-  await page.goto("/opening");
-  await page.getByLabel("First month").selectOption(firstDay);
-  await page.getByLabel("Bank balance").fill("700.00");
-  await page.getByRole("button", { name: "Add a bill" }).click();
-  const bill = page.getByRole("group", { name: "Bill 1" });
-  await bill.getByLabel("Vendor").fill("Pine Supply");
-  await bill.getByLabel("Number").fill("77");
-  await bill.getByLabel("Date").fill(dayBefore);
-  await bill.getByLabel("Due").fill(dayBefore);
-  await bill.getByLabel("Still owed").fill("700.00");
-  await page.getByRole("button", { name: "Post opening balances" }).click();
-  await expect(page.getByText("These books begin on")).toBeVisible();
-}
 
 async function useAuthenticator(page: Page): Promise<string> {
   await page.goto("/settings");
@@ -46,17 +26,7 @@ test("a company sets up its bank file and releases a payment with a code", async
   await enterOffice(page);
   await bringBill(page);
 
-  await page.goto("/bills");
-  const sheet = await openRow(page, "Pine Supply", "77");
-  await sheet.getByRole("button", { name: "Enter bank details" }).click();
-  await sheet.getByLabel("Routing number").fill("011401533");
-  await sheet.getByLabel("Account number").fill("9988770042");
-  await sheet.getByRole("button", { name: "Save bank details" }).click();
-  // Nobody else may approve here, so whoever entered it calls the vendor.
-  await sheet.getByRole("button", { name: "Confirm bank details" }).click();
-  await sheet.getByLabel(/^Account number/).fill("9988770042");
-  await sheet.getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(sheet.getByText(/^Confirmed by/)).toBeVisible();
+  await confirmBank(page);
 
   await page.goto("/settings");
   await page.getByRole("button", { name: "Set up the bank file" }).click();

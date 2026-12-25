@@ -46,8 +46,9 @@ module Northstar
       @deposits.look
       @follow.read
       available = @follow.balance
-      @deposits.call(available)
-      @follow.balance if pay(available)
+      asked = @deposits.call(available)
+      # What comes counts from now on, or this would look like too little.
+      @follow.balance if pay(available) || asked
       Books.change(@org_id) { |books| tell(books) }
       Books.view(@org_id, &.plaid_runs).empty? ? QUIET : WAITING
     end

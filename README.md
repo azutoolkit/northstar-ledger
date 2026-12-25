@@ -64,8 +64,18 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - An invoice is a draft until it is finalized: then it gets the next number, posts to receivables and cannot be edited.
   Corrections are credit notes, a reversed payment or, while nothing is paid, voiding it.
 - A payment waits in AR Clearing, or AP Clearing for bills, until a bank line is matched to it. Nobody can pay or credit more than is owed.
-- Payments to vendors are made at the bank and written down here, whole or in part. Nothing here sends money. One can be taken
-  back until it is matched to the bank.
+- A payment to a vendor that was made elsewhere is written down on the bill, whole or in part. It can be taken back until it is
+  matched to the bank.
+- **Pay bills** pays up to 100 bills together, with a file for the company's own bank (NACHA) or through Plaid. Nothing leaves
+  before somebody releases it, with a code if they use an authenticator app. Above the limit for bills it takes a second person,
+  and what one person released alone within a day counts together. **Payments** lists what became of each.
+- A vendor is paid only on bank details that somebody else confirmed, by calling the vendor and typing the number again. They have to
+  end like the account on the vendor's approved bills. If they change, payments that wait stop.
+- A bill in a payment that waits cannot be paid in any other way. One that comes back is owed again, and the owners get a mail.
+- A bank file always holds the same, however often it is downloaded. Its bills count as paid once somebody says that it was
+  uploaded. This also works in the browser alone, with made-up numbers.
+- Plaid pays from money that lies there, account 1015. What is missing moves from the bank first, which takes about four business
+  days. This needs the server, and works for one company only: the one of whoever runs it.
 - Open invoices always add up to Accounts Receivable, and open bills to Accounts Payable.
 - A bank line is matched to payments on their way, to open invoices or bills (one line can pay several, and may leave the last
   one partly paid) or to an account such as bank fees. It settles by itself only when one payment has that exact amount.

@@ -56,6 +56,7 @@ module Northstar
       rest(run_id, bill_id)
       run, item = open_item(run_id, bill_id) || return
       save(run, item.copy_with(status: PaymentItemStatus::REFUSED, reason: reason))
+      tell(run, bill_id)
     end
 
     # The money lies at Plaid again, and the bill is owed again.
@@ -74,6 +75,15 @@ module Northstar
       store(bill, bill.paid - payment.amount)
       @books.save_return(payment.copy_with(returned_on: Dates.of(@now)))
       save(run, item.copy_with(status: PaymentItemStatus::RETURNED, reason: reason || "Plaid gave no reason."))
+      tell(run, bill.id)
+    end
+
+    # The owners, and whoever released it: they believe that this bill is paid.
+    private def tell(run : PaymentRun, bill_id : String) : Nil
+      @books.people.each do |person|
+        next unless person.owner? || run.releases.any?(&.by.==(person.id))
+        Outbox.add(@books.org_id, Mailing::KIND, "unpaid-#{run.id}-#{bill_id}-#{person.id}", {letter: "unpaid", personId: person.id, runId: run.id, billId: bill_id})
+      end
     end
 
     private def open_item(run_id : String, bill_id : String) : {PaymentRun, PaymentItem}?

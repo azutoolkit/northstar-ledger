@@ -26,9 +26,11 @@ module Northstar
       end
     end
 
-    # What the payments that wait need, less what is there and what comes.
-    def call(available : Cents) : Nil
-      missing(available).each { |run, deposit| ask(run, deposit) }
+    # What the payments that wait need, less what is there and what comes. Answers whether anything was asked for.
+    def call(available : Cents) : Bool
+      deposits = missing(available)
+      deposits.each { |run, deposit| ask(run, deposit) }
+      !deposits.empty?
     end
 
     private def missing(available : Cents) : Array({PaymentRun, PlaidDepositRow})

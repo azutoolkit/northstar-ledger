@@ -17,6 +17,7 @@ import { Button } from "@/ui/button";
 import { cx } from "@/ui/cx";
 import { Segmented } from "@/ui/field";
 import { DrawerLayout } from "@/ui/sheet";
+import { PlaidNeed } from "./plaid-money";
 import { usePaymentCommands } from "./use-payment-commands";
 import { WAY_NAMES } from "./way-names";
 
@@ -75,6 +76,7 @@ export function PayBills({ books, first }: PayBillsProps) {
         </p>
         <Button variant="primary" className="shrink-0" disabled={!isRight || payments.length > MOST_PAYMENTS} onClick={prepare}>Prepare payment</Button>
       </div>
+      {way === "PLAID" && total > 0 && <PlaidNeed books={books} amount={total} />}
       {payments.length > MOST_PAYMENTS && <p className="text-stop">Pay at most {MOST_PAYMENTS} bills at once.</p>}
     </div>
   );

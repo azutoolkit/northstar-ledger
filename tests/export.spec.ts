@@ -66,7 +66,7 @@ test("entries go to QuickBooks, and one it refuses waits for somebody", async ({
   await expect(page.getByLabel(/^Accounts Receivable/).getByRole("option", { name: "Accounts Receivable (A/R): Its lines need a customer in QuickBooks" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Start export" })).toBeDisabled();
   await expectAccessibleInBothThemes(page);
-  await createMissing(page, 25, "QuickBooks");
+  await createMissing(page, 26, "QuickBooks");
   await expect(page.getByLabel(/^Accounts Receivable/)).toHaveValue(/^new-/);
 
   await page.request.get(`http://127.0.0.1:4182/close?company=${company}&closed=yes`);
@@ -109,7 +109,7 @@ test("Xero asks for which company these books are", async ({ page }) => {
   await card(page, "Xero").getByRole("button", { name: "Use this company" }).click();
   await card(page, "Xero").getByRole("link", { name: "See the accounting export" }).click();
   await expect(page.getByText("Xero is connected to Marsh Bakery.")).toBeVisible();
-  await createMissing(page, 26, "Xero");
+  await createMissing(page, 27, "Xero");
   await page.getByRole("button", { name: "Start export" }).click();
   await expect(page.getByText("The one entry is in Xero")).toBeVisible(SOON);
 });

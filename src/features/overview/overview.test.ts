@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NOW, TODAY } from "@/data/clock";
+import { paymentBooks } from "@/data/payment-books";
 import { sampleBooks } from "@/data/seed";
 import { serviceBooks } from "@/data/service-books";
 import { takenBackBooks } from "@/data/taken-back-books";
@@ -96,8 +97,24 @@ describe("what needs attention", () => {
     expect(found(workingSet(only, NOW))).toHaveLength(1);
   });
 
+  it("tells of payments until their bills are paid another way", () => {
+    const paying = paymentBooks();
+    const found = (of: Books) => concerns(of).filter(({ href }) => href.startsWith("/payments")).map(({ title, isStop = false }) => [title, isStop]);
+    // Those bills are in another payment again.
+    expect(found(paying)).toEqual([["1 payment waits to be released", false]]);
+    const failed = { ...paying, paymentRuns: paying.paymentRuns.filter(({ id }) => id === "run-came-back") };
+    expect(found(failed)).toEqual([["1 payment came back", true], ["1 payment was refused", true]]);
+    const settled = { ...failed, bills: paying.bills.map((bill) => ({ ...bill, paid: bill.amount })) };
+    expect(found(settled)).toEqual([]);
+    const [released] = paying.paymentRuns.filter(({ way, status }) => way === "FILE" && status === "RELEASED");
+    if (!released?.payOn) throw new Error("No file is waiting");
+    expect(found({ ...paying, paymentRuns: [{ ...released, payOn: TODAY }] })).toEqual([["1 bank file was not confirmed", false]]);
+    const plaid = { available: cents(5_00), arriving: ZERO, checkedAt: NOW, difference: cents(-5_00) };
+    expect(found({ ...paying, plaid, paymentRuns: [{ ...released, way: "PLAID", trouble: "Refused" }] })).toEqual([["1 payment does not go out", true], ["Plaid and these books disagree", true]]);
+  });
+
   it("is nothing when nothing waits", () => {
-    expect(concerns({ ...books, proposals: [], invoices: [], bills: [], bankLines: [], cardBatches: [], billPayments: [], balances: {} })).toEqual([]);
+    expect(concerns({ ...books, proposals: [], invoices: [], bills: [], bankLines: [], cardBatches: [], billPayments: [], vendorAccounts: [], balances: {} })).toEqual([]);
   });
 });
 

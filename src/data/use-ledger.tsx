@@ -7,6 +7,7 @@ import { type ReactNode, createContext, useCallback, useContext, useLayoutEffect
 import { type Books, type Slice, findById } from "@/ledger/books";
 import { type Command, type Outcome, applyCommand, subjectOf } from "@/ledger/commands";
 import type { History } from "@/ledger/history";
+import { isLeavingNow } from "@/ledger/payment-runs";
 import { type Result, fail, ok } from "@/ledger/result";
 import { type Ref, withMore } from "@/ledger/working-set";
 import { type LedgerClient, type Request, Unreachable } from "./client";
@@ -16,7 +17,7 @@ import { SignedOut } from "./server";
 export const BOOKS_KEY = ["books"] as const;
 /** How often to look again while the server is still busy with something it was given. */
 const WHILE_WORKING_MS = 1500;
-const isWorking = ({ documents, matching }: Books): boolean => matching === true || documents.some((document) => document.status === "RECEIVED");
+const isWorking = (books: Books): boolean => books.matching === true || books.documents.some((document) => document.status === "RECEIVED") || isLeavingNow(books);
 const COMMAND_KEY = ["command"] as const;
 /** What the last few commands were about stays at hand, so Undo works after the list has moved on. */
 const SUBJECTS_AT_HAND = 6;

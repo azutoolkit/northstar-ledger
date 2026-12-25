@@ -155,6 +155,26 @@ module Northstar::Specs
         ledger.balances.should eq({"Accounts Receivable (Northstar)" => 1400, "Another income" => -1400})
       end
 
+      it "wait while an account that is new here has none there, and hold up no other" do
+        shop = Exporting.new(ledger).connect
+        shop.start
+        shop.work
+        sql "DELETE FROM export_accounts WHERE org_id = $1 AND account = '1015'", shop.office.org_id
+        trouble = -> { Books.view(shop.office.org_id) { |books| Exports::Trouble.of(books).try(&.unmatched) } }
+        trouble.call.should be_nil
+        Books.change(shop.office.org_id) do |books|
+          Transfers::MoveService.new(books, Transfers::FollowService::AGENT, books.now).call(Connections::PlaidTransfer::Moved.new("sweep-1", shop.today, 500_i64, "pending", nil))
+        end
+        shop.add_invoice("i2", price: 700)
+        shop.work
+        ledger.balances.has_key?("Money at Plaid (Northstar)").should be_false
+        ledger.balances["Accounts Receivable (Northstar)"].should eq shop.ours["Accounts Receivable (Northstar)"]
+        trouble.call.should eq 1
+        shop.match({"1015" => ledger.accounts.find!(&.name.==("Money at Plaid (Northstar)")).id})[0].should eq 200
+        shop.work
+        {ledger.balances, trouble.call}.should eq({shop.ours, nil})
+      end
+
       it "that may be there already stay with the accounts they were sent to" do
         shop = Exporting.new(ledger).connect
         shop.start

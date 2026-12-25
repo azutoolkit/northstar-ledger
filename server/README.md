@@ -179,17 +179,40 @@ after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new o
   `accesses_ending` until Plaid confirms the end, and the worker asks every hour. A token of Mercury has to be deleted at Mercury.
 - `PAYMENTS_SANDBOX=true` means the sandboxes of Plaid and Mercury too.
 
+**Paying vendors.** `POST /v1/payment-runs` prepares a payment, and `/release`, `/cancel` and `/confirm` follow. They are commands, and
+the code of an authenticator app comes in the header `X-Northstar-Code`, because a command keeps what it was sent.
+
+- *Bank details* (`/v1/vendors/:id/account`) are no command, for the same reason. Numbers are sealed, and only the last four
+  digits leave the server. Confirming takes the whole number, with five tries in 15 minutes.
+- *A bank file* is written when a payment is released, for the next banking day, and kept sealed. An owner sets it up with the
+  numbers their bank gives them (`/v1/bank-file`). Banks differ, so ask yours to test one before it is used.
+- *Plaid Transfer* pays from money at Plaid that belongs to whoever has the Plaid account. So it is for one company, whose number is
+  in `PLAID_TRANSFER_COMPANY`: `northstar companies` lists them. Before that works,
+  - apply for Transfer at Plaid, which takes a contract of its own,
+  - ask Plaid to turn on `/transfer/migrate_account`, which lets a vendor be paid by account number, and
+  - tell your bank to let Plaid collect money from your account. Plaid gives you the originator ID.
+- *Nothing is paid twice.* The worker writes each payment down before it asks Plaid. A permission makes one payment, however often
+  it is used, and one without an answer is looked for first. After an hour nothing is sent again by itself: the
+  payment is given up if Plaid does not know it, and somebody may prepare it again. A bill is in one open payment at most, which
+  PostgreSQL guards.
+- Money moves from the bank to Plaid once for each payment. If it does not arrive, a person has to look.
+- The worker asks Plaid what is new every two minutes while something is open, and every half hour otherwise. No webhook is
+  needed. A payment that comes back days later puts its bill back. Money moved in Plaid's dashboard is written down. Payments made
+  and fees taken there are not, and show as a difference on the page after a day.
+- *Not tried with a real bank or a real Plaid account yet.* Send one small payment first. `PAYMENTS_SANDBOX=true` asks Plaid's sandbox.
+
 **Accounting export.** One way: entries go out, nothing comes in. One of QuickBooks Online, Xero and NetSuite at a time.
 
 - *QuickBooks* and *Xero* are one click. Whoever runs this server registers an application at each (`QUICKBOOKS_APP_ID`,
   `QUICKBOOKS_APP_SECRET`, `XERO_APP_ID`, `XERO_APP_SECRET`) with `NORTHSTAR_URL/connect` as redirect URL. *NetSuite* takes a
   certificate made here, for one company. Its private key never leaves the server, and it ends after two years: owners get a mail
   30 days before. Only addresses at `suitetalk.api.netsuite.com` are asked.
-- Each of the 28 accounts gets one there, and an owner starts the export with a first month. That can later only move to an
+- Each account gets one there, and an owner starts the export with a first month. That can later only move to an
   earlier one. Opening balances stay out unless somebody asks for them. Accounts that need a customer, a vendor or a bank
   statement there cannot be chosen, with the reason beside them. Books there must be in US dollars.
 - *Each entry goes once.* It is written down in `exported_entries` before it is asked for, and carries a mark there. If an
   answer is lost, the worker first looks for the mark, ten minutes later, and sends again only if it is not there.
+- Entries that need an account without a counterpart, such as one that a new version brings, wait until somebody chooses it.
 - *A refused entry waits* with the reason, and later ones go on. After 25 refusals in a row there is a pause of five minutes.
   `POST /v1/export/retry` sends it again. Dates are never moved. An entry that takes back another waits for that one, and both go
   to the same accounts.

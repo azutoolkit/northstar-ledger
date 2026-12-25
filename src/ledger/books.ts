@@ -127,6 +127,8 @@ export interface IncomingDocument {
 export interface ExportTrouble {
   readonly service: "quickbooks" | "xero" | "netsuite";
   readonly refused: number;
+  /** Entries that wait because one of their accounts has no counterpart there. */
+  readonly unmatched?: number;
   readonly broken: boolean;
   /** When its certificate ends, if that is soon. */
   readonly endsOn?: IsoDate;

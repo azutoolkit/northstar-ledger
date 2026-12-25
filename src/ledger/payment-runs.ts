@@ -1,6 +1,6 @@
 import { type Books, type Decision, type Vendor, findById, mayApprove } from "./books";
 import type { IsoDate } from "./calendar";
-import { type Cents, add, sumBy } from "./money";
+import { type Cents, ZERO, add, cents, sumBy } from "./money";
 import { payableAccount } from "./vendor-accounts";
 
 /** How money leaves: in a file the company brings to its bank, or through Plaid. */
@@ -56,6 +56,23 @@ export const whyReserved = ({ number }: PaymentRun): string => `This bill is in 
 /** Vendors whose bank details changed after the payment was prepared. */
 export const movedVendors = (books: Books, run: PaymentRun): readonly Vendor[] =>
   run.items.filter((item) => item.status === "OPEN" && payableAccount(books, item.vendorId)?.id !== item.accountId).flatMap((item) => findById(books.vendors, item.vendorId) ?? []);
+
+const openAmount = ({ items }: PaymentRun): Cents => sumBy(items.filter(({ status }) => status === "OPEN"), ({ amount }) => amount);
+
+const leavingPlaid = ({ paymentRuns }: Books): Cents => sumBy(paymentRuns.filter(({ way, status }) => way === "PLAID" && status === "RELEASED"), openAmount);
+
+/** What has to move from the bank to Plaid before this much more can be paid from there. Null while nobody knows what lies there. */
+export function missingAtPlaid(books: Books, amount: Cents): Cents | null {
+  if (!books.plaid) return null;
+  const { available, arriving } = books.plaid;
+  return cents(Math.min(amount, Math.max(ZERO, add(leavingPlaid(books), amount) - available - arriving)));
+}
+
+/** Whether a payment leaves within minutes, and not when more money has arrived. */
+export const isLeavingNow = ({ paymentRuns, plaid }: Books): boolean =>
+  paymentRuns.some(
+    ({ way, status, trouble, items }) => way === "PLAID" && status === "RELEASED" && !trouble && items.some((item) => item.status === "OPEN" && (!plaid || item.amount <= plaid.available)),
+  );
 
 const HOURS_TOGETHER = 24;
 

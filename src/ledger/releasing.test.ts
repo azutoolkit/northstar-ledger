@@ -10,7 +10,7 @@ import { type Command, applyCommand } from "./commands";
 import { balanceOf } from "./journal";
 import { suggestMatch } from "./matching";
 import { type Cents, cents } from "./money";
-import { needsSecond, totalOf } from "./payment-runs";
+import { isLeavingNow, missingAtPlaid, needsSecond, totalOf } from "./payment-runs";
 import { workingSet } from "./working-set";
 
 const HOUR = 3_600_000;
@@ -155,5 +155,29 @@ describe("a payment through Plaid", () => {
     expect(suggestMatch(books, line)).toEqual({ match, isExact: true, reason: "Plaid's number is on this line" });
     const other = { ...line, description: "ACH DEBIT" };
     expect(suggestMatch({ ...books, bankLines: books.bankLines.map((one) => (one === line ? other : one)) }, other)).toBeNull();
+  });
+});
+
+describe("money for payments through Plaid", () => {
+  const [half] = paymentBooks().paymentRuns.filter(({ id }) => id === "run-half");
+  if (!half) throw new Error("The payment is missing");
+  const open = totalOf({ items: half.items.filter(({ status }) => status === "OPEN") });
+  const holding = (available: number, arriving = 0): Books => ({
+    ...paymentBooks(), paymentRuns: [half], plaid: { available: cents(available), arriving: cents(arriving), checkedAt: NOW },
+  });
+
+  it("is what others do not need, and what comes counts already", () => {
+    const enough = open + 100_00;
+    expect(missingAtPlaid(holding(enough), cents(100_00))).toBe(0);
+    expect(missingAtPlaid(holding(enough - 1), cents(100_00))).toBe(1);
+    expect(missingAtPlaid(holding(0, enough - 1), cents(100_00))).toBe(1);
+    // What others still miss is theirs to bring.
+    expect(missingAtPlaid(holding(0), cents(100_00))).toBe(100_00);
+    expect(missingAtPlaid({ ...paymentBooks(), paymentRuns: [half] }, cents(100_00))).toBeNull();
+  });
+
+  it("leaves now when there is enough of it, and nothing is wrong", () => {
+    expect([holding(open), holding(open - 1), holding(0, open)].map(isLeavingNow)).toEqual([true, false, false]);
+    expect(isLeavingNow({ ...holding(open), paymentRuns: [{ ...half, trouble: "Refused" }] })).toBe(false);
   });
 });

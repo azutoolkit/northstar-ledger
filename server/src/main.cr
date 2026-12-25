@@ -9,6 +9,7 @@ module Northstar::Main
       migrate  Bring the database up to date, as the role in MIGRATION_DATABASE_URL
       check    Compare every organization's journal with its documents
       company:create NAME OWNER EMAIL  Make a company and invite its owner by email
+      companies                        List the companies with their numbers, for PLAID_TRANSFER_COMPANY
       link EMAIL                       Print a link to choose a password, when mail does not arrive
     TEXT
 
@@ -20,6 +21,7 @@ module Northstar::Main
     when "check"   then check
     when "company:create"
       arguments.size == 4 ? create_company(arguments[1], arguments[2], arguments[3]) : misused
+    when "companies" then list_companies
     when "link"
       arguments.size == 2 ? print_link(arguments[1]) : misused
     else
@@ -38,7 +40,12 @@ module Northstar::Main
   private def self.create_company(name : String, owner : String, email : String) : Int32
     org_id, person_id = Companies::CreateService.new.call(name, owner, email)
     Accounts.send_link(org_id, person_id)
-    puts "#{name} is ready. `northstar work` sends #{owner} an invitation."
+    puts "#{name} is ready, as number #{org_id}. `northstar work` sends #{owner} an invitation."
+    0
+  end
+
+  private def self.list_companies : Int32
+    DATABASE.with_connection(&.query_all("SELECT id, name FROM organizations ORDER BY id", as: {Int64, String})).each { |id, name| puts "#{id}  #{name}" }
     0
   end
 

@@ -80,6 +80,13 @@ module Northstar::Specs
       PLAID.sweeps.last
     end
 
+    # What would go out now: the subject, and whether it leads to the payment.
+    def mails : Array({String, Bool})
+      inputs = DATABASE.with_connection(&.query_all("SELECT input::text FROM job_outbox WHERE org_id = $1 AND kind = 'mail' AND input->>'letter' = 'unpaid' ORDER BY id", org_id, as: String))
+      Books.view(org_id) { |books| inputs.compact_map { |input| Letters.new(books).write(JSON.parse(input)) } }
+        .map { |mail| {mail.subject, mail.text.to_s.includes?("/payments?payment=run")} }
+    end
+
     def problems : Array(String)
       Books::CheckService.problems(org_id)
     end
@@ -105,6 +112,7 @@ module Northstar::Specs
         company.pay
         company.work.should eq Transfers::RunService::WAITING
         {company.deposit.amount, company.deposit.description, PLAID.payments.size}.should eq({-800_00, "NS1", 0})
+        {company.run.trouble, Books.view(company.org_id, &.plaid_money).try(&.arriving)}.should eq({nil, 800_00})
         company.balances.should eq [800_00, -800_00, -800_00, 0]
         2.times { company.later(1.day) }
         PLAID.become(company.deposit, "settled")
@@ -226,6 +234,7 @@ module Northstar::Specs
         item = company.run.items.first
         {item.status, item.reason, company.bill("fern").paid, company.run.status}.should eq({PaymentItemStatus::RETURNED, "No account or unable to locate account", 0, PaymentRunStatus::SENT})
         company.balances.should eq [-300_00, -500_00, 0, 0]
+        company.mails.should eq [{"A payment to Fern came back", true}]
         company.pay(%w[fern], "again")
         company.work
         {company.items("again"), company.bill("fern").paid}.should eq({["PAID"], 500_00})
@@ -241,6 +250,11 @@ module Northstar::Specs
         PLAID.meanwhile = nil
         {company.items, company.run.items.first.reason, company.run.status}.should eq({["REFUSED", "PAID"], "Plaid finds this payment too risky.", PaymentRunStatus::SENT})
         company.bill("fern").paid.should eq 0
+        company.mails.should eq [{"A payment to Fern was not made", true}]
+        # Somebody pays it another way before the mail goes out.
+        company.books { |books| books.save_bill(company.bill("fern").copy_with(paid: 500_00_i64)) }
+        company.mails.should be_empty
+        company.books { |books| books.save_bill(company.bill("fern").copy_with(paid: 0_i64)) }
       end
     end
 
