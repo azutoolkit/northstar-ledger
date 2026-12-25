@@ -115,6 +115,7 @@ const idsIn = (slice: Slice, rows: readonly Row[]) => Object.fromEntries(rows.ma
 
 const HISTORIES: readonly History[] = [
   { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" }, { list: "vendorCredits" },
+  { list: "bills", show: "all", vendorId: "brightline" }, { list: "bills", show: "paid", vendorId: "brightline" }, { list: "vendorCredits", vendorId: "tidewater" }, { list: "invoices", customerId: "parallel" },
 ];
 const SPANS = ["2026-09", "2026-12", "2026-Q4", "2026", "2027", "2026-10-10_2026-11-17"].flatMap((key) => readSpan(key) ?? []);
 const AGED_DAYS: readonly IsoDate[] = ["2026-10-31", "2026-11-30", "2026-12-15", "2026-12-22", TODAY];

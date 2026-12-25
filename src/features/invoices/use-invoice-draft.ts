@@ -51,8 +51,12 @@ const USUAL: AccountCode = "4010";
 
 const blankItem = (): TypedItem => ({ key: crypto.randomUUID(), description: "", quantity: "1", unitPrice: "", account: USUAL });
 
-const blank = (): Typed => ({
-  invoiceId: crypto.randomUUID(), customerId: "", issueDate: today(), dueDate: addDays(today(), 30), taxed: true, items: [blankItem()],
+const USUAL_TERMS = 30;
+
+const termsOf = (books: Books, customerId: string): number => findById(books.customers, customerId)?.termsDays ?? USUAL_TERMS;
+
+const blank = (books: Books, customerId = ""): Typed => ({
+  invoiceId: crypto.randomUUID(), customerId, issueDate: today(), dueDate: addDays(today(), termsOf(books, customerId)), taxed: true, items: [blankItem()],
 });
 
 const typedFrom = (invoice: Invoice): Typed => ({
@@ -126,9 +130,10 @@ function read(books: Books, typed: Typed): { terms: InvoiceTerms | null; errors:
 const contentOf = ({ customerId, issueDate, dueDate, taxed, items }: Typed): string =>
   JSON.stringify([customerId, issueDate, dueDate, taxed, items.map(({ description, quantity, unitPrice, account }) => [description, quantity, unitPrice, account])]);
 
-export function useInvoiceDraft(books: Books, invoice: Invoice | undefined) {
-  const slot = invoice ? `${invoice.id}-${invoice.revision}` : NEW_INVOICE;
-  const [original, setOriginal] = useState<Typed>(() => (invoice ? typedFrom(invoice) : blank()));
+/** A new invoice may be started for one customer. What is typed for them is kept apart from one for anybody. */
+export function useInvoiceDraft(books: Books, invoice: Invoice | undefined, startWith?: string) {
+  const slot = invoice ? `${invoice.id}-${invoice.revision}` : `${NEW_INVOICE}-${startWith ?? ""}`;
+  const [original, setOriginal] = useState<Typed>(() => (invoice ? typedFrom(invoice) : blank(books, startWith)));
   const [typed, setTyped] = useState<Typed>(() => {
     const kept = unsaved.get(slot);
     // The new invoice that was being typed exists by now: this is the next one.
@@ -152,7 +157,7 @@ export function useInvoiceDraft(books: Books, invoice: Invoice | undefined) {
     set: (fields: Partial<Pick<Typed, "issueDate" | "dueDate" | "taxed">>) => change({ ...typed, ...fields }),
     /** Each customer has terms of their own, so the due date follows. */
     /** Somebody added a moment ago is not in the books yet, so their terms are given. */
-    setCustomer: (customerId: string, termsDays = findById(books.customers, customerId)?.termsDays ?? 30) =>
+    setCustomer: (customerId: string, termsDays = termsOf(books, customerId)) =>
       change({ ...typed, customerId, ...(isIsoDate(typed.issueDate) ? { dueDate: addDays(typed.issueDate, termsDays) } : {}) }),
     setItem: (key: string, fields: Partial<Omit<TypedItem, "key">>) =>
       change({ ...typed, items: typed.items.map((item) => (item.key === key ? { ...item, ...fields } : item)) }),
@@ -160,7 +165,7 @@ export function useInvoiceDraft(books: Books, invoice: Invoice | undefined) {
     removeItem: (key: string) => change({ ...typed, items: typed.items.filter((item) => item.key !== key) }),
     discard: () => {
       unsaved.delete(slot);
-      const fresh = invoice ? original : blank();
+      const fresh = invoice ? original : blank(books, startWith);
       setOriginal(fresh);
       setTyped(fresh);
     },

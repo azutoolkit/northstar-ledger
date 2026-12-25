@@ -11,9 +11,9 @@ export const PAGE_SIZE = 50;
 /** A list that goes back to the first day, newest first. */
 export type History =
   | { readonly list: "entries"; readonly account?: AccountCode }
-  | { readonly list: "bills"; readonly show: "all" | "paid" }
-  | { readonly list: "invoices" }
-  | { readonly list: "vendorCredits" }
+  | { readonly list: "bills"; readonly show: "all" | "paid"; readonly vendorId?: string }
+  | { readonly list: "invoices"; readonly customerId?: string }
+  | { readonly list: "vendorCredits"; readonly vendorId?: string }
   /** The lines that are matched. */
   | { readonly list: "bankLines" };
 
@@ -27,12 +27,15 @@ interface Lists {
 
 type Listing = { readonly [List in keyof Lists]: (books: Slice, history: Extract<History, { list: List }>) => readonly Lists[List][] };
 
+/** One vendor or customer, or everybody. */
+const isOf = (wanted: string | undefined, id: string): boolean => wanted === undefined || wanted === id;
+
 const ROWS: Listing = {
   entries: (books, { account }) => (account ? books.journal.filter((entry) => entry.lines.some((line) => line.account === account)) : books.journal),
-  bills: (books, { show }) => (show === "all" ? books.bills : books.bills.filter((bill) => !bill.voided && amountDue(bill) === 0)),
-  invoices: (books) => books.invoices.filter((invoice) => !isDiscarded(invoice)),
+  bills: (books, { show, vendorId }) => books.bills.filter((bill) => (show === "all" || (!bill.voided && amountDue(bill) === 0)) && isOf(vendorId, bill.vendorId)),
+  invoices: (books, { customerId }) => books.invoices.filter((invoice) => !isDiscarded(invoice) && isOf(customerId, invoice.customerId)),
   bankLines: (books) => books.bankLines.filter((line) => line.match),
-  vendorCredits: (books) => books.vendorCredits,
+  vendorCredits: (books, { vendorId }) => books.vendorCredits.filter((credit) => isOf(vendorId, credit.vendorId)),
 };
 
 const PLACES: { readonly [List in keyof Lists]: (item: Lists[List]) => Place } = {

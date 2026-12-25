@@ -32,6 +32,7 @@ export function CreditDetails({ books, credit }: { readonly books: Books; readon
       </div>
       <Facts
         items={[
+          ["Vendor", <Link key="vendor" href={`/vendors/${encodeURIComponent(credit.vendorId)}`} className={linkStyle}>{vendorName(books, credit.vendorId)}</Link>],
           ["Dated", longDate(credit.on)],
           ["Reason", credit.reason],
           [credit.split ? "Accounts" : "Account", partsOf(credit).map(({ account }) => accountName(books.accounts, account)).join(", ")],

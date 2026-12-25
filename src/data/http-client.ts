@@ -123,6 +123,8 @@ export function pathOf(history: History, after?: string): string {
   const query = new URLSearchParams({
     ...(history.list === "entries" && history.account ? { account: history.account } : {}),
     ...(history.list === "bills" ? { show: history.show } : {}),
+    ...("vendorId" in history && history.vendorId !== undefined ? { vendor: history.vendorId } : {}),
+    ...(history.list === "invoices" && history.customerId !== undefined ? { customer: history.customerId } : {}),
     ...(after === undefined ? {} : { after }),
   });
   const path = `/v1/${history.list === "entries" ? "entries" : PATHS[history.list]}`;

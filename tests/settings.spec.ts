@@ -54,29 +54,6 @@ test("a new customer is added while writing their invoice", async ({ page }) => 
   await expect.poll(async () => (await savedBooks(page))?.customers.some(({ name }) => name === "Harbor Inn")).toBe(true);
 });
 
-test("settings are in the sidebar, and a customer's new terms count for the next invoice", async ({ page }) => {
-  await enterSample(page);
-  await page.goto("/");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
-  const customer = { id: "juniper", name: "Juniper Hotels" };
-  await page.getByRole("button", { name: `Change ${customer.name}` }).click();
-  await page.getByLabel("Email, for invoices and reminders").fill("nobody");
-  await page.getByLabel("Days to pay").fill("10");
-  await page.getByRole("listitem").getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("This is not an email address.")).toBeVisible();
-  await expectAccessible(page);
-  await page.getByLabel("Email, for invoices and reminders").fill("Pay@Desk.example");
-  await page.getByRole("listitem").getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("10 days to pay, pay@desk.example")).toBeVisible();
-  await expect.poll(async () => (await savedBooks(page))?.customers.find(({ id }) => id === customer.id)).toEqual({ id: customer.id, name: customer.name, termsDays: 10, email: "pay@desk.example", address: "Accounts payable\n1200 Harbor Avenue\nPortland, OR 97209" });
-
-  await page.goto("/invoices?invoice=new");
-  await drawer(page).getByLabel("Customer").selectOption({ label: customer.name });
-  await expect(drawer(page).getByLabel("Due date")).toHaveValue("2027-01-03");
-});
-
 test.describe("with accounts", () => {
   test.skip(!ON_SERVER, "The browser keeps no accounts.");
   test.slow();
@@ -84,7 +61,7 @@ test.describe("with accounts", () => {
   test("an owner invites a viewer, who can look and change nothing", async ({ page, browser }) => {
     const office = openOffice();
     await join(page, office.email);
-    await page.goto("/settings");
+    await page.goto("/settings/people");
     await page.getByRole("button", { name: "Invite somebody" }).click();
     const email = `tom-${crypto.randomUUID()}@office.example`;
     await page.getByLabel("Name", { exact: true }).fill("Tom Lind");
@@ -99,7 +76,11 @@ test.describe("with accounts", () => {
     await expect(tom.getByRole("heading", { level: 1, name: "Invoices" })).toBeVisible();
     await expect(tom.getByRole("button", { name: "New invoice" })).toHaveCount(0);
     await expect(tom.getByRole("button", { name: "Upload a contract" })).toHaveCount(0);
-    await tom.goto("/settings");
+    await tom.goto("/customers");
+    await expect(tom.getByText("No customers yet")).toBeVisible();
+    await tom.goto("/vendors");
+    await expect(tom.getByText("No vendors yet")).toBeVisible();
+    await tom.goto("/settings/people");
     await expect(tom.getByText("Tom Lind (you)")).toBeVisible();
     await expect(tom.getByRole("button", { name: "Invite somebody" })).toHaveCount(0);
 
@@ -134,6 +115,7 @@ test.describe("with accounts", () => {
     await expect(page.getByText("Company name saved")).toBeVisible();
     await expect(page.getByRole("complementary").getByText("Marsh & Sons")).toBeVisible();
 
+    await page.goto("/settings/people");
     await page.getByRole("button", { name: "Invite somebody" }).click();
     const email = `tom-${crypto.randomUUID()}@office.example`;
     await page.getByLabel("Name", { exact: true }).fill("Tom");
@@ -145,20 +127,22 @@ test.describe("with accounts", () => {
     const tom = await other(browser, email);
     await tom.goto("/settings");
     await expect(tom.getByLabel(/^Name, also on reminders/)).toBeDisabled();
+    await tom.goto("/settings/account");
     await tom.getByRole("button", { name: "Change name" }).click();
     await tom.getByLabel("Your name").fill("ada marsh");
     await tom.getByRole("button", { name: "Save name" }).click();
     await expect(tom.getByText(/is or was called ada marsh/)).toBeVisible();
     await tom.getByLabel("Your name").fill("Tom Lind");
     await tom.getByRole("button", { name: "Save name" }).click();
-    await expect(tom.getByText("Tom Lind (you)")).toBeVisible();
     await expect(tom.getByRole("complementary").getByText("Tom Lind")).toBeVisible();
+    await tom.goto("/settings/people");
+    await expect(tom.getByText("Tom Lind (you)")).toBeVisible();
   });
 
   test("codes from an app protect an account, and a recovery code opens it once", async ({ page, browser }) => {
     const office = openOffice();
     await join(page, office.email);
-    await page.goto("/settings");
+    await page.goto("/settings/account");
     await page.getByRole("button", { name: "Turn on" }).click();
     await expect(page.getByRole("img", { name: /QR code/ })).toBeVisible();
     await expectAccessible(page);
@@ -199,7 +183,7 @@ test.describe("with accounts", () => {
     await elsewhere.getByRole("button", { name: "Sign in" }).click();
     await expect(elsewhere.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible(HASHING);
 
-    await page.goto("/settings");
+    await page.goto("/settings/account");
     await page.getByRole("button", { name: "Change password" }).click();
     await page.getByLabel("Your password now").fill(PASSWORD);
     await page.getByLabel(/^New password/).fill("another long password");
@@ -212,20 +196,65 @@ test.describe("with accounts", () => {
   });
 });
 
+const TABS = [
+  { path: "/settings", tab: "General", shows: "Post without a person up to" },
+  { path: "/settings/invoices", tab: "Invoices", shows: "Your address" },
+  { path: "/settings/connections", tab: "Connections", shows: "A sample company has nothing to connect|Connections need the server" },
+  { path: "/settings/people", tab: "People", shows: "you invite people here" },
+  { path: "/settings/account", tab: "Your account", shows: "you change your name and password here" },
+] as const;
+
+test("every part of the settings is a tab with an address of its own", async ({ page }) => {
+  await enterSample(page);
+  await page.goto("/settings");
+  const tabs = page.getByRole("navigation", { name: "Settings" });
+  for (const { path, tab, shows } of TABS) {
+    await tabs.getByRole("link", { name: tab }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(tabs.getByRole("link", { name: tab })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("main").getByText(new RegExp(shows)).first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+  }
+  await page.goBack();
+  await expect(tabs.getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
+
+  await actAs(page, "Tom");
+  for (const { tab } of TABS) await expect(tabs.getByRole("link", { name: tab })).toBeVisible();
+  await tabs.getByRole("link", { name: "Connections" }).click();
+  await expect(page.getByRole("heading", { name: "Connections" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Paying vendors" })).toHaveCount(0);
+  await tabs.getByRole("link", { name: "Invoices" }).click();
+  await expect(page.getByRole("article", { name: "Invoice 1001" })).toBeVisible();
+  await expect(page.getByLabel("Your address")).toHaveCount(0);
+});
+
+test("links in mails that were sent before still arrive", async ({ page }) => {
+  await enterSample(page);
+  for (const part of ["connections", "bank", "accounting"]) {
+    await page.goto(`/settings#${part}`);
+    await expect(page).toHaveURL(new RegExp(`/settings/connections#${part}$`));
+    await page.goto("/overview");
+  }
+});
+
+test("on a phone the tab on show is in sight", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await enterSample(page);
+  await page.goto("/settings/account");
+  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Your account" })).toBeInViewport({ ratio: 1 });
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`settings are accessible, ${colorScheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
-    if (ON_SERVER) {
-      await join(page, openOffice().email);
-      await page.goto("/settings");
-      await page.getByRole("button", { name: "Invite somebody" }).click();
-      await page.getByRole("button", { name: "Change name" }).click();
-      await expect(page.getByLabel("Role of Ada Marsh")).toBeVisible();
-    } else {
-      await enterSample(page);
-      await page.goto("/settings");
+    if (ON_SERVER) await join(page, openOffice().email);
+    for (const { path } of TABS) {
+      await page.goto(path);
+      await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
+      await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0);
+      if (ON_SERVER && path.endsWith("people")) await page.getByRole("button", { name: "Invite somebody" }).click();
+      if (ON_SERVER && path.endsWith("/account")) await page.getByRole("button", { name: "Change name" }).click();
+      await expectAccessible(page);
     }
-    await expect(page.getByLabel("Post without a person up to")).toBeVisible();
-    await expectAccessible(page);
   });
 }

@@ -19,10 +19,12 @@ const kindName = (kind: AccountKind): string => (kind === "CHECKING" ? "Checking
 interface VendorBankProps {
   readonly books: Books;
   readonly vendor: Vendor;
+  /** What it stands in: a section of a drawer, or a group of a page. */
+  readonly frame?: typeof Section;
 }
 
 /** Where a vendor is paid. Whoever enters it is not who confirms it, because a false account is how bills are stolen. */
-export function VendorBank({ books, vendor }: VendorBankProps) {
+export function VendorBank({ books, vendor, frame: Frame = Section }: VendorBankProps) {
   const work = useWork();
   const { actor } = useSession();
   const { show } = useToasts();
@@ -44,7 +46,7 @@ export function VendorBank({ books, vendor }: VendorBankProps) {
   const mustBeSomebodyElse = waiting?.enteredBy === actor.id && books.people.filter(mayApprove).length > 1;
 
   return (
-    <Section title="Bank details">
+    <Frame title="Bank details">
       <div className="space-y-5">
         {paid && (
           <div>
@@ -89,7 +91,7 @@ export function VendorBank({ books, vendor }: VendorBankProps) {
           </div>
         )}
       </div>
-    </Section>
+    </Frame>
   );
 }
 

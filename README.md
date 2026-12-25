@@ -27,7 +27,7 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - A duplicate can only be rejected. A closed period needs another posting date, and no bill is posted ahead of time.
 - A bill can be split over up to 20 accounts, and the parts have to come to its total. It is never posted automatically, and
   changing the parts takes back earlier approvals.
-- **Accounts**, under **Settings**, is the company's own list. An owner adds accounts, renames any and retires those not in use. The
+- **Accounts** is the company's own list. An owner adds accounts, renames any and retires those not in use. The
   first digit of the number says what an account is: 1 asset, 2 liability, 3 equity, 4 revenue, 5 to 9 expense. Number and kind never
   change, because statements of closed months would change with them. A retired account keeps its past and cannot be chosen, and
   one that nothing names can be removed. The accounts Northstar posts to by itself can only be renamed.
@@ -41,7 +41,10 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - A bill that names no bank account, that looks like one already recorded, waiting or rejected, or whose vendor differs from
   a known one only in being an LLC or an Inc. never posts by itself. Neither does one whose usual account was retired. The screen says why.
 - In the sample, up to 1,000.00 with a score of 90 or more is posted automatically, and above 10,000.00 two people must
-  approve. **Settings** changes both, and what a customer has agreed to: days to pay, and the email for reminders.
+  approve. **Settings** changes both.
+- **Customers** and **Vendors** list what is open with each, and how much of it is late. A customer's page has their address, email
+  and days to pay, which count for new invoices, and all their invoices. A vendor's page has their bank details, and all their
+  bills and credits. A vendor's name never changes, because bills are recognized by it.
 - **Overview** shows where the company stands: cash, what is owed, what needs attention, the next 30 days, the last months, and
   the switches for what happens without a person. The cash ahead assumes that everybody pays on the day it is due, and leaves
   out late invoices and undecided bills. What is left over in a month is no profit: stock is an asset here, and using it is
@@ -113,7 +116,8 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 ## Keys
 
 `J` `K` move, `Enter` opens, `A` approves, `E` edits, `R` rejects, `Z` undoes. On an invoice, `P` records a payment, `C`
-credits it and `S` sends it; `N` starts a new one. `M` matches a bank line. `0` to `8` change screen, `Cmd` or `Ctrl` + `K` searches, `?` lists them all.
+credits it and `S` sends it; `N` starts a new one. `M` matches a bank line. `0` to `9`, `V` (vendors) and `U` (customers)
+change screen, `Cmd` or `Ctrl` + `K` searches, `?` lists them all.
 
 ## Structure
 
@@ -122,7 +126,7 @@ credits it and `S` sends it; `N` starts a new one. `M` matches a bank line. `0` 
 | `src/ledger` | The rules, as pure functions | nothing |
 | `src/ui` | Buttons, sheets, toasts and theme | nothing |
 | `src/data` | The client, sample books and hooks | `ledger` |
-| `src/features` | Queue, ledger, bills, invoices, bank, close, settings, signing in, command palette, shell | all of the above |
+| `src/features` | Queue, ledger, accounts, bills, vendors, invoices, customers, bank, close, settings, signing in, command palette, shell | all of the above |
 | `src/app` | Routes | features |
 
 ESLint enforces the table and refuses `any`.

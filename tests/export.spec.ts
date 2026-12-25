@@ -16,7 +16,7 @@ async function expectAccessibleInBothThemes(page: Page): Promise<void> {
 const SOON = { timeout: 20_000 };
 
 async function connectAt(page: Page, service: "QuickBooks" | "Xero"): Promise<string> {
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   await card(page, service).getByRole("button", { name: `Connect ${service}` }).click();
   const code = new URL((await page.getByRole("link", { name: "Allow" }).getAttribute("href")) ?? "").searchParams.get("code") ?? "";
   await page.getByRole("link", { name: "Allow" }).click();
@@ -88,7 +88,7 @@ test("entries go to QuickBooks, and one it refuses waits for somebody", async ({
   await expect(page.getByText("Entries go to these accounts from now on")).toBeVisible();
   await expect(page.getByRole("button", { name: "Change accounts" })).toBeVisible();
 
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   await expect(card(page, "Xero")).toHaveCount(0);
   await card(page, "QuickBooks").getByRole("button", { name: "Disconnect QuickBooks" }).click();
   await expect(card(page, "QuickBooks")).toContainText("the export goes on where it stopped");
@@ -103,7 +103,7 @@ test("Xero asks for which company these books are", async ({ page }) => {
   await enterOffice(page);
   await finalizeInvoice(page);
   await connectAt(page, "Xero");
-  await expect(page).toHaveURL(/\/settings#accounting$/);
+  await expect(page).toHaveURL(/\/settings\/connections#accounting$/);
   await card(page, "Xero").getByLabel("Which company are these books for?").selectOption("Marsh Bakery");
   await expectAccessibleInBothThemes(page);
   await card(page, "Xero").getByRole("button", { name: "Use this company" }).click();
@@ -120,7 +120,7 @@ test("NetSuite is connected in steps, with a certificate from here", async ({ pa
   test.slow();
   await enterOffice(page);
   await finalizeInvoice(page);
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   const netsuite = card(page, "NetSuite");
   await netsuite.getByRole("button", { name: "Connect NetSuite" }).click();
   const [download] = await Promise.all([page.waitForEvent("download"), netsuite.getByRole("button", { name: "Download certificate" }).click()]);

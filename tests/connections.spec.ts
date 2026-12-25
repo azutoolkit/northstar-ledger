@@ -13,14 +13,14 @@ async function expectAccessibleInBothThemes(page: Page): Promise<void> {
 
 test("a sample company says that a real one could connect", async ({ page }) => {
   await enterSample(page);
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   await expect(page.getByText(ON_SERVER ? "A sample company has nothing to connect." : "Connections need the server.")).toBeVisible();
 });
 
 test("Square is connected with one click, and a location", async ({ page }) => {
   test.skip(!ON_SERVER);
   await enterOffice(page);
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   await card(page, "Square").getByRole("button", { name: "Connect" }).click();
   // Back without having allowed it.
   await page.getByRole("link", { name: "Deny" }).click();
@@ -31,7 +31,7 @@ test("Square is connected with one click, and a location", async ({ page }) => {
 
   await card(page, "Square").getByRole("button", { name: "Connect" }).click();
   await page.getByRole("link", { name: "Allow" }).click();
-  await expect(page).toHaveURL(/\/settings#connections$/);
+  await expect(page).toHaveURL(/\/settings\/connections#connections$/);
   await expectAccessibleInBothThemes(page);
   await card(page, "Square").getByLabel("Which location are these books for?").selectOption("Harbor Market");
   await card(page, "Square").getByRole("button", { name: "Use this location" }).click();
@@ -47,7 +47,7 @@ test("Square is connected with one click, and a location", async ({ page }) => {
 test("a bank account is connected on the bank's own page, and brings its lines", async ({ page }) => {
   test.skip(!ON_SERVER);
   await enterOffice(page);
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   await card(page, "Bank account").getByRole("button", { name: "Connect your bank" }).click();
   // Back without having signed in.
   await page.getByRole("link", { name: "Leave" }).click();
@@ -56,7 +56,7 @@ test("a bank account is connected on the bank's own page, and brings its lines",
 
   await card(page, "Bank account").getByRole("button", { name: "Connect your bank" }).click();
   await page.getByRole("link", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/settings#bank$/);
+  await expect(page).toHaveURL(/\/settings\/connections#bank$/);
   const bank = card(page, "Bank account");
   await bank.getByLabel("Which account are these books for?").selectOption("Checking, ending in 0000");
   await expectAccessibleInBothThemes(page);
@@ -85,7 +85,7 @@ test("a bank account is connected on the bank's own page, and brings its lines",
 test("Mercury is connected with a token, and what it takes back needs attention", async ({ page }) => {
   test.skip(!ON_SERVER);
   await enterOffice(page);
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   const mercury = card(page, "Mercury");
   await mercury.getByRole("button", { name: "Connect Mercury" }).click();
   await expectAccessibleInBothThemes(page);
@@ -109,7 +109,7 @@ test("Mercury is connected with a token, and what it takes back needs attention"
   await expect(row(page, "ACH CREDIT HARBOR INN")).toHaveCount(0);
 
   await page.request.get(`http://127.0.0.1:4181/take-back?token=${token}`);
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   await mercury.getByRole("button", { name: "Update now" }).click();
   await expect(page.getByText("Up to date", { exact: true })).toBeVisible();
   await page.goto("/overview");
@@ -120,7 +120,7 @@ test("Mercury is connected with a token, and what it takes back needs attention"
 test("PayPal is connected with the keys of an app", async ({ page }) => {
   test.skip(!ON_SERVER);
   await enterOffice(page);
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   await card(page, "PayPal").getByRole("button", { name: "Connect" }).click();
   await expectAccessibleInBothThemes(page);
   await card(page, "PayPal").getByLabel("Client ID").fill("an-app");

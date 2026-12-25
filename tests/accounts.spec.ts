@@ -5,8 +5,8 @@ const saved = async (page: Page, code: string) => (await savedBooks(page))?.acco
 
 test("an owner adds an account, and it can be chosen for a bill and an invoice", async ({ page }) => {
   await enterSample(page);
-  await page.goto("/settings");
-  await page.getByRole("link", { name: "See accounts" }).click();
+  await page.goto("/settings/accounts");
+  await expect(page).toHaveURL(/\/accounts$/);
   await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
 
   await page.getByRole("button", { name: "Add account" }).click();
@@ -43,7 +43,7 @@ test("an owner adds an account, and it can be chosen for a bill and an invoice",
   await drawer(page).getByRole("button", { name: "Finalize" }).click();
   await expect.poll(async () => (await savedBooks(page))?.journal.some(({ lines }) => lines.some(({ account, credit }) => account === "4030" && credit === 70_00))).toBe(true);
 
-  await page.goto("/settings/accounts");
+  await page.goto("/accounts");
   await expect(page.getByRole("button", { name: "Remove Sampling costs" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove Repairs for others" })).toHaveCount(0);
   await page.getByRole("button", { name: "Remove Sampling costs" }).click();
@@ -52,7 +52,7 @@ test("an owner adds an account, and it can be chosen for a bill and an invoice",
 
 test("an account is renamed, retired and brought back, and one Northstar needs is not retired", async ({ page }) => {
   await enterSample(page);
-  await page.goto("/settings/accounts");
+  await page.goto("/accounts");
   await page.getByRole("button", { name: "Rename Rent" }).click();
   await page.getByLabel("Name of 5020").fill("Warehouse rent");
   await page.keyboard.press("Enter");
@@ -63,14 +63,14 @@ test("an account is renamed, retired and brought back, and one Northstar needs i
   await expect.poll(() => saved(page, "2500")).toMatchObject({ retired: true });
   await page.goto("/bank?line=line-40");
   await expect(page.getByRole("option", { name: /Loans/ })).toHaveCount(0);
-  await page.goto("/settings/accounts");
+  await page.goto("/accounts");
   await page.getByRole("button", { name: "Bring back Loans" }).click();
   await expect(page.getByRole("button", { name: "Retire Loans" })).toBeVisible();
   await expect.poll(async () => (await saved(page, "2500"))?.retired).toBeUndefined();
 
   await page.goto("/reports");
   await expect(page.getByText("Warehouse rent").first()).toBeVisible();
-  await page.goto("/settings/accounts");
+  await page.goto("/accounts");
   await actAs(page, "Tom");
   await expect(page.getByText(/^Only an owner can change these/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Rename|Retire|Add)/ })).toHaveCount(0);

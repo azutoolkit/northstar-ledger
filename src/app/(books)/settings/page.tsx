@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { SettingsScreen } from "@/features/settings/settings-screen";
+import { GeneralSettings } from "@/features/settings/settings-screen";
 
 export const metadata: Metadata = { title: "Settings" };
 
-export default function SettingsPage() {
-  return <SettingsScreen />;
+export default function GeneralSettingsPage() {
+  return <GeneralSettings />;
 }

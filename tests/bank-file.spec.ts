@@ -9,7 +9,7 @@ const PASSWORD = "a long enough password";
 const HASHING = { timeout: 15_000 };
 
 async function useAuthenticator(page: Page): Promise<string> {
-  await page.goto("/settings");
+  await page.goto("/settings/account");
   await page.getByRole("button", { name: "Turn on" }).click();
   const secret = ((await page.getByText(/^([A-Z2-7]{4} ){7}[A-Z2-7]{4}$/).textContent()) ?? "").replaceAll(" ", "");
   await page.getByLabel("Code the app shows now").fill(codeFor(secret));
@@ -28,7 +28,7 @@ test("a company sets up its bank file and releases a payment with a code", async
 
   await confirmBank(page);
 
-  await page.goto("/settings");
+  await page.goto("/settings/connections");
   await page.getByRole("button", { name: "Set up the bank file" }).click();
   await page.getByLabel("Name of your bank").fill("First Bank");
   await page.getByLabel("Routing number of your bank").fill("021000012");

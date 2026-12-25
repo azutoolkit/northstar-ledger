@@ -59,10 +59,10 @@ function exportConcerns({ exportTrouble }: Books): readonly Concern[] {
   const { service, refused, unmatched = 0, broken, endsOn } = exportTrouble;
   const name = CALLED[service];
   return [
-    ...(broken ? [{ title: `${name} has to be connected again`, names: ["No entries go there until then"], href: "/settings#accounting", isStop: true }] : []),
+    ...(broken ? [{ title: `${name} has to be connected again`, names: ["No entries go there until then"], href: "/settings/connections#accounting", isStop: true }] : []),
     ...(refused > 0 ? [{ title: `${name} refused ${plural(refused, "entry", "entries")}`, names: [], href: "/export", isStop: true }] : []),
     ...(unmatched > 0 ? [{ title: `${plural(unmatched, "entry waits", "entries wait")} for an account in ${name}`, names: ["Choose where our new account goes"], href: "/export" }] : []),
-    ...(endsOn ? [{ title: `The certificate for ${name} ends on ${longDate(endsOn)}`, names: ["No entries go there after that"], href: "/settings#accounting" }] : []),
+    ...(endsOn ? [{ title: `The certificate for ${name} ends on ${longDate(endsOn)}`, names: ["No entries go there after that"], href: "/settings/connections#accounting" }] : []),
   ];
 }
 

@@ -6,8 +6,10 @@ import { ON_SERVER, type Session, useSession } from "@/data/session";
 import { useLedger } from "@/data/use-ledger";
 import { Button } from "@/ui/button";
 import { Segmented, Switch } from "@/ui/field";
+import { cx } from "@/ui/cx";
 import { type Theme, useTheme } from "@/ui/theme";
 import { useToasts } from "@/ui/toast";
+import { PLACES_IN_MENU } from "./places";
 
 const THEMES = [
   { value: "system", label: "Auto" },
@@ -15,7 +17,7 @@ const THEMES = [
   { value: "dark", label: "Dark" },
 ] as const satisfies readonly { value: Theme; label: string }[];
 
-const placeStyle = "flex h-9 flex-1 items-center justify-center rounded-lg border border-line-strong bg-surface font-medium transition hover:bg-selected";
+const placeStyle = "flex h-9 items-center justify-center rounded-lg border border-line-strong bg-surface font-medium transition hover:bg-selected";
 
 const firstName = (name: string): string => name.split(" ")[0] ?? name;
 
@@ -35,21 +37,17 @@ export function AccountMenu({ onDone }: { readonly onDone: () => void }) {
 
   return (
     <div className="space-y-3 p-1.5">
+      <div className="grid grid-cols-2 gap-2">
+        {PLACES_IN_MENU.map(({ href, label, inMenu }) => (
+          <Link key={href} href={href} onClick={onDone} className={cx(placeStyle, href === "/settings" ? "md:col-span-2" : "md:hidden")}>
+            {inMenu ?? label}
+          </Link>
+        ))}
+      </div>
       {sample ? <SampleSettings actorId={actor.id} sample={sample} onDone={onDone} /> : <p className="truncate px-1 text-muted">{actor.email}</p>}
       <div>
         <p className="mb-1.5 px-1 text-muted">Theme</p>
         <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Link href="/reports" onClick={onDone} className={`md:hidden ${placeStyle}`}>
-          Reports
-        </Link>
-        <Link href="/close" onClick={onDone} className={`md:hidden ${placeStyle}`}>
-          Close a month
-        </Link>
-        <Link href="/settings" onClick={onDone} className={placeStyle}>
-          Settings
-        </Link>
       </div>
       {ON_SERVER && (
         <Button onClick={signOut} className="w-full">

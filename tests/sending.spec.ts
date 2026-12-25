@@ -21,7 +21,7 @@ const picture = (page: Page): Promise<Buffer> =>
 
 test("an owner chooses how invoices look, and sees it at once", async ({ page }) => {
   await enterSample(page);
-  await page.goto("/settings");
+  await page.goto("/settings/invoices");
   const example = page.getByRole("article", { name: "Invoice 1001" });
   await page.getByTitle("Violet").click();
   await page.getByLabel("Your address").fill("1 Quay\nPort Townsend");
@@ -50,10 +50,10 @@ test("an owner chooses how invoices look, and sees it at once", async ({ page })
 
 test("a customer's address stays when only their terms change", async ({ page }) => {
   await enterSample(page);
-  await page.goto("/settings");
-  await page.getByRole("button", { name: "Change Bluebird Market" }).click();
+  await page.goto("/customers/bluebird");
+  await page.getByRole("button", { name: "Change", exact: true }).click();
   await page.getByLabel("Days to pay").fill("21");
-  await page.getByRole("listitem").getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(async () => (await savedBooks(page))?.customers.find(({ id }) => id === "bluebird")).toMatchObject({ termsDays: 21, address: "18 Orchard Street\nHood River, OR 97031" });
 });
 

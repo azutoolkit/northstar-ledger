@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { AccountsScreen } from "@/features/settings/accounts-screen";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Accounts" };
-
-export default function AccountsPage() {
-  return <AccountsScreen />;
+/** Where the accounts were before they had a place of their own. */
+export default function AccountsWereHere() {
+  redirect("/accounts");
 }

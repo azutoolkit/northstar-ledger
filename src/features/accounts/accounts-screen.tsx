@@ -1,12 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useSession } from "@/data/session";
 import { useLedger } from "@/data/use-ledger";
 import { type Account, type AccountCategory, categoryOf, isNeeded, isOwnAccount } from "@/ledger/accounts";
 import { Group } from "@/features/shared/group";
-import { linkStyle } from "@/features/shared/link-style";
 import { Page } from "@/features/shared/page";
 import { Button } from "@/ui/button";
 import { Modal } from "@/ui/sheet";
@@ -25,7 +23,7 @@ export function AccountsScreen() {
       {({ accounts }) => (
         <>
           <p className="mb-8 px-3 text-pretty text-muted">
-            {isOwner ? "Rename any account, retire what you do not use, and add your own." : "Only an owner can change these."} Statements, files and connected accounting software use these names. <Link href="/settings" className={`text-ink ${linkStyle}`}>Back to settings</Link>
+            {isOwner ? "Rename any account, retire what you do not use, and add your own." : "Only an owner can change these."} Statements, files and connected accounting software use these names.
           </p>
           <div className="space-y-10">
             {KINDS.map(([kind, title]) => (

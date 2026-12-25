@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CalendarCheck, ChartNoAxesColumn, ChevronsUpDown, FileText, Gauge, Inbox, Landmark, Receipt, Search, Settings, type LucideIcon } from "lucide-react";
+import { ChevronsUpDown, Search } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -23,27 +23,7 @@ import { useCommandKey } from "@/ui/use-command-key";
 import { useTheme } from "@/ui/theme";
 import { ToastProvider, useToasts } from "@/ui/toast";
 import { AccountMenu } from "./account-menu";
-
-interface Place {
-  readonly href: string;
-  readonly label: string;
-  readonly icon: LucideIcon;
-  /** On a phone the bar has no room for it, so it is in the account menu. */
-  readonly isInMenu?: true;
-}
-
-/** Their keys are 0 to 8, in this order. */
-const PLACES: readonly Place[] = [
-  { href: "/overview", label: "Overview", icon: Gauge },
-  { href: "/", label: "Queue", icon: Inbox },
-  { href: "/ledger", label: "Ledger", icon: BookOpen },
-  { href: "/bills", label: "Bills", icon: Receipt },
-  { href: "/invoices", label: "Invoices", icon: FileText },
-  { href: "/bank", label: "Bank", icon: Landmark },
-  { href: "/close", label: "Close", icon: CalendarCheck, isInMenu: true },
-  { href: "/reports", label: "Reports", icon: ChartNoAxesColumn, isInMenu: true },
-  { href: "/settings", label: "Settings", icon: Settings, isInMenu: true },
-];
+import { PLACES, PLACES_IN_BAR, PLACE_GROUPS, isAt } from "./places";
 
 /** A new page, so nothing of these books stays in memory. */
 const toSignIn = () => {
@@ -126,7 +106,7 @@ function Frame({ children }: { readonly children: ReactNode }) {
 
   const actions = useMemo<readonly Action[]>(
     () => [
-      ...PLACES.map(({ href, label }, index): Action => ({ id: `go-${label}`, label, shortcut: String(index), group: "Go to", run: () => router.push(href) })),
+      ...PLACES.map(({ href, label, shortcut }): Action => ({ id: `go-${label}`, label, shortcut, group: "Go to", run: () => router.push(href) })),
       ...(mayChange ? [{ id: "new-invoice", label: "New invoice", shortcut: "N", group: "Go to", run: () => router.push(`/invoices?invoice=${NEW_INVOICE}`) } satisfies Action] : []),
       { id: "theme", label: "Switch theme", group: "Settings", run: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
       { id: "shortcuts", label: "Keyboard shortcuts", shortcut: "?", group: "Settings", run: () => show("shortcuts") },
@@ -181,36 +161,41 @@ function Sidebar({ onSearch }: { readonly onSearch: () => void }) {
         <Mark />
         Northstar
       </p>
-      <button type="button" onClick={onSearch} className="mt-6 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-muted transition hover:bg-hover hover:text-ink">
+      <button type="button" onClick={onSearch} className="mt-6 flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-muted transition hover:bg-hover hover:text-ink">
         <Search aria-hidden className="size-4" />
         Search
         <span aria-hidden className="ml-auto text-xs">{commandKey}K</span>
       </button>
-      <nav aria-label="Main" className="mt-1 space-y-0.5">
-        {PLACES.map(({ href, label, icon: Icon }) => {
-          const isHere = pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
-          const waiting = counts[href] ?? 0;
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={isHere ? "page" : undefined}
-              className={cx("relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 transition hover:text-ink", isHere ? "font-medium text-ink" : "text-muted hover:bg-hover")}
-            >
-              {isHere && <motion.span layoutId="here" aria-hidden className="absolute inset-0 rounded-lg bg-selected" transition={SPRING} />}
-              <Icon aria-hidden className="relative size-4" />
-              <span className="relative">{label}</span>
-              {waiting > 0 && (
-                <span className="figures relative ml-auto text-muted">
-                  {waiting}
-                  <span className="sr-only"> waiting</span>
-                </span>
-              )}
-            </Link>
-          );
-        })}
+      {/* It scrolls in a low window. The padding leaves room for the outline of what has focus. */}
+      <nav aria-label="Main" className="-mx-1 mt-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 py-0.5">
+        {PLACE_GROUPS.map((places) => (
+          <div key={places[0]?.href} className="space-y-0.5">
+            {places.map(({ href, label, icon: Icon }) => {
+              const isHere = isAt(pathname, href);
+              const waiting = counts[href] ?? 0;
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={isHere ? "page" : undefined}
+                  className={cx("relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 transition hover:text-ink", isHere ? "font-medium text-ink" : "text-muted hover:bg-hover")}
+                >
+                  {isHere && <motion.span layoutId="here" aria-hidden className="absolute inset-0 rounded-lg bg-selected" transition={SPRING} />}
+                  <Icon aria-hidden className="relative size-4" />
+                  <span className="relative">{label}</span>
+                  {waiting > 0 && (
+                    <span className="figures relative ml-auto text-muted">
+                      {waiting}
+                      <span className="sr-only"> waiting</span>
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
-      <div className="mt-auto">
+      <div className="pt-2">
         <Popover
           label={sample ? "Sample data settings" : "Your account"}
           side="top"
@@ -238,8 +223,8 @@ function TabBar() {
   const counts = useWaitingCounts();
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-surface px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden print:hidden">
-      {PLACES.filter((place) => !place.isInMenu).map(({ href, label, icon: Icon }) => {
-        const isHere = pathname === href;
+      {PLACES_IN_BAR.map(({ href, label, icon: Icon }) => {
+        const isHere = isAt(pathname, href);
         const waiting = counts[href] ?? 0;
         return (
           <Link key={href} href={href} aria-current={isHere ? "page" : undefined} className={cx(tabStyle, isHere ? "font-medium text-ink" : "text-muted")}>
