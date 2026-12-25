@@ -244,7 +244,7 @@ everybody who may release payments should turn it on.
   statement there cannot be chosen, with the reason beside them. Books there must be in US dollars.
 - *Each entry goes once.* It is written down in `exported_entries` before it is asked for, and carries a mark there. If an
   answer is lost, the worker first looks for the mark, ten minutes later, and sends again only if it is not there.
-- Entries that need an account without a counterpart, such as one that a new version brings, wait until somebody chooses it.
+- Entries that need an account without a counterpart, such as one an owner added, wait until somebody chooses it.
 - *A refused entry waits* with the reason, and later ones go on. After 25 refusals in a row there is a pause of five minutes.
   `POST /v1/export/retry` sends it again. Dates are never moved. An entry that takes back another waits for that one, and both go
   to the same accounts.
@@ -256,6 +256,16 @@ everybody who may release payments should turn it on.
 - `GET /v1/entries/file?from=&to=` answers the journal as CSV, for a year at most, also without a connection.
 - *Not tried against the real services yet.* The addresses and answers come from their documentation and libraries, and the specs
   and browser tests use stand-ins. `PAYMENTS_SANDBOX=true` asks Intuit's sandbox; Xero has a demo company instead.
+
+**Accounts.** Every company starts with the same ones, in `src/ledger/accounts.cr`. The rules name those by their numbers.
+
+- `POST /v1/accounts` adds one, `PUT /v1/accounts/:code` renames, retires or brings back, and `DELETE /v1/accounts/:code` removes one
+  that no entry, bill or invoice names. All three are for owners. 2300 is kept free.
+- PostgreSQL keeps the number, the kind and the purpose (lasting asset, or loan), whatever a program does. The number has to fit the kind.
+- When Claude reads a bill, it is told the numbers and names of the accounts a bill can be charged to. It gets nothing else from the books.
+- An account that is retired and was never used asks for no counterpart in an export, except Retained Earnings, which
+  takes the profit of earlier years there.
+- The invoice a customer opens names no account (`PaperItem`).
 
 **Closing a month.** `POST /v1/periods/:start/lock` is for owners, one month after the other, once the month is over. It
 is refused while the ledger and its documents disagree, and it cannot be taken back: corrections go into a later month.

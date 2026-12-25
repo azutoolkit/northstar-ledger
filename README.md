@@ -27,6 +27,11 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
 - A duplicate can only be rejected. A closed period needs another posting date, and no bill is posted ahead of time.
 - A bill can be split over up to 20 accounts, and the parts have to come to its total. It is never posted automatically, and
   changing the parts takes back earlier approvals.
+- **Accounts**, under **Settings**, is the company's own list. An owner adds accounts, renames any and retires those not in use. The
+  first digit of the number says what an account is: 1 asset, 2 liability, 3 equity, 4 revenue, 5 to 9 expense. Number and kind never
+  change, because statements of closed months would change with them. A retired account keeps its past and cannot be chosen, and
+  one that nothing names can be removed. The accounts Northstar posts to by itself can only be renamed.
+- An item on an invoice can go to a revenue account of the company's own. Otherwise it goes to Sales Revenue.
 - A credit from a vendor is uploaded like a bill and waits in the queue, or is typed in under **Bills**. It is never posted
   automatically. Northstar suggests where to use it, and a person decides: on bills of the same vendor, whole or in part. If the
   vendor sends the money instead, the bank line is matched to the credit. Using it can be taken back.
@@ -34,7 +39,7 @@ simulate an outage, or start over. The clock is fixed at December 24, 2026, so t
   the known one was taken back. Undoing the bill brings the old account back. The first account of a new vendor needs the
   call and one person.
 - A bill that names no bank account, that looks like one already recorded, waiting or rejected, or whose vendor differs from
-  a known one only in being an LLC or an Inc. never posts by itself. The screen says why.
+  a known one only in being an LLC or an Inc. never posts by itself. Neither does one whose usual account was retired. The screen says why.
 - In the sample, up to 1,000.00 with a score of 90 or more is posted automatically, and above 10,000.00 two people must
   approve. **Settings** changes both, and what a customer has agreed to: days to pay, and the email for reminders.
 - **Overview** shows where the company stands: cash, what is owed, what needs attention, the next 30 days, the last months, and
