@@ -25,15 +25,16 @@ module Northstar
         {documents, documents.find!(input.document_id), documents.facts(input.document_id)}
       end
       return document.status.proposed? unless document.status.received?
-      facts ||= read(documents.content(input.document_id) || raise "Document #{input.document_id} has no content")
+      accounts = Books.view(input.org_id, &.chart).billable
+      facts ||= read(accounts, documents.content(input.document_id) || raise "Document #{input.document_id} has no content")
       Documents::BillAnswer.checked(facts)
       Books.change(input.org_id) { |books| IncomingDocuments.new(books).keep_facts(input.document_id, facts) }
       true
     end
 
-    private def read(content : IncomingDocuments::Content) : BillFacts
+    private def read(accounts : Array(Account), content : IncomingDocuments::Content) : BillFacts
       reader = Documents::BillReader.current || raise Documents::BillReader::Unusable.new("Reading files is not set up.")
-      reader.read(content)
+      reader.read(content, accounts)
     end
 
     private def give_up(input : Input, problem : String) : Bool

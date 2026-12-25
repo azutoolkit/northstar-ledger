@@ -27,12 +27,12 @@ module Northstar
     end
 
     # The same, or a refusal that says what is wrong.
-    def settled_charge(what : String = "bill") : {String, Array(Part)?}
+    def settled_charge(chart : Chart, what : String = "bill") : {String, Array(Part)?}
       refuse("A #{what} can be split over at most #{MOST_PARTS} accounts.") if parts.size > MOST_PARTS
       refuse("Each part must be above zero.") if parts.any? { |part| part.amount <= 0 }
       refuse("The parts must come to the amount of the #{what}.") if parts.any? { |part| part.amount > amount } || parts.sum(&.amount) != amount
-      if wrong = parts.find { |part| !Chart.billable?(part.account) }
-        refuse("A #{what} cannot be charged to #{Chart.find(wrong.account).name}.")
+      if wrong = parts.find { |part| !chart.billable?(part.account) }
+        refuse("A #{what} cannot be charged to #{chart.open(wrong.account).name}.")
       end
       Charge.over(parts)
     end

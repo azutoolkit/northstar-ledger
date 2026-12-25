@@ -77,6 +77,7 @@ module Northstar
       org_id = books.org_id
       Snapshot.new(
         company: books.organization.name,
+        accounts: books.chart.to_a,
         people: books.people,
         vendors: books.vendors,
         vendor_accounts: books.vendor_accounts,

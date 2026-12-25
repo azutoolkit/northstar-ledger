@@ -29,7 +29,7 @@ module Northstar
         from: from, to: to,
         brought: rows.compact_map { |account, brought, _, _| {account, brought} if brought }.to_h,
         moved: rows.compact_map { |account, _, moved, _| {account, moved} if moved }.to_h,
-        earlier: rows.sum(0_i64) { |account, _, _, earlier| account.in?(Chart::RESULT) ? earlier : 0_i64 },
+        earlier: rows.sum(0_i64) { |account, _, _, earlier| Chart.result?(account) ? earlier : 0_i64 },
       )
     end
   end

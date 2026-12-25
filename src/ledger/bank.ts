@@ -1,4 +1,4 @@
-import { ACCOUNTS, type Account, type AccountCode } from "./accounts";
+import type { AccountCode } from "./accounts";
 import { type Books, customerName, vendorName } from "./books";
 import { type IsoDate, daysBetween } from "./calendar";
 import { invoiceNumber } from "./invoices";
@@ -108,14 +108,6 @@ export interface ClearingItem {
 
 /** How much of a sweep's id Plaid puts on a bank statement. */
 const MARK_LENGTH = 8;
-
-/**
- * Where money without a document may go: what is owed besides bills is paid straight from the bank. Control accounts are left
- * out, because they must agree with their documents.
- */
-export const DIRECT_ACCOUNTS: readonly Account[] = ACCOUNTS.filter(
-  ({ code, category }) => category === "Expense" || ["4010", "3010", "2030", "2100", "2200", "2500"].includes(code),
-);
 
 export function clearingItems(books: Books): readonly ClearingItem[] {
   const payments = books.invoices.flatMap((invoice) =>

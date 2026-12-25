@@ -28,6 +28,7 @@ module Northstar
       SimilarProposal
       SimilarVendor
       Split
+      RetiredAccount
     end
 
     # Why one person is not enough: the amount, a changed bank account, or many bills added by the one who approves.
@@ -82,7 +83,7 @@ module Northstar
       earlier = @books.recent_bills(proposal.vendor_id).reject { |bill| bill.proposal_id == proposal.id }
       passed = evidence(proposal, earlier)
       Assessment.new(
-        stops: stops(proposal), doubts: doubts(proposal, first: earlier.empty?), passed: passed, second_person: second_person(proposal),
+        stops: stops(proposal), doubts: doubts(proposal, earlier: earlier), passed: passed, second_person: second_person(proposal),
         within_limits: !proposal.credit? && Assessment.confidence(passed) >= policy.min_confidence && proposal.amount <= policy.auto_limit,
       )
     end
@@ -141,11 +142,13 @@ module Northstar
       proposal.bank_verified_by.nil? && !bank_change(proposal).nil?
     end
 
-    private def doubts(proposal : Proposal, first : Bool) : Array(Assessment::Doubt)
+    private def doubts(proposal : Proposal, earlier : Array(Bill)) : Array(Assessment::Doubt)
       doubts = proposal.credit? ? doubts_about_credit(proposal) : doubts_about_bill(proposal)
       doubts << Assessment::Doubt::SimilarProposal if @books.similar_proposal?(proposal)
-      doubts << Assessment::Doubt::SimilarVendor if first && lookalike?(proposal.vendor_id)
+      doubts << Assessment::Doubt::SimilarVendor if earlier.empty? && lookalike?(proposal.vendor_id)
       doubts << Assessment::Doubt::Split if proposal.split
+      # Where the next one goes is a guess, however usual the bill is.
+      doubts << Assessment::Doubt::RetiredAccount if earlier.first?.try { |last| @books.chart.find?(last.account).try(&.retired) }
       doubts
     end
 

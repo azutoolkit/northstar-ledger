@@ -170,9 +170,7 @@ module Northstar
     end
 
     private def post_direct(line : BankLine, account : String) : JournalEntry
-      unless Chart.direct?(account)
-        Northstar.refuse("invalid_input", "#{Chart.find(account).name} only changes through its own documents.")
-      end
+      @books.chart.check_direct(account)
       OwnersLimit.check(@books, @actor_id, line.size)
       cash, other = JournalLine.debit("1010", line.size), JournalLine.credit(account, line.size)
       post(line, SourceType::BANK, line.inward? ? [cash, other] : [other.reversed, cash.reversed])

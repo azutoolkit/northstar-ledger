@@ -85,5 +85,8 @@ the numbers in a bank file), the ids of payments (`paid-<run>-<bill>`), and migr
 ## Before you say it is done
 
 - In `server/`: `shards build`, the specs, `crystal tool format --check src spec`, and Ameba. `server/README.md` has the commands.
+- A company has its own list of accounts. Ask `@books.chart` (`books.accounts` in the interface) for a name or whether an account may be
+  chosen. Only what follows from the number itself is on `Chart`. Never put a new account in `Chart::SYSTEM` without a migration that
+  gives it to every company, also to one that has used the number or the name.
 - `azu.contracts.lock` changes only when a promise does. Say so in the pull request, with the names that changed.
 - In the root: `npx vitest run`, `npx tsc --noEmit`, `npx eslint .`, and Playwright both without a server and against one.

@@ -22,12 +22,13 @@ module Northstar
     def call(from : Day, to : Day) : String
       Northstar.refuse("invalid_input", "The first day is after the last.") if from > to
       Northstar.refuse("invalid_input", "Choose a year at most.") if to - from >= LONGEST
+      chart = Books.view(@org_id, &.chart)
       String.build do |file|
         write(file, HEAD)
         DATABASE.with_connection do |connection|
           connection.query_each(SQL, @org_id, Dates::WIRE.format(from), Dates::WIRE.format(to)) do |row|
             day, number, account, debit, credit, description, original = row.read(String, Int64, String, Int64, Int64, String, Int64?)
-            write(file, [day, number.to_s, account, Chart.find(account).name, amount(debit), amount(credit), description, original.to_s])
+            write(file, [day, number.to_s, account, chart.name(account), amount(debit), amount(credit), description, original.to_s])
           end
         end
       end

@@ -77,7 +77,7 @@ module Northstar
         {"2010", given.bills.sum(0_i64, &.due)},
       ]
       given.balances.each do |balance|
-        account = Chart.find(balance.account)
+        account = @books.chart.open(balance.account)
         refuse("#{account.name} comes from the bank balance, the invoices or the bills.") if Chart.control?(account.code)
         refuse("#{account.name} is there twice.") if amounts.any? { |code, _| code == account.code }
         amounts << {account.code, balance.amount}
@@ -87,7 +87,7 @@ module Northstar
 
     private def line(code : String, amount : Cents) : JournalLine?
       return if amount == 0
-      on_debit = (Chart.find(code).normal_side == "debit") == (amount > 0)
+      on_debit = (Chart.debit_normal?(code)) == (amount > 0)
       on_debit ? JournalLine.debit(code, amount.abs) : JournalLine.credit(code, amount.abs)
     end
 

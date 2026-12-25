@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 import { NOW, TODAY } from "@/data/clock";
 import { sampleBooks } from "@/data/seed";
 import { Walker } from "@/data/walker";
+import { SYSTEM_CHART } from "./accounts";
 import { applyCommand } from "./commands";
 import { type JournalEntry, balanceOf, credit, debit } from "./journal";
 import { cents } from "./money";
 import { neighbour, readSpan, spanAround, spanKey, spanName } from "./spans";
-import { STATEMENTS, type SpanTotals, fill, netIncome, statementsCsv, totalsOf } from "./statements";
+import { type SpanTotals, fill, netIncome, statementsCsv, statementsOf, totalsOf } from "./statements";
 
 const amount = (title: string, label: string, totals: SpanTotals): number | undefined => {
-  const statement = STATEMENTS.find((one) => one.title === title);
+  const statement = statementsOf(SYSTEM_CHART).find((one) => one.title === title);
   return statement && fill(statement, totals).flatMap(({ rows, total }) => [...rows, total]).find((row) => row.label === label)?.now;
 };
 
@@ -78,7 +79,7 @@ describe("the statements", () => {
 
   it("go into a spreadsheet as plain numbers", () => {
     const totals = totalsOf([entry("a", "2026-12-01", [debit("1010", cents(123456)), credit("4010", cents(123456))])], "2026-12-01", "2026-12-31");
-    const csv = statementsCsv({ now: "December 2026" }, totals);
+    const csv = statementsCsv(SYSTEM_CHART, { now: "December 2026" }, totals);
     expect(csv).toContain('"Income statement","Revenue","4010","Sales Revenue","1234.56"\r\n');
     expect(csv.split("\r\n")[0]).toBe('"Statement","Part","Account","Line","December 2026"');
   });

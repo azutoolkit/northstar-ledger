@@ -126,6 +126,12 @@ export function DoubtNotice({ doubt, vendor }: { readonly doubt: Doubt; readonly
           <p>Look at the entry below. Edit the bill to change what each account takes.</p>
         </Notice>
       );
+    case "retired_account":
+      return (
+        <Notice tone="look" title={`${doubt.name} is retired`}>
+          <p>The last bill from {vendor.name} went there. Check which account this one belongs to.</p>
+        </Notice>
+      );
   }
 }
 

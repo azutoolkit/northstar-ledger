@@ -145,11 +145,12 @@ module Northstar
       found.concat ids(MISCOUNTED, org_id).map { |id| "Invoice #{id} does not agree with its payments and credit notes" }
       missing = amount("SELECT MAX(number) - COUNT(*) FROM journal_entries WHERE org_id = $1", org_id)
       found << "#{missing} entry numbers are missing" unless missing == 0
+      chart = Books.view(org_id, &.chart)
       CONTROLS.each do |account, documents|
         balance = amount("SELECT SUM(debit_cents - credit_cents) FROM journal_lines WHERE org_id = $1 AND account = '#{account}'", org_id)
         expected = amount(documents, org_id)
         next if balance == expected
-        found << "#{Chart.find(account).name} is #{Money.format(balance)}, and its documents come to #{Money.format(expected)}"
+        found << "#{chart.name(account)} is #{Money.format(balance)}, and its documents come to #{Money.format(expected)}"
       end
       found.concat ids(MISSPLIT, org_id).map { |called| "The parts of #{called} do not come to its amount" }
       found.concat ids(MISCREDITED, org_id).map { |id| "Bill #{id} does not agree with the credits used on it" }
@@ -158,7 +159,7 @@ module Northstar
       found.concat ids(MISSENT, org_id).map { |id| "Payment #{id} does not agree with what is in it" }
       found.concat ids(MISPAID_OUT, org_id).map { |id| "Payout #{id} does not agree with what is in it" }
       found.concat ids(MISCANCELLED, org_id).map { |id| "Bank line #{id} does not agree with the one it undoes" }
-      found.concat ids(MISKEPT, org_id).map { |code| "The kept balance of #{Chart.find(code).name} is not the sum of its lines" }
+      found.concat ids(MISKEPT, org_id).map { |code| "The kept balance of #{chart.name(code)} is not the sum of its lines" }
       kept = amount("SELECT bank_balance_cents - bank_opening_cents FROM organizations WHERE id = $1", org_id)
       found << "The kept bank balance is not the sum of the bank's lines" unless kept == amount("SELECT SUM(amount_cents) FROM bank_lines WHERE org_id = $1", org_id)
       if opening = Books.view(org_id, &.opening)

@@ -2,17 +2,18 @@
 
 import { Plus, Split, X } from "lucide-react";
 import { useId } from "react";
-import { BILLABLE_ACCOUNTS, isAccountCode } from "@/ledger/accounts";
+import { useChart } from "@/data/use-ledger";
+import { AccountOptions } from "@/features/shared/account-options";
+import { type AccountCode, billableAccounts, isAccountCode } from "@/ledger/accounts";
 import { Button, IconButton } from "@/ui/button";
 import { cx } from "@/ui/cx";
 import { Field } from "@/ui/field";
 import type { Draft } from "./use-draft";
 
-const ACCOUNT_OPTIONS = BILLABLE_ACCOUNTS.map(({ code, name }) => (
-  <option key={code} value={code}>
-    {code} {name}
-  </option>
-));
+function Options({ chosen }: { readonly chosen: AccountCode }) {
+  const all = useChart();
+  return <AccountOptions accounts={billableAccounts(all)} all={all} chosen={chosen} />;
+}
 
 export function EditForm({ draft }: { readonly draft: Draft }) {
   const { what, typed, errors, set, addPart } = draft;
@@ -30,7 +31,7 @@ export function EditForm({ draft }: { readonly draft: Draft }) {
         <Field label="Account">
           {(control) => (
             <select {...control} value={typed.account} onChange={(event) => set("account", event.target.value)}>
-              {ACCOUNT_OPTIONS}
+              <Options chosen={typed.account} />
             </select>
           )}
         </Field>
@@ -71,7 +72,7 @@ function Parts({ draft: { typed, errors, setPart, addPart, removePart, mayAddPar
               aria-label={`Account ${index + 1}`} value={part.account} className={cx(CONTROL, "min-w-0 flex-1")}
               onChange={({ target: { value } }) => isAccountCode(value) && setPart(part.key, { account: value })}
             >
-              {ACCOUNT_OPTIONS}
+              <Options chosen={part.account} />
             </select>
             <input
               aria-label={`Amount ${index + 1}`} inputMode="decimal" autoComplete="off" value={part.amount} className={cx(CONTROL, "figures w-28 text-right")}

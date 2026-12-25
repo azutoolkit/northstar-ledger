@@ -1,5 +1,4 @@
-import { type AccountCode, accountOf } from "./accounts";
-import { DIRECT_ACCOUNTS } from "./bank";
+import { type AccountCode, directAccounts, findAccount, whyNot } from "./accounts";
 import { type Books, findById } from "./books";
 import { dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
@@ -59,7 +58,7 @@ function asReturn(books: Books, movement: Movement, context: Context): Result<re
 }
 
 function toAccount(books: Books, { amount }: Movement, account: AccountCode, context: Context): Result<readonly JournalLine[]> {
-  if (!DIRECT_ACCOUNTS.some(({ code }) => code === account)) return fail("invalid_input", `${accountOf(account).name} only changes through its own documents.`);
+  if (!findAccount(directAccounts(books.accounts), account)) return fail("invalid_input", whyNot(books.accounts, account, (name) => `${name} only changes through its own documents.`));
   const size = cents(Math.abs(amount));
   const allowed = checkOwnersLimit(books, context.actorId, size);
   if (!allowed.ok) return allowed;

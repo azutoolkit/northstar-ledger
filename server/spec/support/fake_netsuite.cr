@@ -24,7 +24,7 @@ module Northstar::Specs
       [
         Kept.new("1", "Checking", "Bank", "1000"), Kept.new("6", "Accounts Receivable", "AcctRec", "1100"), Kept.new("7", "Accounts Payable", "AcctPay", "2000"),
         Kept.new("54", "Sales", "Income", "4000"), Kept.new("60", "Expenses", "Expense", "6000"), Kept.new("61", "Expenses : Rent", "Expense", "6100"), Kept.new("90", "Headcount", "Stat", "9000"),
-      ] + Chart::ACCOUNTS.map { |ours| Kept.new("9#{ours.code}", "#{ours.name} (Northstar)", KINDS[ours.category], "NS#{ours.code}") }
+      ] + Chart::SYSTEM.map { |ours| Kept.new("9#{ours.code}", "#{ours.name} (Northstar)", KINDS[ours.category], "NS#{ours.code}") }
     end
 
     KINDS = {"Asset" => "OthCurrAsset", "Liability" => "OthCurrLiab", "Equity" => "Equity", "Revenue" => "Income", "Expense" => "Expense"}

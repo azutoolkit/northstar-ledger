@@ -1,4 +1,4 @@
-import { ACCOUNTS, type AccountCode, isControl } from "@/ledger/accounts";
+import { type AccountCode, type Chart, typedAccounts } from "@/ledger/accounts";
 import { type IsoDate, isIsoDate } from "@/ledger/calendar";
 import { type JournalLine, totalCredit, totalDebit } from "@/ledger/journal";
 import { type Cents, ZERO, cents, formatMoney, parseMoney, subtract } from "@/ledger/money";
@@ -42,9 +42,6 @@ export interface Reading {
   /** Everything, once all of it can be read. */
   readonly given: OpeningBalances | null;
 }
-
-/** Cash, Receivable and Payable come from the bank balance and the documents, and money on its way stays a document. */
-export const TYPED_ACCOUNTS = ACCOUNTS.filter(({ code }) => !isControl(code));
 
 export const blankDocument = (): TypedDocument => ({ key: crypto.randomUUID(), party: "", email: "", number: "", issued: "", dueDate: "", due: "" });
 
@@ -94,12 +91,13 @@ function readDocuments(typed: readonly TypedDocument[], start: IsoDate) {
   };
 }
 
-export function read(typed: Typed, start: IsoDate): Reading {
+export function read(chart: Chart, typed: Typed, start: IsoDate): Reading {
   const bank = parseBalance(typed.bank);
   const nextInvoice = /^\d{1,8}$/.test(typed.nextInvoice.trim()) ? Number(typed.nextInvoice) : 0;
   const invoices = readDocuments(typed.invoices, start);
   const bills = readDocuments(typed.bills, start);
-  const accounts = TYPED_ACCOUNTS.map(({ code }) => ({ account: code, amount: parseBalance(typed.balances[code] ?? "") }));
+  // Cash, Receivable and Payable come from the bank balance and the documents, and money on its way stays a document.
+  const accounts = typedAccounts(chart).map(({ code }) => ({ account: code, amount: parseBalance(typed.balances[code] ?? "") }));
   const balances = accounts.flatMap(({ account, amount }) => (amount ? [{ account, amount }] : []));
   const lines = openingLines({ bank: bank ?? ZERO, invoices: invoices.amounts, bills: bills.amounts, balances });
 

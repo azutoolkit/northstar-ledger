@@ -1,3 +1,4 @@
+import { findAccount, revenueAccounts, whyNot } from "./accounts";
 import { type Books, customerName, findById } from "./books";
 import { type IsoDate, dateOf } from "./calendar";
 import type { Applied, Context } from "./commands";
@@ -43,10 +44,12 @@ export const MAX_UNIT_PRICE = 9_999_999_999;
 export function checkTerms(books: Books, terms: InvoiceTerms): Result<InvoiceTerms> {
   if (!findById(books.customers, terms.customerId)) return fail("invalid_input", "Choose a customer.");
   if (terms.items.length === 0 || terms.items.length > MAX_ITEMS) return fail("invalid_input", `An invoice has 1 to ${MAX_ITEMS} items.`);
-  for (const { description, quantity, unitPrice } of terms.items) {
+  const allowed = revenueAccounts(books.accounts);
+  for (const { description, quantity, unitPrice, account } of terms.items) {
     if (!description.trim()) return fail("invalid_input", "Every item needs a description.");
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) return fail("invalid_input", "Quantities are whole numbers above zero.");
     if (!Number.isInteger(unitPrice) || unitPrice < 1 || unitPrice > MAX_UNIT_PRICE) return fail("invalid_input", "Prices must be above zero.");
+    if (account && !findAccount(allowed, account)) return fail("invalid_input", whyNot(books.accounts, account, (name) => `An invoice cannot be for ${name}.`));
   }
   if (terms.taxBps !== 0 && terms.taxBps !== books.policy.salesTaxBps) return fail("invalid_input", "This is not the sales tax rate.");
   if (terms.dueDate < terms.issueDate) return fail("invalid_input", "The due date is before the invoice date.");
@@ -79,7 +82,9 @@ function draftWith(books: Books, command: OnInvoice & { readonly terms: InvoiceT
   const checked = checkTerms(books, command.terms);
   if (!checked.ok) return checked;
   const { customerId, issueDate, dueDate, taxBps } = command.terms;
-  const items = command.terms.items.map((item) => ({ ...item, description: item.description.trim() }));
+  const items = command.terms.items.map(({ description, quantity, unitPrice, account }) => ({
+    description: description.trim(), quantity, unitPrice, ...(account && account !== "4010" ? { account } : {}),
+  }));
   const terms: InvoiceTerms = { customerId, issueDate, dueDate, taxBps, items };
   if (command.revision === 0 && !findById(books.invoices, command.invoiceId)) {
     return ok({

@@ -1,7 +1,7 @@
 import type { AccountRow, ExportState, OutsideAccount } from "@/data/exports";
-import { ACCOUNTS, type AccountCode, accountOf } from "@/ledger/accounts";
-import { isResult } from "@/ledger/export";
-import { type Cents, cents, formatMoney } from "@/ledger/money";
+import { useChart } from "@/data/use-ledger";
+import { type AccountCode, accountName, isResult } from "@/ledger/accounts";
+import { type Cents, ZERO, cents, formatMoney } from "@/ledger/money";
 
 /** What somebody chose on this page and did not save yet. */
 export type Draft = Readonly<Partial<Record<AccountCode, string>>>;
@@ -14,8 +14,8 @@ export const chosenFor = ({ account, outsideId, suggestedId }: AccountRow, draft
 };
 
 const PARTS = [
-  { title: "What the company has and owes", codes: ACCOUNTS.map(({ code }) => code).filter((code) => !isResult(code)) },
-  { title: "Revenue and spending", codes: ACCOUNTS.map(({ code }) => code).filter(isResult) },
+  { title: "What the company has and owes", holds: (code: AccountCode) => !isResult(code) },
+  { title: "Revenue and spending", holds: isResult },
 ] as const;
 
 interface MatchingProps {
@@ -23,27 +23,28 @@ interface MatchingProps {
   readonly draft: Draft;
   readonly onChoose: (account: AccountCode, id: string) => void;
   /** What each has to hold there before the first entry. */
-  readonly balances?: Readonly<Record<AccountCode, Cents>> | undefined;
+  readonly balances?: Readonly<Partial<Record<AccountCode, Cents>>> | undefined;
   readonly name: string;
 }
 
 export function Matching({ state: { accounts, choices }, draft, onChoose, balances, name }: MatchingProps) {
-  const rows = new Map(accounts.map((row) => [row.account, row]));
-  return PARTS.map(({ title, codes }) => {
-    const offered = choices.filter(({ category }) => (category === "Revenue" || category === "Expense") === isResult(codes[0] ?? "1010"));
+  const chart = useChart();
+  return PARTS.map(({ title, holds }) => {
+    const rows = accounts.filter(({ account }) => holds(account));
+    const offered = choices.filter(({ category }) => (category === "Revenue" || category === "Expense") === holds("4010"));
     return (
       <fieldset key={title} className="mt-6 first-of-type:mt-0">
         <legend className="mb-1 px-3 text-muted">{title}</legend>
         <ul className="divide-y border-y">
-          {codes.map((code) => {
-            const row = rows.get(code) ?? { account: code };
+          {rows.map((row) => {
+            const code = row.account;
             const chosen = chosenFor(row, draft, choices);
             return (
               <li key={code} className="grid items-center gap-x-4 gap-y-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,18rem)]">
                 <label htmlFor={`account-${code}`} className="min-w-0">
-                  {accountOf(code).name} <span className="figures text-muted">{code}</span>
+                  {accountName(chart, code)} <span className="figures text-muted">{code}</span>
                 </label>
-                <p className="figures text-muted sm:text-right">{balances && sideOf(balances[code])}</p>
+                <p className="figures text-muted sm:text-right">{balances && sideOf(balances[code] ?? ZERO)}</p>
                 <select
                   id={`account-${code}`}
                   value={chosen}

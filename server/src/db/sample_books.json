@@ -1,5 +1,125 @@
 {
  "company": "Fernhill Coffee",
+ "accounts": [
+  {
+   "code": "1010",
+   "name": "Cash"
+  },
+  {
+   "code": "1015",
+   "name": "Money at Plaid"
+  },
+  {
+   "code": "1020",
+   "name": "Accounts Receivable"
+  },
+  {
+   "code": "1025",
+   "name": "Allowance for Bad Debt"
+  },
+  {
+   "code": "1030",
+   "name": "AR Clearing"
+  },
+  {
+   "code": "1040",
+   "name": "Inventory"
+  },
+  {
+   "code": "1050",
+   "name": "Prepaid Expenses"
+  },
+  {
+   "code": "1510",
+   "name": "Equipment",
+   "purpose": "LASTING"
+  },
+  {
+   "code": "1520",
+   "name": "Accumulated Depreciation"
+  },
+  {
+   "code": "2010",
+   "name": "Accounts Payable"
+  },
+  {
+   "code": "2020",
+   "name": "AP Clearing"
+  },
+  {
+   "code": "2030",
+   "name": "Credit Cards"
+  },
+  {
+   "code": "2100",
+   "name": "Sales Tax Payable"
+  },
+  {
+   "code": "2200",
+   "name": "Payroll Liabilities"
+  },
+  {
+   "code": "2500",
+   "name": "Loans",
+   "purpose": "LOAN"
+  },
+  {
+   "code": "3010",
+   "name": "Owner's Equity"
+  },
+  {
+   "code": "3020",
+   "name": "Retained Earnings"
+  },
+  {
+   "code": "4010",
+   "name": "Sales Revenue"
+  },
+  {
+   "code": "4020",
+   "name": "Sales Returns"
+  },
+  {
+   "code": "5010",
+   "name": "Software"
+  },
+  {
+   "code": "5020",
+   "name": "Rent"
+  },
+  {
+   "code": "5030",
+   "name": "Merchant Fees"
+  },
+  {
+   "code": "5040",
+   "name": "Professional Services"
+  },
+  {
+   "code": "5050",
+   "name": "Office & Packaging"
+  },
+  {
+   "code": "5060",
+   "name": "Utilities"
+  },
+  {
+   "code": "5070",
+   "name": "Marketing"
+  },
+  {
+   "code": "5080",
+   "name": "Repairs & Maintenance"
+  },
+  {
+   "code": "5090",
+   "name": "Freight"
+  },
+  {
+   "code": "5100",
+   "name": "Bank Fees"
+  }
+ ],
  "people": [
   {
    "id": "elena",

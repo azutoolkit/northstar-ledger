@@ -4,15 +4,17 @@ import { Group } from "@/features/shared/group";
 import { linkStyle } from "@/features/shared/link-style";
 import { Money } from "@/features/shared/money";
 import { type MonthActivity, spendingBy } from "@/ledger/activity";
-import { accountOf } from "@/ledger/accounts";
+import { useChart } from "@/data/use-ledger";
+import { accountName } from "@/ledger/accounts";
 import { ZERO } from "@/ledger/money";
 
 /** What was spent this month and the month before, by account, with the largest of this month first. */
 export function Spending({ month, before }: { readonly month: MonthActivity; readonly before: MonthActivity }) {
+  const accounts = useChart();
   const now = new Map(spendingBy(month).map(({ account, amount }) => [account, amount]));
   const then = new Map(spendingBy(before).map(({ account, amount }) => [account, amount]));
   const rows = [...new Set([...now.keys(), ...then.keys()])]
-    .map((account) => ({ account, name: accountOf(account).name, now: now.get(account) ?? ZERO, then: then.get(account) ?? ZERO }))
+    .map((account) => ({ account, name: accountName(accounts, account), now: now.get(account) ?? ZERO, then: then.get(account) ?? ZERO }))
     .sort((a, b) => b.now - a.now || b.then - a.then);
   if (rows.length === 0) return null;
   const most = Math.max(1, ...rows.map((row) => row.now));

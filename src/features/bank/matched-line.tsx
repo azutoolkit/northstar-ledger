@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useLedger } from "@/data/use-ledger";
-import { accountOf } from "@/ledger/accounts";
+import { accountName } from "@/ledger/accounts";
 import { type BankLine, clearingItems, counterpartOf, itemLabel } from "@/ledger/bank";
 import { type Books, findById, personName, vendorName } from "@/ledger/books";
 import { SERVICE_NAMES, payoutDetail } from "@/ledger/payouts";
@@ -57,7 +57,7 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
             return ["Pays out", <Link key={creditId} href={`/bills?credit=${creditId}`} className={linkStyle}>{credit ? `Credit ${credit.number} of ${vendorName(books, credit.vendorId)}` : "A credit"}</Link>] as const;
           }),
           ...(payout || cancelled || returned || refunds.length > 0 ? [] : [match.how.kind === "account"
-            ? ["Account", accountOf(match.how.account).name] as const
+            ? ["Account", accountName(books.accounts, match.how.account)] as const
             : [
                 "Explained by",
                 <ul key="items" className="space-y-1">

@@ -35,7 +35,7 @@ module Northstar
     private def checked(terms : ProposalTerms, what : String) : ProposalTerms
       Northstar.refuse("invalid_input", "The amount must be above zero.") if terms.amount <= 0
       Northstar.refuse("invalid_input", "This is more than one #{what} can be for.") if terms.amount > Money::MOST
-      account, split = terms.settled_charge(what)
+      account, split = terms.settled_charge(@books.chart, what)
       Northstar.refuse("invalid_input", "A #{what} cannot be posted in the future.") if terms.posting_date > Dates.of(@now)
       terms.copy_with(account: account, split: split)
     end

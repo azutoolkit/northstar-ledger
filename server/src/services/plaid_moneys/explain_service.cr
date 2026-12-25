@@ -9,7 +9,7 @@ module Northstar
       unless @books.plaid_money.try(&.difference) == amount && amount != 0
         Northstar.refuse("stale", "The difference changed while you were looking. Look at it again.")
       end
-      Northstar.refuse("invalid_input", "#{Chart.find(account).name} only changes through its own documents.") unless Chart.direct?(account)
+      @books.chart.check_direct(account)
       entry = post(amount, account)
       @books.explain_plaid_money(amount)
       PlaidMoneys::ExplainResponse.new(entry: entry)

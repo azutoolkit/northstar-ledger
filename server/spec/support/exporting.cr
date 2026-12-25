@@ -34,7 +34,7 @@ module Northstar::Specs
     def connect : self
       sign_in[0].should eq 200
       @visitor.send("/v1/export/accounts/refresh")[0].should eq 200
-      @visitor.send("/v1/export/accounts/create", {accounts: Chart::ACCOUNTS.map(&.code)})[0].should eq 200 unless ledger.is_a?(FakeNetSuite)
+      @visitor.send("/v1/export/accounts/create", {accounts: Chart::SYSTEM.map(&.code)})[0].should eq 200 unless ledger.is_a?(FakeNetSuite)
       match(state["accounts"].as_a.reject(&.["outsideId"]?).to_h { |row| {row["account"].as_s, row["suggestedId"].as_s} })[0].should eq 200 if ledger.is_a?(FakeNetSuite)
       self
     end
@@ -81,7 +81,7 @@ module Northstar::Specs
 
     # What went through each of our accounts, under the name Northstar gave it there.
     def ours(from : Day = month) : Hash(String, Int64)
-      DATABASE.with_connection(&.query_all(<<-SQL, @office.org_id, from, as: {String, Int64})).to_h { |account, sum| {"#{Chart.find(account).name} (Northstar)", sum} }
+      DATABASE.with_connection(&.query_all(<<-SQL, @office.org_id, from, as: {String, Int64})).to_h { |account, sum| {"#{Chart.new(Chart::SYSTEM).name(account)} (Northstar)", sum} }
         SELECT account, sum(debit_cents - credit_cents)::bigint FROM journal_lines WHERE org_id = $1 AND posting_date >= $2
         GROUP BY account HAVING sum(debit_cents - credit_cents) <> 0
         SQL

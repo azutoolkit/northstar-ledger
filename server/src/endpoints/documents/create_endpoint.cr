@@ -9,6 +9,8 @@ module Northstar
     summary "Add a bill to be read and proposed"
     post "/v1/documents"
 
+    @chart : Chart?
+
     def call : Azu::Response::Json(Documents::ChangeResponse)
       input = create_request
       facts = input.bill.try { |bill| checked(bill) }
@@ -43,8 +45,12 @@ module Northstar
       refuse("invalid_input", ex.message.to_s)
     end
 
+    private def chart : Chart
+      @chart ||= Books.view(principal!.as(Member).org_id, &.chart)
+    end
+
     private def known(account : String?) : String?
-      account.try { |code| Chart::BY_CODE.has_key?(code) ? code : refuse("invalid_input", "There is no such account.") }
+      account.try { |code| chart.find?(code) ? code : refuse("invalid_input", "There is no such account.") }
     end
 
     private def refuse(code : String, message : String) : NoReturn

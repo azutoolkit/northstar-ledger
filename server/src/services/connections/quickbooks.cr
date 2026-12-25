@@ -118,11 +118,11 @@ module Northstar
     end
 
     private def type(account : Northstar::Account) : String
+      return account.purpose.try(&.lasting?) ? "Fixed Asset" : "Long Term Liability" if account.purpose
       case account.code
-      when "1010"         then "Bank"
-      when "1510", "1520" then "Fixed Asset"
-      when "2030"         then "Credit Card"
-      when "2500"         then "Long Term Liability"
+      when "1010" then "Bank"
+      when "1520" then "Fixed Asset"
+      when "2030" then "Credit Card"
       else
         case account.category
         when "Asset"     then "Other Current Asset"

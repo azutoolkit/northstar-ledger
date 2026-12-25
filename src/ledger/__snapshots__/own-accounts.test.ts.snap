@@ -1,0 +1,85 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`statements with own accounts > say what they said before when there are none 1`] = `
+[
+  [
+    "Income statement",
+    [
+      "Sales Revenue",
+      "Sales Returns",
+    ],
+    [
+      "Software",
+      "Rent",
+      "Merchant Fees",
+      "Professional Services",
+      "Office & Packaging",
+      "Utilities",
+      "Marketing",
+      "Repairs & Maintenance",
+      "Freight",
+      "Bank Fees",
+    ],
+    [],
+  ],
+  [
+    "Balance sheet",
+    [
+      "Cash",
+      "Money at Plaid",
+      "Accounts Receivable",
+      "Allowance for Bad Debt",
+      "AR Clearing",
+      "Inventory",
+      "Prepaid Expenses",
+      "Equipment",
+      "Accumulated Depreciation",
+    ],
+    [
+      "Accounts Payable",
+      "AP Clearing",
+      "Credit Cards",
+      "Sales Tax Payable",
+      "Payroll Liabilities",
+      "Loans",
+    ],
+    [
+      "Owner's Equity",
+      "Retained Earnings",
+      "Earlier profit",
+      "Profit this year",
+    ],
+    [],
+  ],
+  [
+    "Cash flow",
+    [
+      "Net income",
+      "Change in Money at Plaid",
+      "Change in Accounts Receivable",
+      "Change in Allowance for Bad Debt",
+      "Change in AR Clearing",
+      "Change in Inventory",
+      "Change in Prepaid Expenses",
+      "Change in Accumulated Depreciation",
+      "Change in Accounts Payable",
+      "Change in AP Clearing",
+      "Change in Credit Cards",
+      "Change in Sales Tax Payable",
+      "Change in Payroll Liabilities",
+    ],
+    [
+      "Change in Equipment",
+    ],
+    [
+      "Change in Loans",
+      "Change in Owner's Equity",
+      "Change in Retained Earnings",
+    ],
+    [
+      "Cash at the start",
+      "Change in cash",
+    ],
+  ],
+]
+`;

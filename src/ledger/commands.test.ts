@@ -2,7 +2,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { NOW } from "@/data/clock";
 import { sampleBooks } from "@/data/seed";
-import { ACCOUNTS, type AccountCode } from "./accounts";
+import { SYSTEM_CHART, type AccountCode } from "./accounts";
 import { type Books, type Proposal, amountDue, findById } from "./books";
 import { type Command, applyCommand } from "./commands";
 import { balanceOf, checkLines, totalCredit, totalDebit } from "./journal";
@@ -41,7 +41,7 @@ function expectSound(books: Books) {
 describe("the sample books", () => {
   it("balance, and payables equal the open bills", () => expectSound(sample));
   it("have no overdrawn or unsettled account", () => {
-    for (const { code } of ACCOUNTS) expect(balanceOf(sample, code)).toBeGreaterThanOrEqual(0);
+    for (const { code } of SYSTEM_CHART) expect(balanceOf(sample, code)).toBeGreaterThanOrEqual(0);
   });
   it("hold one proposal for each reason to look", () => {
     const tiers = sample.proposals.map((proposal) => [proposal.id, assess(sample, proposal).tier, assess(sample, proposal).stops.map((s) => s.kind).join()]);

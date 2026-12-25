@@ -31,7 +31,7 @@ module Northstar
       reason = Names.line(typed.reason, LONGEST_REASON) || Northstar.refuse("invalid_input", "Say what the credit is for, in up to #{LONGEST_REASON} characters.")
       Northstar.refuse("invalid_input", "The amount must be above zero.") if typed.amount <= 0
       Northstar.refuse("invalid_input", "This is more than one credit can be for.") if typed.amount > Money::MOST
-      account, split = typed.settled_charge("credit")
+      account, split = typed.settled_charge(@books.chart, "credit")
       Northstar.refuse("invalid_input", "A credit cannot be dated in the future.") if typed.on > Dates.of(@now)
       typed.copy_with(number: number, reason: reason, account: account, split: split)
     end

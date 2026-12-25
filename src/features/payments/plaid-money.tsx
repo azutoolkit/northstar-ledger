@@ -1,8 +1,10 @@
+import { directAccounts, findAccount } from "@/ledger/accounts";
 import { type FormEvent, useState } from "react";
 import { useSession } from "@/data/session";
 import { useWork } from "@/data/use-work";
 import type { AccountCode } from "@/ledger/accounts";
-import { DIRECT_ACCOUNTS } from "@/ledger/bank";
+import { AccountOptions } from "@/features/shared/account-options";
+import { useChart } from "@/data/use-ledger";
 import type { Books } from "@/ledger/books";
 import { type Cents, cents } from "@/ledger/money";
 import { missingAtPlaid } from "@/ledger/payment-runs";
@@ -48,6 +50,7 @@ function Difference({ difference }: { readonly difference: Cents }) {
   const { actor } = useSession();
   const work = useWork();
   const { show } = useToasts();
+  const accounts = directAccounts(useChart());
   const [account, setAccount] = useState<AccountCode | "">("");
   const [isBusy, setBusy] = useState(false);
   const submit = async (event: FormEvent) => {
@@ -68,9 +71,9 @@ function Difference({ difference }: { readonly difference: Cents }) {
         <form noValidate onSubmit={(event) => void submit(event)} className="mt-3 flex flex-wrap items-end gap-3">
           <Field label="Account it belongs to">
             {(control) => (
-              <select {...control} value={account} onChange={(event) => setAccount(DIRECT_ACCOUNTS.find(({ code }) => code === event.target.value)?.code ?? "")}>
+              <select {...control} value={account} onChange={(event) => setAccount(findAccount(accounts, event.target.value)?.code ?? "")}>
                 <option value="">Choose an account</option>
-                {DIRECT_ACCOUNTS.map(({ code, name }) => <option key={code} value={code}>{code} {name}</option>)}
+                <AccountOptions accounts={accounts} />
               </select>
             )}
           </Field>

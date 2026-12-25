@@ -24,6 +24,7 @@ const VIEWS: readonly { readonly name: string; readonly path: string; readonly k
   { name: "invoice being credited", path: "/invoices?invoice=inv-oakline-2026-12-15", keys: "c" },
   { name: "invoice being sent", path: "/invoices?invoice=inv-bluebird-2026-11-20", keys: "s" },
   { name: "settings", path: "/settings" },
+  { name: "accounts", path: "/settings/accounts" },
   { name: "bank", path: "/bank" },
   { name: "deposit for two invoices", path: "/bank?line=line-41" },
   { name: "unexplained bank line", path: "/bank?line=line-40" },
@@ -56,7 +57,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 const NARROW = {
-  pages: ["/", "/overview", "/ledger", "/bills", "/payments", "/invoices", "/bank", "/settings"],
+  pages: ["/", "/overview", "/ledger", "/bills", "/payments", "/invoices", "/bank", "/settings", "/settings/accounts"],
   drawers: ["/bank?line=line-41", "/?proposal=p-cascadia", "/bills?pay=bills", "/bills?credit=vc-tidewater", "/bills?credit=new", "/invoices?invoice=new", "/invoices?invoice=inv-bluebird-2026-11-20"],
 } as const;
 

@@ -1,4 +1,4 @@
-import { accountOf } from "./accounts";
+import { accountName, findAccount } from "./accounts";
 import { isPeriodOpen } from "./calendar";
 import { type Bill, type Books, type Proposal, type Vendor, findById, isCredit, mayApprove } from "./books";
 import { type Cents, cents, formatMoney, sumBy } from "./money";
@@ -27,7 +27,9 @@ export type Doubt =
   | { readonly kind: "similar_credit"; readonly credit: VendorCredit }
   | { readonly kind: "similar_proposal"; readonly proposal: Proposal }
   | { readonly kind: "similar_vendor"; readonly vendor: Vendor }
-  | { readonly kind: "split" };
+  | { readonly kind: "split" }
+  /** The one the last bill was charged to. */
+  | { readonly kind: "retired_account"; readonly name: string };
 
 /** Why one person is not enough: the amount, a changed bank account, or many bills added by the one who approves. */
 export type SecondPerson = "amount" | "bank" | "own";
@@ -167,13 +169,14 @@ export function whySecondPerson(books: Books, proposal: Proposal): SecondPerson 
 const wasKnownBefore = (books: Pick<Books, "vendors">, proposal: Proposal): boolean =>
   findById(books.vendors, proposal.vendorId)?.bankChanges.some((change) => change.undone && change.proposalId !== proposal.id) ?? false;
 
-function findDoubts(books: Books, proposal: Proposal, isFirst: boolean): readonly Doubt[] {
+function findDoubts(books: Books, proposal: Proposal, last: Bill | undefined): readonly Doubt[] {
+  const usual = last && findAccount(books.accounts, last.account);
   const vendor = findById(books.vendors, proposal.vendorId);
   const [bill] = duplicateOf(books, proposal) ? [] : similarBills(books, proposal);
   const credits = similarCredits(books, proposal);
   const [credit] = credits.some((one) => sameNumber(one, proposal)) ? [] : credits;
   const [other] = similarProposals(books, proposal);
-  const lookalike = isFirst && vendor && books.vendors.find((candidate) => candidate.id !== vendor.id && differInForm(candidate.name, vendor.name));
+  const lookalike = !last && vendor && books.vendors.find((candidate) => candidate.id !== vendor.id && differInForm(candidate.name, vendor.name));
   return [
     ...(proposal.bankLast4 === "" && !isCredit(proposal) ? [{ kind: "no_account", onFile: vendor?.bankLast4 ?? "" } as const] : []),
     ...(bill ? [{ kind: "similar_bill", bill } as const] : []),
@@ -181,6 +184,7 @@ function findDoubts(books: Books, proposal: Proposal, isFirst: boolean): readonl
     ...(other ? [{ kind: "similar_proposal", proposal: other } as const] : []),
     ...(lookalike ? [{ kind: "similar_vendor", vendor: lookalike } as const] : []),
     ...(proposal.split ? [{ kind: "split" } as const] : []),
+    ...(usual?.retired ? [{ kind: "retired_account", name: usual.name } as const] : []),
   ];
 }
 
@@ -194,7 +198,7 @@ function historyOf(count: number): string {
  * How sure the ledger is, from facts it can check itself. What the agent says about its own confidence is not an
  * input: an agent must not be able to talk its way past the limit.
  */
-function weighEvidence(proposal: Proposal, prior: readonly Bill[]): readonly Signal[] {
+function weighEvidence(books: Books, proposal: Proposal, prior: readonly Bill[]): readonly Signal[] {
   const usual = median(prior.map((bill) => bill.amount));
   const inRange = usual > 0 && Math.abs(proposal.amount - usual) <= usual * USUAL_RANGE;
   const last = prior[0];
@@ -220,7 +224,7 @@ function weighEvidence(proposal: Proposal, prior: readonly Bill[]): readonly Sig
     {
       id: "account",
       label: "Usual account",
-      detail: last?.split ? "Last split over several accounts" : last ? `Last charged to ${accountOf(last.account).name}` : "No earlier account",
+      detail: last?.split ? "Last split over several accounts" : last ? `Last charged to ${accountName(books.accounts, last.account)}` : "No earlier account",
       weight: 20,
       passed: last?.account === proposal.account && !last.split && !proposal.split,
     },
@@ -266,8 +270,8 @@ export function assess(books: Books, proposal: Proposal): Assessment {
   const { autoLimit, minConfidence } = books.policy;
   const prior = recentBills(books, proposal.vendorId).filter((bill) => isAnother(bill, proposal));
   const stops = findStops(books, proposal);
-  const doubts = findDoubts(books, proposal, prior.length === 0);
-  const signals = weighEvidence(proposal, prior);
+  const doubts = findDoubts(books, proposal, prior[0]);
+  const signals = weighEvidence(books, proposal, prior);
   const secondPerson = whySecondPerson(books, proposal);
   const confidence = signals.reduce((total, signal) => total + (signal.passed ? signal.weight : 0), 0);
   const automatic = !isCredit(proposal) && confidence >= minConfidence && proposal.amount <= autoLimit && doubts.length === 0 && !secondPerson;

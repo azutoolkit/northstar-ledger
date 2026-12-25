@@ -30,7 +30,7 @@ module Northstar::Specs
       after = activity.call
       after[...-1].should eq before[...-1]
       (after.last["net"]["5080"].as_i64 - (before.last["net"]["5080"]?.try(&.as_i64) || 0)).should eq 128_450
-      after.flat_map(&.["net"].as_h.keys).uniq!.all?(&.in?(Chart::RESULT)).should be_true
+      after.flat_map(&.["net"].as_h.keys).uniq!.all? { |code| Chart.result?(code) }.should be_true
     end
 
     it "counts opening balances as there from the first morning, and refuses days that do not exist" do

@@ -3,7 +3,7 @@ require "./bill_reader"
 require "./claude"
 
 module Northstar
-  # Asks Claude what a bill says. It gets the file, no tools and nothing from the books, and its answer must fit
+  # Asks Claude what a bill says. It gets the file, no tools, and of the books only which accounts there are. Its answer must fit
   # `Answer`: the worst a hostile bill can do is describe itself wrongly, and that is what the assessment is for.
   class Documents::ClaudeReader < Documents::BillReader
     INSTRUCTIONS = <<-TEXT
@@ -56,23 +56,21 @@ module Northstar
     def initialize(@claude : Documents::Claude)
     end
 
-    def read(content : IncomingDocuments::Content) : BillFacts
-      Documents::BillAnswer.facts(Documents::BillAnswer.parse(@claude.ask(content, INSTRUCTIONS, SCHEMA, "What does this document say?")))
+    def read(content : IncomingDocuments::Content, accounts : Array(Account)) : BillFacts
+      Documents::BillAnswer.facts(Documents::BillAnswer.parse(@claude.ask(content, INSTRUCTIONS, schema(accounts), "What does this document say?")))
     end
 
-    private def self.text(description : String)
+    private def text(description : String)
       {type: "string", description: description}
     end
 
-    private def self.maybe(description : String)
+    private def maybe(description : String)
       {anyOf: [{type: "string"}, {type: "null"}], description: description}
     end
 
-    ACCOUNT_CHOICES = Chart::ACCOUNTS.select { |account| Chart.billable?(account.code) }
-
-    SCHEMA = begin
-      codes = [{type: "string", enum: ACCOUNT_CHOICES.map(&.code)}, {type: "null"}]
-      choices = ACCOUNT_CHOICES.join(", ") { |account| "#{account.code} #{account.name}" }
+    private def schema(accounts : Array(Account))
+      codes = [{type: "string", enum: accounts.map(&.code)}, {type: "null"}]
+      choices = accounts.join(", ") { |account| "#{account.code} #{account.name}" }
       line = {
         type: "object", additionalProperties: false, required: %w[description amount account],
         properties: {description: text("What was charged"), amount: text("A decimal such as 1234.56, negative for a discount"), account: {anyOf: codes, description: "What this line is for, from: #{choices}. Tax, shipping and discounts take the account of what they were charged on."}},

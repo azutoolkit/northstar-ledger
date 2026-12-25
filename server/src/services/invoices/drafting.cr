@@ -9,7 +9,7 @@ module Northstar
     # The draft with new terms: an existing one, or the first version of one that does not exist yet.
     private def draft(id : String, revision : Int32, terms : InvoiceTerms) : Invoice
       check_terms(terms)
-      items = terms.items.map { |item| item.copy_with(description: item.description.strip) }
+      items = terms.items.map { |item| item.copy_with(description: item.description.strip, account: item.account.try { |code| code unless code == InvoiceItem::USUAL }) }
       if revision == 0 && @books.invoice(id).nil?
         Northstar.refuse("invalid_input", "This is not an invoice id.") unless ID.matches?(id)
         return Invoice.new(
@@ -45,7 +45,8 @@ module Northstar
     private def problem_with(item : InvoiceItem) : String?
       return "Every item needs a description." if item.description.blank?
       return "Quantities are whole numbers above zero." unless item.quantity.in?(1..MAX_QUANTITY)
-      "Prices must be above zero." unless item.unit_price.in?(1..MAX_PRICE)
+      return "Prices must be above zero." unless item.unit_price.in?(1..MAX_PRICE)
+      item.account.try { |code| @books.chart.check_revenue(code) }
     end
   end
 end

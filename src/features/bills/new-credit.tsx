@@ -3,7 +3,8 @@
 import { type FormEvent, useState } from "react";
 import { today } from "@/data/clock";
 import { useLedger } from "@/data/use-ledger";
-import { BILLABLE_ACCOUNTS, isAccountCode } from "@/ledger/accounts";
+import { AccountOptions } from "@/features/shared/account-options";
+import { billableAccounts, findAccount, isAccountCode } from "@/ledger/accounts";
 import type { Books } from "@/ledger/books";
 import { isIsoDate } from "@/ledger/calendar";
 import { ZERO, parseMoney } from "@/ledger/money";
@@ -30,6 +31,7 @@ export function NewCredit({ books, onDone }: { readonly books: Books; readonly o
   const [reason, setReason] = useState("");
   const [wasSent, setWasSent] = useState(false);
 
+  const billable = billableAccounts(books.accounts);
   const amount = parseMoney(amountText);
   const command: VendorCreditCommand | null =
     vendorId && isIsoDate(on) && isAccountCode(account) ? { type: "record_vendor_credit", creditId, vendorId, number, on, amount: amount ?? ZERO, account, reason } : null;
@@ -42,7 +44,7 @@ export function NewCredit({ books, onDone }: { readonly books: Books; readonly o
   const chooseVendor = (id: string) => {
     setVendorId(id);
     const [last] = recentBills(books, id);
-    if (last && account === "") setAccount(last.account);
+    if (last && account === "" && findAccount(billable, last.account)) setAccount(last.account);
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -70,7 +72,7 @@ export function NewCredit({ books, onDone }: { readonly books: Books; readonly o
           {(control) => (
             <select {...control} value={account} onChange={(event) => setAccount(event.target.value)}>
               <option value="">Choose an account</option>
-              {BILLABLE_ACCOUNTS.map(({ code, name }) => <option key={code} value={code}>{code} {name}</option>)}
+              <AccountOptions accounts={billable} />
             </select>
           )}
         </Field>

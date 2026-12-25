@@ -40,6 +40,11 @@ export function SettingsScreen() {
               <p className="px-3 text-pretty text-muted">A sample company writes made-up bank files. In a real one you enter here what your bank wants in them.</p>
             </Group>
           ))}
+          <Group title="Accounts">
+            <p className="px-3 text-pretty text-muted">
+              What money is booked to, such as Rent or Sales Revenue. {isOwner ? "Rename them and add your own." : "Only an owner can change them."} <Link href="/settings/accounts" className={`text-ink ${linkStyle}`}>See accounts</Link>
+            </p>
+          </Group>
           <Customers customers={customers} />
           {ON_SERVER && !sample ? (
             <>

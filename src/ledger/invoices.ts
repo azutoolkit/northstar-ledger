@@ -18,6 +18,8 @@ export interface InvoiceItem {
   readonly description: string;
   readonly quantity: number;
   readonly unitPrice: Cents;
+  /** The revenue it is. Missing for Sales Revenue. */
+  readonly account?: AccountCode;
 }
 
 /** What a draft may still change. After finalizing, nothing here moves again. */
@@ -94,7 +96,14 @@ export function invoiceStatus(invoice: Invoice, today: IsoDate): InvoiceStatus {
 const withoutZeros = (lines: readonly JournalLine[]): readonly JournalLine[] => lines.filter((line) => line.debit > 0 || line.credit > 0);
 
 export const issueLines = (invoice: Priced): readonly JournalLine[] =>
-  withoutZeros([debit("1020", invoiceTotal(invoice)), credit("4010", subtotal(invoice)), credit("2100", salesTax(invoice))]);
+  withoutZeros([debit("1020", invoiceTotal(invoice)), ...revenueLines(invoice), credit("2100", salesTax(invoice))]);
+
+/** One line for each account, in the order of the items. */
+function revenueLines({ items }: Priced): readonly JournalLine[] {
+  const earned = new Map<AccountCode, Cents>();
+  for (const item of items) earned.set(item.account ?? "4010", add(earned.get(item.account ?? "4010") ?? ZERO, itemTotal(item)));
+  return [...earned].map(([account, amount]) => credit(account, amount));
+}
 
 /** The customer has paid, but the bank does not have it yet. */
 export const paymentLines = (amount: Cents): readonly JournalLine[] => [debit("1030", amount), credit("1020", amount)];

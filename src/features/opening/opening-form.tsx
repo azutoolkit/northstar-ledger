@@ -1,9 +1,10 @@
 "use client";
 
+import { useChart } from "@/data/use-ledger";
 import { type FormEvent, type ReactNode, useCallback, useRef, useState } from "react";
 import { longDate } from "@/features/shared/format";
 import { JournalPreview } from "@/features/shared/journal-preview";
-import type { AccountCategory, AccountCode } from "@/ledger/accounts";
+import { type AccountCategory, type AccountCode, categoryOf, findAccount, typedAccounts } from "@/ledger/accounts";
 import { isIsoDate, monthName } from "@/ledger/calendar";
 import { ZERO, cents, formatMoney } from "@/ledger/money";
 import type { OpeningState } from "@/ledger/opening";
@@ -11,7 +12,7 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { EmptyState } from "@/ui/states";
 import { Documents } from "./documents";
-import { type Reading, TYPED_ACCOUNTS, type Typed, balanceWithEquity, blank, read } from "./draft";
+import { type Reading, type Typed, balanceWithEquity, blank, read } from "./draft";
 import { useOpeningCommands } from "./use-opening-commands";
 
 /** What was typed, for as long as the page is open: also after posting, so that taking back is no reason to type it again. */
@@ -51,10 +52,12 @@ interface FormProps {
 function Form({ months, first, nextInvoice }: FormProps) {
   const [typed, setTyped] = useState<Typed>(() => unsaved ?? blank(first, nextInvoice));
   const [tried, setTried] = useState(false);
+  const accounts = useChart();
   const { busy, post } = useOpeningCommands();
   const form = useRef<HTMLFormElement>(null);
   const start = months.find((month) => month === typed.start) ?? first;
-  const reading = read(typed, start);
+  const reading = read(accounts, typed, start);
+  const hasEquity = findAccount(typedAccounts(accounts), "3010") !== undefined;
   const { errors, lines, difference, given } = reading;
 
   const change = useCallback((next: (before: Typed) => Typed) => {
@@ -113,21 +116,21 @@ function Form({ months, first, nextInvoice }: FormProps) {
             <JournalPreview caption="The opening entry" lines={lines} />
           </div>
         )}
-        <Difference reading={reading} tried={tried} onEquity={() => change((before) => balanceWithEquity(before, difference))} />
+        <Difference reading={reading} tried={tried} onEquity={hasEquity ? () => change((before) => balanceWithEquity(before, difference)) : undefined} />
         <Button type="submit" variant="primary" className="mt-6" disabled={busy}>Post opening balances</Button>
       </Part>
     </form>
   );
 }
 
-function Difference({ reading: { difference, lines, given }, tried, onEquity }: { readonly reading: Reading; readonly tried: boolean; readonly onEquity: () => void }) {
+function Difference({ reading: { difference, lines, given }, tried, onEquity }: { readonly reading: Reading; readonly tried: boolean; readonly onEquity: (() => void) | undefined }) {
   if (difference !== ZERO) {
     return (
       <div className="mt-5 flex max-w-2xl flex-wrap items-center justify-between gap-3">
         <p role={tried ? "alert" : undefined} className={`min-w-60 flex-1 text-pretty ${tried ? "text-stop" : "text-muted"}`}>
           {formatMoney(cents(Math.abs(difference)))} is missing among the {difference > 0 ? "credits" : "debits"}.
         </p>
-        <Button onClick={onEquity}>Put it into Owner&rsquo;s Equity</Button>
+        {onEquity && <Button onClick={onEquity}>Put it into Owner&rsquo;s Equity</Button>}
       </div>
     );
   }
@@ -143,6 +146,7 @@ interface BalancesProps {
 }
 
 function Balances({ typed, errors, onChange }: BalancesProps) {
+  const accounts = typedAccounts(useChart());
   const set = (code: AccountCode, text: string) => onChange((before) => ({ ...before, balances: { ...before.balances, [code]: text } }));
   return (
     <div className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
@@ -151,7 +155,7 @@ function Balances({ typed, errors, onChange }: BalancesProps) {
           <legend className="font-medium">{title}</legend>
           {hint && <p className="mt-0.5 text-pretty text-muted">{hint}</p>}
           <div className="mt-3 space-y-2">
-            {TYPED_ACCOUNTS.filter(({ category }) => holds.includes(category)).map(({ code, name }) => (
+            {accounts.filter(({ code }) => holds.includes(categoryOf(code))).map(({ code, name }) => (
               <div key={code}>
                 <div className="flex items-center justify-between gap-4">
                   <label htmlFor={`opening-${code}`} className="text-muted">{name}</label>

@@ -1,4 +1,4 @@
-import type { AccountCode } from "./accounts";
+import type { AccountCode, Chart } from "./accounts";
 import { type IsoDate, daysBetween } from "./calendar";
 import type { BankLine, BillPayment, CardBatch, Sweep } from "./bank";
 import type { Customer, Invoice } from "./invoices";
@@ -154,6 +154,8 @@ export interface PlaidMoney {
  */
 export interface Books extends Ledger {
   readonly company: string;
+  /** By number. */
+  readonly accounts: Chart;
   readonly people: readonly Person[];
   readonly vendors: readonly Vendor[];
   /** Where they are paid: those in use, and those that wait for somebody to confirm them. */

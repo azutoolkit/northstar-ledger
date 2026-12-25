@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { today } from "@/data/clock";
 import { useLedger } from "@/data/use-ledger";
-import { accountOf } from "@/ledger/accounts";
+import { accountName } from "@/ledger/accounts";
 import { type Bill, type BillStatus, type Books, amountDue, billStatus, findById, vendorName } from "@/ledger/books";
 import { isIsoDate } from "@/ledger/calendar";
 import { entriesOf } from "@/ledger/journal";
@@ -88,7 +88,7 @@ export function BillDetails({ books, bill }: { readonly books: Books; readonly b
         items={[
           ["Bill date", longDate(bill.billDate)],
           ["Due date", longDate(bill.dueDate)],
-          [bill.split ? "Accounts" : "Account", bill.opening ? "In the opening balances" : partsOf(bill).map(({ account }) => accountOf(account).name).join(", ")],
+          [bill.split ? "Accounts" : "Account", bill.opening ? "In the opening balances" : partsOf(bill).map(({ account }) => accountName(books.accounts, account)).join(", ")],
           ["Amount", <Money key="amount" amount={bill.amount} />],
           ["Paid", <Money key="paid" amount={bill.paid} />],
           ...(bill.credited ? ([["Credits", <Money key="credited" amount={bill.credited} />]] as const) : []),

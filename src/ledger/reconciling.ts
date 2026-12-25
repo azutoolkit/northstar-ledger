@@ -1,5 +1,5 @@
-import { type AccountCode, accountOf } from "./accounts";
-import { type BankLine, type BankMatch, type BillPayment, type ClearingItem, type CreatedPayment, DIRECT_ACCOUNTS, clearingItems, counterpartOf, directLines, settlementLines, shortfallOf, sideOf, sizeOf } from "./bank";
+import { type AccountCode, directAccounts, findAccount, whyNot } from "./accounts";
+import { type BankLine, type BankMatch, type BillPayment, type ClearingItem, type CreatedPayment, clearingItems, counterpartOf, directLines, settlementLines, shortfallOf, sideOf, sizeOf } from "./bank";
 import { type Bill, type Books, amountDue, findById } from "./books";
 import { type IsoDate, dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
@@ -278,9 +278,7 @@ function takeRefund(books: Books, line: BankLine, allocations: Extract<BankMatch
 }
 
 function postDirect(books: Books, line: BankLine, account: AccountCode, context: Context): Result<Settled> {
-  if (!DIRECT_ACCOUNTS.some(({ code }) => code === account)) {
-    return fail("invalid_input", `${accountOf(account).name} only changes through its own documents.`);
-  }
+  if (!findAccount(directAccounts(books.accounts), account)) return fail("invalid_input", whyNot(books.accounts, account, (name) => `${name} only changes through its own documents.`));
   const allowed = checkOwnersLimit(books, context.actorId, sizeOf(line));
   if (!allowed.ok) return allowed;
   return postLine(books, line, "BANK", directLines(line, account), context);

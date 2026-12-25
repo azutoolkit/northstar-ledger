@@ -1,3 +1,4 @@
+import { type AccountCommand, type AccountOutcome, applyAccountCommand } from "./own-accounts";
 import { type Bill, type Books, type Proposal, type ProposalTerms, type Vendor, findById, isCredit, vendorName } from "./books";
 import { dateOf } from "./calendar";
 import { type CloseCommand, type CloseOutcome, lockMonth } from "./closing";
@@ -34,7 +35,8 @@ export type Command =
   | BankCommand
   | MovementCommand
   | CloseCommand
-  | CompanyCommand;
+  | CompanyCommand
+  | AccountCommand;
 
 export type Outcome =
   | { readonly kind: "posted"; readonly proposal: Proposal; readonly entry: JournalEntry }
@@ -49,7 +51,8 @@ export type Outcome =
   | BankOutcome
   | MovementOutcome
   | CloseOutcome
-  | CompanyOutcome;
+  | CompanyOutcome
+  | AccountOutcome;
 
 /** The document a command is about, for those that are about one. */
 export function subjectOf(command: Command): Ref | null {
@@ -153,7 +156,7 @@ function approve(books: Books, command: Extract<Command, { type: "approve" }>, c
   const what = isCredit(found.value) ? "credit" : "bill";
   if (terms.amount <= 0) return fail("invalid_input", "The amount must be above zero.");
   if (terms.amount > MOST) return fail("invalid_input", `This is more than one ${what} can be for.`);
-  const charge = settledCharge(terms, what);
+  const charge = settledCharge(books.accounts, terms, what);
   if (!charge.ok) return charge;
   if (terms.postingDate > dateOf(context.now)) return fail("invalid_input", `A ${what} cannot be posted in the future.`);
   const { postingDate, dueDate } = terms;
@@ -357,6 +360,10 @@ export function applyCommand(books: Books, command: Command, context: Context): 
     case "change_letterhead":
     case "change_logo":
       return applyCompanyCommand(books, command, context);
+    case "add_account":
+    case "change_account":
+    case "remove_account":
+      return applyAccountCommand(books, command, context);
     case "lock_month":
       return lockMonth(books, command, context);
     case "match_bank_line":

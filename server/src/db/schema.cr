@@ -101,6 +101,8 @@ module Northstar
       text :name
       text :category
       text :normal_side
+      text :purpose, null: true
+      boolean :retired
       primary_key [:org_id, :code]
     end
 

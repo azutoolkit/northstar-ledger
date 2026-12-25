@@ -1,3 +1,4 @@
+import { SYSTEM_CHART } from "@/ledger/accounts";
 import { describe, expect, it } from "vitest";
 import { type BankFile, writeBankFile } from "@/ledger/bank-file";
 import { isBankingDay } from "@/ledger/banking-days";
@@ -26,7 +27,7 @@ import { BankWalker } from "./bank-walker";
 import { paymentBooks } from "./payment-books";
 import { PaymentWalker } from "./payment-walker";
 import { takenBackBooks } from "./taken-back-books";
-import { Walker } from "./walker";
+import { AccountWalker, Walker } from "./walker";
 
 /**
  * The server has the same rules, written in Crystal. These files hold it to them: the sample company it hands out, and
@@ -66,6 +67,7 @@ const bankFile = (count: number, balanced: boolean): BankFile => ({
 });
 
 const WALK_COUNT = 24;
+const ACCOUNT_WALK_COUNT = 8;
 const SERVICE_WALK_COUNT = 12;
 const BANK_WALK_COUNT = 6;
 const PAYMENT_WALK_COUNT = 15;
@@ -79,11 +81,12 @@ function changes(from: Books, to: Books, rows: readonly Row[]) {
   for (const list of LISTS) for (const item of from[list]) before.set(`${list}/${item.id}`, JSON.stringify(item));
   const policy = JSON.stringify(from.policy) === JSON.stringify(to.policy) ? {} : { policy: to.policy };
   const letterhead = JSON.stringify(from.letterhead) === JSON.stringify(to.letterhead) ? {} : { letterhead: to.letterhead };
+  const accounts = JSON.stringify(from.accounts) === JSON.stringify(to.accounts) ? {} : { accounts: to.accounts };
   // Only a payment to a vendor that was taken back ever leaves.
   const kept = new Set(to.billPayments.map(({ id }) => id));
   const gone = from.billPayments.map(({ id }) => id).filter((id) => !kept.has(id));
   const { balances, lastEntry, lastInvoice, lastRun, bankBalance } = to;
-  return { ...policy, ...letterhead, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, lastRun, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
+  return { ...accounts, ...policy, ...letterhead, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, lastRun, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
 }
 type Row = keyof Slice;
 /** Without the lists that only a company with a payment service has, which would say the same in every step. */
@@ -165,7 +168,7 @@ describe("what the server is held to", () => {
   });
 
   it("the journal as a file", async () => {
-    await expect(journalCsv(sampleBooks().journal, "2026-10-01" as IsoDate, "2026-12-31" as IsoDate)).toMatchFileSnapshot(JOURNAL_FILE);
+    await expect(journalCsv(SYSTEM_CHART, sampleBooks().journal, "2026-10-01" as IsoDate, "2026-12-31" as IsoDate)).toMatchFileSnapshot(JOURNAL_FILE);
   });
 
   it("files for a bank, and the days it does not work", async () => {
@@ -175,11 +178,12 @@ describe("what the server is held to", () => {
   });
 
   it("walks that reach every command, done and refused", async () => {
-    const walks = Array.from({ length: WALK_COUNT }, (_, index) => walk(index + 1, sampleBooks(), new Walker(index + 1), PLAIN));
+    const walks = Array.from({ length: WALK_COUNT }, (_, index) => walk(index + 1, sampleBooks(), new Walker(index + 1), PLAIN))
+      .concat(Array.from({ length: ACCOUNT_WALK_COUNT }, (_, index) => walk(WALK_COUNT + index + 1, sampleBooks(), new AccountWalker(index + 1), PLAIN)));
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
-      "add_customer", "approve", "change_customer", "change_letterhead", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_bill_payment", "record_payment", "record_vendor_credit", "reject", "reverse", "reverse_bill_payment", "reverse_payment",
+      "add_account", "add_customer", "approve", "change_account", "change_customer", "change_letterhead", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_bill_payment", "record_payment", "record_vendor_credit", "reject", "remove_account", "reverse", "reverse_bill_payment", "reverse_payment",
       "save_invoice", "take_back_credit_use", "undo", "unmatch_bank_line", "use_vendor_credit", "void_invoice", "write_off_invoice",
     ]);
     const codes = new Set(steps.flatMap((step) => ("error" in step ? [step.error.code] : [])));
@@ -202,8 +206,13 @@ describe("what the server is held to", () => {
       "This vendor does not exist.", "Say what the credit is for, in up to 0 characters.", "Only 0 is left of this credit.", "Only 0 is still owed.", "This credit is from another vendor.",
       "A credit is used on this bill. Take that back first.", "This credit is used on a bill. Take that back first.", "The vendor paid this credit out. Undo that match under Bank first.",
       "This credit was taken back.", "A credit cannot be dated in the future.", "Money going out does not pay a credit out.",
+      "0 is Software already.", "0 is called Software already.", "0 is kept free for an account Northstar will need. Choose another number.", "An account number has 0 to 0 digits and does not start with 0.",
+      "Only an asset can be kept for years, and only a liability can be a loan.", "Accounts that came with Northstar can be retired, but not removed.",
+      "An invoice cannot be for Sales Returns.",
     ];
     expect(wanted.filter((told) => ![...refusals].some((refusal) => refusal === told))).toEqual([]);
+    expect([...refusals].some((told) => told.endsWith(" is retired. Choose another account."))).toBe(true);
+    expect([...refusals].some((told) => told.startsWith("A draft invoice uses ") || told.startsWith("A bill that waits in the queue uses "))).toBe(true);
     expect(judged.some(({ bankLines }) => bankLines.some((line) => "exact" in line))).toBe(true);
     await expect(`${JSON.stringify({ walks })}\n`).toMatchFileSnapshot(WALKS);
   });
