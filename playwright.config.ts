@@ -9,6 +9,7 @@ const pages = (port: number) => ({ command: `npx next start -p ${port}`, port, r
 
 export default defineConfig({
   testDir: "tests",
+  testMatch: "**/*.spec.ts",
   fullyParallel: true,
   workers: 3,
   timeout: 20_000,

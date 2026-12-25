@@ -88,5 +88,7 @@ the numbers in a bank file), the ids of payments (`paid-<run>-<bill>`), and migr
 - A company has its own list of accounts. Ask `@books.chart` (`books.accounts` in the interface) for a name or whether an account may be
   chosen. Only what follows from the number itself is on `Chart`. Never put a new account in `Chart::SYSTEM` without a migration that
   gives it to every company, also to one that has used the number or the name.
+- What the program does for people is written down once, on its page in `docs/reference`, and a new page goes into `docs/SUMMARY.md` and `docs/README.md`.
+  How the server does it is in `server/README.md`. The root `README.md` only introduces and links.
 - `azu.contracts.lock` changes only when a promise does. Say so in the pull request, with the names that changed.
 - In the root: `npx vitest run`, `npx tsc --noEmit`, `npx eslint .`, and Playwright both without a server and against one.
