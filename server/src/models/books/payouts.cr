@@ -40,6 +40,7 @@ module Northstar
     # What was in a payout that came back, and waits to be sent again.
     def payouts_returned(service : String, account_id : String) : Array(Payout)
       failed = Records::Payout.of(org_id).order(position: :asc).where(service: service, account_id: account_id, status: PayoutStatus::FAILED.to_s).all(as: Payout)
+      return failed if failed.empty?
       ids = failed.map(&.id)
       filled = Records::InvoicePayment.among(org_id, ids, :payout_id).query.select(:payout_id).all(as: String).to_set
       filled.concat Records::Movement.among(org_id, ids, :payout_id).query.select(:payout_id).all(as: String)

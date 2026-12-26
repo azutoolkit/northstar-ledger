@@ -8,6 +8,7 @@ module Northstar
     extend self
 
     def journal(org_id : Int64, ids : Enumerable(String)) : Array(JournalEntry)
+      return [] of JournalEntry if ids.empty?
       lines = Records::JournalLine.among(org_id, ids, :entry_id).order(entry_id: :asc, line: :asc).all(as: LineRow).group_by(&.entry_id)
       Records::JournalEntry.among(org_id, ids).order(number: :asc).all(as: EntryRow).map do |entry|
         entry.with(lines[entry.id].map { |line| JournalLine.new(account: line.account, debit: line.debit, credit: line.credit) })
@@ -15,6 +16,7 @@ module Northstar
     end
 
     def proposals(org_id : Int64, ids : Enumerable(String)) : Array(Proposal)
+      return [] of Proposal if ids.empty?
       proposals = in_order(Records::Proposal.among(org_id, ids)).all(as: Proposal)
       # After them: a mail is written without the lock, and must not ask somebody who approves meanwhile.
       approvals = in_order(Records::ProposalApproval.among(org_id, ids, :proposal_id)).all(as: ApprovalRow).group_by(&.proposal_id)
@@ -25,6 +27,7 @@ module Northstar
     end
 
     def invoices(org_id : Int64, ids : Enumerable(String)) : Array(Invoice)
+      return [] of Invoice if ids.empty?
       payments = in_order(Records::InvoicePayment.among(org_id, ids, :invoice_id)).where(reversal_id: nil).all(as: PaymentRow).group_by(&.invoice_id)
       credits = in_order(Records::CreditNote.among(org_id, ids, :invoice_id)).all(as: CreditRow).group_by(&.invoice_id)
       in_order(Records::Invoice.among(org_id, ids)).all(as: Invoice).map do |invoice|
@@ -43,6 +46,7 @@ module Northstar
     end
 
     def vendor_credits(org_id : Int64, ids : Enumerable(String)) : Array(VendorCredit)
+      return [] of VendorCredit if ids.empty?
       uses = in_order(Records::VendorCreditUse.among(org_id, ids, :credit_id)).where(taken_back_on: nil).all(as: CreditUseRow).group_by(&.credit_id)
       refunds = in_order(Records::VendorCreditRefund.among(org_id, ids, :credit_id)).where(reversal_id: nil).all(as: CreditRefundRow).group_by(&.credit_id)
       in_order(Records::VendorCredit.among(org_id, ids)).all(as: VendorCredit).map do |credit|
@@ -53,6 +57,7 @@ module Northstar
     end
 
     def deposits(org_id : Int64, ids : Enumerable(String)) : Array(Deposit)
+      return [] of Deposit if ids.empty?
       uses = in_order(Records::DepositUse.among(org_id, ids, :deposit_id)).where(reversal_id: nil).all(as: DepositUseRow).group_by(&.deposit_id)
       refunds = in_order(Records::DepositRefund.among(org_id, ids, :deposit_id)).where(reversal_id: nil).all(as: DepositRefundRow).group_by(&.deposit_id)
       in_order(Records::Deposit.among(org_id, ids)).all(as: Deposit).map do |deposit|

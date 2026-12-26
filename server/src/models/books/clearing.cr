@@ -53,7 +53,10 @@ module Northstar
     end
 
     private def touch_invoices(ids : Array(String)) : Nil
-      Records::Invoice.change(org_id).increment(revision: 1).where(id: ids.uniq).commit unless ids.empty?
+      invoices = Assembler.invoices(org_id, ids.uniq)
+      raise "An invoice of #{ids.join(", ")} is missing" if invoices.size < ids.uniq.size
+      # Saved whole, so what it says is paid is added up again from its payments.
+      invoices.each { |invoice| save_invoice(invoice.copy_with(revision: invoice.revision + 1)) }
     end
   end
 end
