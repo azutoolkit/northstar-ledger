@@ -43,11 +43,10 @@ module Northstar
     # The condition on the row lets one of two win who send the same code at once.
     private def spend(secret : String, code : String) : Bool
       if step = OneTimeCodes.step_of(code, secret, @login.totp_step, Azu::Clock.now)
-        sql = "UPDATE logins SET totp_step = $3 WHERE org_id = $1 AND person_id = $2 AND totp_step < $3"
-        return DATABASE.with_connection(&.exec(sql, @login.org_id, @login.person_id, step)).rows_affected == 1
+        spent = Records::Login.change(@login.org_id).set(totp_step: step).where(person_id: @login.person_id).where("totp_step < ?", step)
+        return spent.commit.rows_affected == 1
       end
-      sql = "DELETE FROM recovery_codes WHERE org_id = $1 AND person_id = $2 AND digest = $3"
-      DATABASE.with_connection(&.exec(sql, @login.org_id, @login.person_id, Digest::SHA256.hexdigest(code))).rows_affected == 1
+      Records::RecoveryCode.remove(@login.org_id).where(person_id: @login.person_id, digest: Digest::SHA256.hexdigest(code)).commit.rows_affected == 1
     end
   end
 end

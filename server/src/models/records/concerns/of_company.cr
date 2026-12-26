@@ -11,9 +11,9 @@ module Northstar
         include Readable
         include Addable
 
-        # Adds rows, or gives those that are there already (by the columns *by*) the new values.
-        def self.put(org_id : Int64, rows : Enumerable(NamedTuple), by : Array(Symbol)) : Nil
-          upsert_all(rows.map { |row| {org_id: org_id}.merge(row) }.to_a, on_conflict: [:org_id] + by) unless rows.empty?
+        # Adds rows. One that is there already, by the company and the columns *by*, takes over the columns *update*.
+        def self.put(org_id : Int64, rows : Enumerable(NamedTuple), by : Array(Symbol), update : Array(Symbol)) : Nil
+          upsert_all(rows.map { |row| {org_id: org_id}.merge(row) }.to_a, on_conflict: [:org_id] + by, update: update) unless rows.empty?
         end
 
         # One UPDATE. Say what to set, which rows, and `commit`.

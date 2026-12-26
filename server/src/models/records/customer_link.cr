@@ -1,3 +1,4 @@
+require "./concerns/found_by_digest"
 require "./concerns/of_company"
 
 module Northstar
@@ -12,5 +13,6 @@ module Northstar
     property sealed_token : String
 
     include OfCompany
+    include FoundByDigest
   end
 end

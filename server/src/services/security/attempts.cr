@@ -18,22 +18,16 @@ module Northstar
     # Counts one, and raises when that is more than `limit` in a quarter of an hour.
     def count(kind : String, who : String, limit : Int32) : Nil
       now = Azu::Clock.now
-      count, resets_at = DATABASE.with_connection(&.query_one(<<-SQL, key(kind, who), now, now + WINDOW, as: {Int32, Time}))
-        INSERT INTO attempts (key, count, resets_at) VALUES ($1, 1, $3)
-        ON CONFLICT (key) DO UPDATE SET
-          count = CASE WHEN attempts.resets_at <= $2 THEN 1 ELSE LEAST(attempts.count, 1000000) + 1 END,
-          resets_at = CASE WHEN attempts.resets_at <= $2 THEN $3 ELSE attempts.resets_at END
-        RETURNING count, resets_at
-        SQL
+      count, resets_at = Queries::SignIn.count_attempt(key(kind, who), now, now + WINDOW)
       raise TooMany.new((resets_at - now).total_seconds.ceil.to_i) if count > limit
     end
 
     def forget(kind : String, who : String) : Nil
-      DATABASE.with_connection(&.exec("DELETE FROM attempts WHERE key = $1", key(kind, who)))
+      Records::Attempt.forget(key(kind, who))
     end
 
     def clean_up : Nil
-      DATABASE.with_connection(&.exec("DELETE FROM attempts WHERE resets_at <= $1", Azu::Clock.now))
+      Records::Attempt.remove_past(Azu::Clock.now)
     end
 
     # Addresses are personal, and their digest counts just as well.

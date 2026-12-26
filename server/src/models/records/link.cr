@@ -1,3 +1,5 @@
+require "./concerns/expiring"
+require "./concerns/found_by_digest"
 require "./concerns/of_company"
 
 module Northstar
@@ -13,5 +15,7 @@ module Northstar
     property expires_at : Time
 
     include OfCompany
+    include FoundByDigest
+    include Expiring
   end
 end

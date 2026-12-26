@@ -5,15 +5,15 @@ module Northstar
     extend self
 
     # `$1` is the company in every statement, and every table of a company in it is limited to that.
-    def all(org_id : Int64, sql : String, *args, as type : T.class) : Array(T) forall T
+    def all(org_id : Int64, sql : String, *args, as type)
       DATABASE.with_connection(&.query_all(sql, org_id, *args, as: type))
     end
 
-    def one(org_id : Int64, sql : String, *args, as type : T.class) : T forall T
+    def one(org_id : Int64, sql : String, *args, as type)
       DATABASE.with_connection(&.query_one(sql, org_id, *args, as: type))
     end
 
-    def one?(org_id : Int64, sql : String, *args, as type : T.class) : T? forall T
+    def one?(org_id : Int64, sql : String, *args, as type)
       DATABASE.with_connection(&.query_one?(sql, org_id, *args, as: type))
     end
 
@@ -25,6 +25,24 @@ module Northstar
     # How many rows it changed.
     def run(org_id : Int64, sql : String, *args) : Int64
       DATABASE.with_connection(&.exec(sql, org_id, *args)).rows_affected
+    end
+
+    # The same for the few statements that go across companies, or ask before anybody knows which it is. The specs know
+    # each of them.
+    def across_all(sql : String, *args, as type)
+      DATABASE.with_connection(&.query_all(sql, *args, as: type))
+    end
+
+    def across_one(sql : String, *args, as type)
+      DATABASE.with_connection(&.query_one(sql, *args, as: type))
+    end
+
+    def across_one?(sql : String, *args, as type)
+      DATABASE.with_connection(&.query_one?(sql, *args, as: type))
+    end
+
+    def across_run(sql : String, *args) : Int64
+      DATABASE.with_connection(&.exec(sql, *args)).rows_affected
     end
   end
 end

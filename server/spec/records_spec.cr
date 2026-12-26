@@ -21,7 +21,6 @@ module Northstar::Specs
     src/models/books/certificates.cr
     src/models/books/checkouts.cr
     src/models/books/clearing.cr
-    src/models/books/company.cr
     src/models/books/connections.cr
     src/models/books/customers.cr
     src/models/books/deposit_requests.cr
@@ -32,7 +31,6 @@ module Northstar::Specs
     src/models/books/openings.cr
     src/models/books/payment_runs.cr
     src/models/books/payouts.cr
-    src/models/books/people.cr
     src/models/books/periods.cr
     src/models/books/plaid_money.cr
     src/models/books/proposals.cr
@@ -55,35 +53,25 @@ module Northstar::Specs
     src/services/books/snapshot_reader.cr
     src/services/books/totals.cr
     src/services/books/vendor_paid.cr
-    src/services/companies.cr
-    src/services/companies/create_service.cr
-    src/services/companies/update_service.cr
     src/services/connections.cr
     src/services/connections/begin_service.cr
     src/services/connections/finish_service.cr
     src/services/connections/fresh_keys.cr
     src/services/entries/file_service.cr
-    src/services/links/show_service.cr
-    src/services/links/use_service.cr
-    src/services/passwords/update_service.cr
-    src/services/people/destroy_service.cr
-    src/services/people/update_service.cr
-    src/services/private_links.cr
-    src/services/profiles/update_service.cr
     src/services/samples/create_service.cr
-    src/services/security/access.cr
-    src/services/security/accounts.cr
-    src/services/security/attempts.cr
-    src/services/security/links.cr
-    src/services/two_steps/check_service.cr
-    src/services/two_steps/create_service.cr
-    src/services/two_steps/destroy_service.cr
   ]
 
   # `src/queries` has its own helper, and PostgreSQL itself is asked in `src/db`.
   private def self.sources : Hash(String, String)
     files = Dir["src/**/*.cr"].reject { |path| path.starts_with?("src/db/") || path.starts_with?("src/queries/") || path.starts_with?("src/models/records/") }
     (files - STILL).to_h { |path| {path, File.read(path).lines.reject(&.lstrip.starts_with?("#")).join("\n")} }
+  end
+
+  # What a record's own file and the concerns it names add to CQL's ways.
+  private def self.ways(record : String) : String
+    text = File.read("src/models/records/#{record.underscore}.cr")
+    concerns = text.scan(/^require "\.\/(concerns\/\w+)"/m).map { |match| File.read("src/models/records/#{match[1]}.cr") }
+    text + concerns.join
   end
 
   # What a record and its declared table say differently. CQL keeps a key of one column itself.
@@ -94,7 +82,7 @@ module Northstar::Specs
 
   private def self.written(record : T.class) : Array(String) forall T
     {% begin %}
-      [ {% for ivar in T.instance_vars %} "{{ivar.name}} {{ivar.type.nilable? ? (ivar.type.union_types.reject(&.==(Nil)).first.stringify + "?").id : ivar.type}}", {% end %} ] of String
+      [ {% for ivar in T.instance_vars %} "{{ ivar.name }} {{ ivar.type.nilable? ? (ivar.type.union_types.reject(&.==(Nil)).first.stringify + "?").id : ivar.type }}", {% end %} ] of String
     {% end %}
   end
 
@@ -103,16 +91,16 @@ module Northstar::Specs
       tables = [] of Symbol
       {% for name in Records.constants %}
         {% type = Records.constant(name) %}
-        {% if type.is_a?(TypeNode) && type.class? %} tables << Records::{{name}}.table {% end %}
+        {% if type.is_a?(TypeNode) && type.class? %} tables << Records::{{ name }}.table {% end %}
       {% end %}
-      tables.sort_by(&.to_s).should eq DATABASE.tables.keys.sort_by(&.to_s)
+      tables.sort_by(&.to_s).should eq DATABASE.tables.keys.sort_by!(&.to_s)
     end
 
     it "has the columns of its table" do
       {% for name in Records.constants %}
         {% type = Records.constant(name) %}
         {% if type.is_a?(TypeNode) && type.class? %}
-          wrong_columns(Records::{{name}}).should be_empty
+          wrong_columns(Records::{{ name }}).should be_empty
         {% end %}
       {% end %}
     end
@@ -121,8 +109,7 @@ module Northstar::Specs
       sources.each do |path, text|
         text.scan(/\bRecords::([A-Z]\w+)\.(\w+[?!]?)/) do |match|
           next if match[2].in?("of", "add", "add_all", "put", "change", "remove", "find", "table")
-          file = "src/models/records/#{match[1].underscore}.cr"
-          fail "#{path} calls Records::#{match[1]}.#{match[2]}, which does not ask for a company" unless File.read(file).includes?("def self.#{match[2]}")
+          fail "#{path} calls Records::#{match[1]}.#{match[2]}, which does not ask for a company" unless ways(match[1]).includes?("def self.#{match[2]}")
         end
       end
     end

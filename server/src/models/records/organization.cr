@@ -22,5 +22,24 @@ module Northstar
     property address : String?
     property instructions : String?
     property logo : String?
+
+    # One company, named by its number.
+    def self.of(id : Int64)
+      query.where(id: id)
+    end
+
+    def self.change(id : Int64) : CQL::Update
+      schema.update.table(table).where(id: id)
+    end
+
+    # Answers its number.
+    def self.add(**values) : Int64
+      schema.insert.into(table).values(**values).last_insert_id
+    end
+
+    # All of them, for what works through every company in turn.
+    def self.every
+      query.order(id: :asc)
+    end
   end
 end

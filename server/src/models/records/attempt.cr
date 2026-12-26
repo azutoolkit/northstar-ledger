@@ -8,5 +8,13 @@ module Northstar
 
     property count : Int32
     property resets_at : Time
+
+    def self.forget(key : String) : Nil
+      schema.delete.from(table).where(key: key).commit
+    end
+
+    def self.remove_past(now : Time) : Nil
+      schema.delete.from(table).where("resets_at <= ?", now).commit
+    end
   end
 end

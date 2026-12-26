@@ -7,6 +7,10 @@ module Northstar::Specs::CompanyGuard
     /\AINSERT INTO organizations /,
     # A session, a link to choose a password with, and a customer's link. The digest says whose it is.
     /\A(SELECT .*|DELETE) FROM (access_tokens|links|customer_links) WHERE \2\.digest = \$1( LIMIT \$2)?\z/,
+    # What has ended goes, whosever it was.
+    /\ADELETE FROM (access_tokens|links|connection_attempts) WHERE \(?expires_at <= \$1\)?\z/,
+    # Signing in begins with an address.
+    /\A\s*SELECT org_id, id FROM people WHERE email = \$1 /,
   ]
 
   FOUND = [] of String
@@ -44,11 +48,23 @@ end
 module Northstar::Queries
   # As in `src/queries/queries.cr`, and read first.
   {% for name in %w[all one one?] %}
-    def {{name.id}}(org_id : Int64, sql : String, *args, as type : T.class) forall T
+    def {{ name.id }}(org_id : Int64, sql : String, *args, as type)
       Specs::CompanyGuard.read(sql)
       previous_def
     end
   {% end %}
+
+  {% for name in %w[across_all across_one across_one?] %}
+    def {{ name.id }}(sql : String, *args, as type)
+      Specs::CompanyGuard.read(sql)
+      previous_def
+    end
+  {% end %}
+
+  def across_run(sql : String, *args) : Int64
+    Specs::CompanyGuard.read(sql)
+    previous_def
+  end
 
   def run(org_id : Int64, sql : String, *args) : Int64
     Specs::CompanyGuard.read(sql)
