@@ -45,8 +45,8 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
   `Invoices::VoidService.new(books, actor, now).call(id, revision)`. Commands answer 200, whatever they create.
 - **Values are what the server answers, records are the tables.** `Bill` is a value, `Records::Bill` the CQL model of its table, and
   reads end in a value: `Records::Bill.of(org_id).where(id: id).first(as: Bill)`. Commands write through `Books`.
-- **A record is reached through its company:** `of` to read, `add`, `add_all` and `put` to insert, `change` for one UPDATE, `remove` for
-  one DELETE. Never `save!`, `create!` or a relation's `update_all`: they work without the lock and the revision, or for every
+- **A record is reached through its company:** `of` and `among` (a list of ids) to read, `add`, `add_all`, `add_new` and `put` to insert,
+  `change` for one UPDATE, `remove` for one DELETE. Never `save!`, `create!` or a relation's `update_all`: they work without the lock and the revision, or for every
   company. What was posted only has `of` and `add`. A look-up without a company, by a digest, is a method of its record. For one
   column write `of(org_id).query.select(:id)`: without `query`, CQL 1.2 takes `id` for `org_id`. `spec/records_spec.cr` and
   `spec/support/company_guard.cr` check all this.

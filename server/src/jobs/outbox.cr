@@ -57,7 +57,7 @@ module Northstar
     end
 
     def kind(id : Int64) : String?
-      Records::OutboxJob.find(id).try(&.kind)
+      Records::OutboxJob.numbered(id).try(&.kind)
     end
 
     # Whether a row is what somebody claims. Runs carry its number through Redis, which is trusted with nothing else.

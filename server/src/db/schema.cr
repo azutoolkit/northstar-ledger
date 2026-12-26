@@ -848,7 +848,7 @@ module Northstar
   end
 
   # Brings the database up to date. A migration declares its tables as they were in its day, and queries need them as they
-  # are above, so those come back afterwards.
+  # are above, so those come back afterwards. Meanwhile nothing else in the process may query: only commands that end call this.
   def self.migrate : Nil
     as_declared = DATABASE.declarations_snapshot
     migrator.up

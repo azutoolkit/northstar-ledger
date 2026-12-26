@@ -12,6 +12,12 @@ module Northstar
         end
 
         # :nodoc:
+        # What every INSERT of CQL's goes through.
+        def self.cql_stamp_inheritance(attrs : Hash(Symbol, DB::Any)) : Nil
+          only_grows!
+        end
+
+        # :nodoc:
         def check_writable!(action : String) : Nil
           self.class.only_grows!
         end

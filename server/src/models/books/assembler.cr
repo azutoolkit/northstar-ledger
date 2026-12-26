@@ -15,8 +15,10 @@ module Northstar
     end
 
     def proposals(org_id : Int64, ids : Enumerable(String)) : Array(Proposal)
+      proposals = in_order(Records::Proposal.among(org_id, ids)).all(as: Proposal)
+      # After them: a mail is written without the lock, and must not ask somebody who approves meanwhile.
       approvals = in_order(Records::ProposalApproval.among(org_id, ids, :proposal_id)).all(as: ApprovalRow).group_by(&.proposal_id)
-      in_order(Records::Proposal.among(org_id, ids)).all(as: Proposal).map do |proposal|
+      proposals.map do |proposal|
         given = approvals[proposal.id]?
         given ? proposal.copy_with(approvals: given.map(&.decision)) : proposal
       end

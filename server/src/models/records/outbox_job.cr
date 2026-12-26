@@ -17,6 +17,11 @@ module Northstar
 
     include OfCompany
 
+    # Redis carries only the number.
+    def self.numbered(id : Int64) : OutboxJob?
+      find(id)
+    end
+
     # What is not done, of every company: the worker serves them all.
     def self.open
       query.where(done_at: nil)

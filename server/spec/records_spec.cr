@@ -50,10 +50,14 @@ module Northstar::Specs
 
     it "is reached through its company" do
       sources.each do |path, text|
-        text.scan(/\bRecords::([A-Z]\w+)\.(\w+[?!]?)/) do |match|
-          next if match[2].in?("of", "add", "among", "add_all", "add_new", "put", "change", "remove", "find", "table")
-          fail "#{path} calls Records::#{match[1]}.#{match[2]}, which does not ask for a company" unless ways(match[1]).includes?("def self.#{match[2]}")
+        text.scan(/\bRecords::([A-Z]\w+|{{[^}]*}})\s*\.(\w+[?!]?)/) do |match|
+          next if match[2].in?("of", "add", "among", "add_all", "add_new", "put", "change", "remove", "table")
+          # A record is found by its whole key. Where that is one column, it does not name the company.
+          next if match[0].ends_with?(".find") && match.post_match.starts_with?("({org_id, ")
+          next if match[1][0].ascii_uppercase? && ways(match[1]).includes?("def self.#{match[2]}")
+          fail "#{path} calls Records::#{match[1]}.#{match[2]}, which does not ask for a company"
         end
+        text.matches?(/\.(unscope|rewhere|or)\(/).should be_false, "#{path} lets go of a condition"
       end
     end
   end
@@ -62,7 +66,7 @@ module Northstar::Specs
     it "goes through Queries, in src/queries" do
       sources.each do |path, text|
         text = text.gsub(%(DATABASE.with_connection(&.scalar("SELECT 1"))), "") if path == "src/northstar.cr"
-        text.matches?(/\bDATABASE\.(query|insert|update|delete|with_connection|exec)\b/).should be_false, "#{path} goes past the records"
+        text.matches?(/\bDATABASE\.(query|insert|update|delete|with_connection|exec)\b|\bCQL::(Query|Insert|Update|Delete)\.new|\.connection\.(exec|query|scalar)/).should be_false, "#{path} goes past the records"
         text.matches?(/\bQueries\.(all|one|any|run|each|across)/).should be_false, "#{path} has SQL of its own" unless path.starts_with?("src/queries/")
       end
     end
@@ -79,6 +83,26 @@ module Northstar::Specs
     end
   end
 
+  describe "The check of every statement" do
+    it "asks for the company of every table" do
+      [
+        "SELECT name FROM bills WHERE org_id = $1 AND id = $2",
+        "SELECT v.name FROM bills b JOIN vendors v ON v.org_id = b.org_id AND v.id = b.vendor_id WHERE b.org_id = $1",
+        "SELECT v.name FROM bills b JOIN vendors v ON (v.org_id, v.id) = (b.org_id, b.vendor_id) WHERE b.org_id = $1 AND (b.voided OR b.id = $2)",
+        "UPDATE organizations SET name = $1 WHERE id = $2",
+      ].each { |sql| CompanyGuard.bound?(sql).should be_true, sql }
+      [
+        "SELECT v.name FROM bills b JOIN vendors v ON v.id = b.vendor_id WHERE b.org_id = $1",
+        "SELECT name FROM bills WHERE org_id = $1 AND state = $2 OR id = $3",
+        "SELECT name FROM bills WHERE org_id = $1 AND vendor_id IN (SELECT id FROM vendors)",
+        "UPDATE bills SET org_id = $1 WHERE id = $2",
+        "SELECT i.id FROM invoices i JOIN organizations o ON o.id = i.org_id WHERE i.id = $1",
+        "INSERT INTO bills (org_id, id) SELECT $1, id FROM bills WHERE id = $2",
+        "INSERT INTO bills (id) VALUES ($1)",
+      ].each { |sql| CompanyGuard.bound?(sql).should be_false, sql }
+    end
+  end
+
   describe "What was posted" do
     it "cannot be changed or removed through its record" do
       org_id = Company.new.org_id
@@ -88,12 +112,14 @@ module Northstar::Specs
         only_grows { record.update_by(one, one) }
         only_grows { record.delete_all }
         only_grows { record.upsert_all([one], on_conflict: :org_id) }
+        only_grows { record.on(DATABASE) }
       end
       key = {org_id, Records::JournalEntry.of(org_id).query.select(:id).limit(1).first(as: String).as(String)}
       only_grows { Records::JournalEntry.update!(key, description: "Another") }
       only_grows { Records::JournalEntry.delete!(key) }
       only_grows { Records::JournalEntry.delete_by!(org_id: org_id) }
       expect_raises(CQL::Error, "kept by a trigger") { Records::AccountBalance.add(org_id, account: "1010", balance_cents: 1_i64) }
+      expect_raises(CQL::Error, "kept by a trigger") { Records::AccountBalance.create!(one) }
     end
   end
 

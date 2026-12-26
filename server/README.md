@@ -362,6 +362,26 @@ The folders and names follow Azu's own projects: `Northstar::Invoices::SendEndpo
 | `src/db` | Tables, migrations, and what the server's role may do |
 | `src/safety.cr` | What has to be true before anything starts |
 
+### What stays SQL
+
+`spec/records_spec.cr` refuses SQL anywhere else but in `src/db` and in the health check.
+
+| In `src/queries` | Why |
+|---|---|
+| `books/aging`, `customer_account`, `vendor_paid`, `totals`, `activity` | Reports of several unions and conditional sums, held line by line to their twins in `src/ledger` of the interface |
+| `books/check_service` | It checks the books, so it shares nothing with what writes them |
+| `books/selection` | Many small conditions with lists of ids. As one array each stays one statement, however long the list |
+| `books/history`, `books/search` | Pages cut by a row comparison in `COLLATE "C"`, and `strpos`, written for their indexes |
+| `look_alikes`, `alongside` | Compare with `plain_number()`, a function of the database, and add up with conditions |
+| `vendor_history` | The newest bill by `COLLATE "C"`, as the interface sorts, and a sum over credits and their entries |
+| `bank_links` | `unnest` and `LATERAL` over many lines at once, and `plain_words()` for what a line usually is |
+| `payment_runs`, `openings` | Conditions over several tables, and moving totals inside one statement |
+| `accounts` | Accounts named inside JSON |
+| `exports` | Which entries go: one shared part behind seven questions |
+| `journal_lines` | Gives a year of lines one by one. A record's `all` would keep them all |
+| `work` | `now() +` a wait is PostgreSQL's clock, and one statement adds work for every company |
+| `sign_in`, `sales_files` | `RETURNING` from a DELETE or UPDATE, and counting in an upsert: two at once must not both get through |
+
 ## Checks
 
 The specs need a database and a Redis of their own. They leave their sample companies in the first and empty the second.
