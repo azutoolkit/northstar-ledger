@@ -76,6 +76,14 @@ export function callFor(command: Command): Call {
     }
     case "mark_card_payment":
       return { method: "PUT", path: `/v1/bills/${segment(command.billId)}/payments/${segment(command.paymentId)}/card`, body: { byCard: command.byCard } };
+    case "save_repeating":
+      return { method: "PUT", path: `/v1/repeating-invoices/${segment(command.repeatingId)}`, body: { revision: command.revision, terms: command.terms } };
+    case "pause_repeating":
+      return { method: "POST", path: `/v1/repeating-invoices/${segment(command.repeatingId)}/pause`, body: { revision: command.revision } };
+    case "resume_repeating":
+      return { method: "POST", path: `/v1/repeating-invoices/${segment(command.repeatingId)}/resume`, body: { revision: command.revision } };
+    case "stop_repeating":
+      return { method: "POST", path: `/v1/repeating-invoices/${segment(command.repeatingId)}/stop`, body: { revision: command.revision } };
     case "request_deposit":
       return { method: "PUT", path: `/v1/deposit-requests/${segment(command.requestId)}`, body: { customerId: command.customerId, amount: command.amount, description: command.description, dueDate: command.dueDate } };
     case "withdraw_deposit_request":

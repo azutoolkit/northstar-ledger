@@ -28,6 +28,7 @@ module Northstar
         items: json(invoice.items), tax_bps: invoice.tax_bps, prepared_by: invoice.prepared_by, note: invoice.note,
         entry_id: invoice.entry_id, total_cents: invoice.total, paid_cents: invoice.paid,
         credited_cents: invoice.credited, deposited_cents: invoice.deposited, revision: invoice.revision,
+        repeating_id: invoice.repeating_id, repeated_on: invoice.repeated_on,
       ).commit
     end
 

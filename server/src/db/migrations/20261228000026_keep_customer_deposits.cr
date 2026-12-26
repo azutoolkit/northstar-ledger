@@ -1,6 +1,6 @@
 require "cql"
 
-# Money that customers pay before there is an invoice for it, and what asks them to.
+# Money that customers pay before there is an invoice for it, what asks them to, and invoices that come back.
 class KeepCustomerDeposits < CQL::Migration(20261228000026)
   # What nobody has to do anything about any more is left out.
   OPEN_INVOICES = "state = 'DRAFT' OR (state = 'ISSUED' AND paid_cents + credited_cents + COALESCE(deposited_cents, 0) < total_cents)"
@@ -28,9 +28,12 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
     add_requests
     keep_requests
     share_with_requests
+    add_repeating_invoices
   end
 
   def down
+    schema.exec "ALTER TABLE invoices DROP COLUMN repeating_id, DROP COLUMN repeated_on"
+    schema.exec "DROP TABLE repeating_invoices"
     give_back_to_invoices
     schema.exec "ALTER TABLE movements DROP COLUMN deposit_id"
     schema.exec "DROP INDEX open_invoices"
@@ -222,6 +225,40 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
       SQL
     schema.exec "CREATE INDEX movements_request ON movements (org_id, request_id) WHERE request_id IS NOT NULL"
     schema.exec "CREATE INDEX movements_payment ON movements (org_id, payment_id) WHERE payment_id IS NOT NULL"
+  end
+
+  # `next_on` is the next day to bill. No day of one is ever billed twice.
+  private def add_repeating_invoices : Nil
+    schema.exec <<-SQL
+      CREATE TABLE repeating_invoices (
+        org_id BIGINT NOT NULL,
+        id TEXT NOT NULL,
+        customer_id TEXT NOT NULL,
+        items JSONB NOT NULL,
+        tax_bps INTEGER NOT NULL CHECK (tax_bps >= 0),
+        every TEXT NOT NULL CHECK (every IN ('WEEK', 'MONTH', 'QUARTER', 'YEAR')),
+        first_day DATE NOT NULL,
+        last_day DATE CHECK (last_day >= first_day),
+        sends BOOLEAN NOT NULL,
+        next_on DATE CHECK (next_on >= first_day AND next_on > billed_on AND next_on <= last_day),
+        billed_on DATE,
+        paused BOOLEAN NOT NULL,
+        stopped BOOLEAN NOT NULL,
+        prepared_by TEXT NOT NULL,
+        revision INTEGER NOT NULL CHECK (revision > 0),
+        position BIGINT GENERATED ALWAYS AS IDENTITY,
+        PRIMARY KEY (org_id, id),
+        CONSTRAINT resting_invoice_has_no_day CHECK (next_on IS NULL OR NOT (paused OR stopped)),
+        FOREIGN KEY (org_id, customer_id) REFERENCES customers,
+        FOREIGN KEY (org_id, prepared_by) REFERENCES people
+      )
+      SQL
+    schema.exec <<-SQL
+      ALTER TABLE invoices ADD COLUMN repeating_id TEXT, ADD COLUMN repeated_on DATE,
+        ADD CONSTRAINT repeated_invoice_has_a_day CHECK (num_nonnulls(repeating_id, repeated_on) IN (0, 2)),
+        ADD CONSTRAINT day_is_billed_once UNIQUE (org_id, repeating_id, repeated_on),
+        ADD FOREIGN KEY (org_id, repeating_id) REFERENCES repeating_invoices
+      SQL
   end
 
   private def give_back_to_invoices : Nil

@@ -14,6 +14,7 @@ import { type BillCommand, type BillOutcome, applyBillCommand } from "./paying";
 import { bankChangeOf, findStops, whySecondPerson } from "./policy";
 import { type PaymentCommand, type PaymentOutcome, applyPaymentCommand } from "./releasing";
 import { type BankCommand, type BankOutcome, applyBankCommand } from "./reconciling";
+import { type RepeatingCommand, type RepeatingOutcome, applyRepeatingCommand } from "./repeating";
 import { type Result, fail, ok } from "./result";
 import { billLines, sameCharge, settledCharge } from "./splitting";
 import { type VendorCredit, type VendorCreditCommand, type VendorCreditOutcome, applyVendorCreditCommand, postCredit, removableCredit } from "./vendor-credits";
@@ -35,6 +36,7 @@ export type Command =
   | BillCommand
   | DepositCommand
   | RequestCommand
+  | RepeatingCommand
   | VendorCreditCommand
   | VendorCommand
   | PaymentCommand
@@ -54,6 +56,7 @@ export type Outcome =
   | BillOutcome
   | DepositOutcome
   | RequestOutcome
+  | RepeatingOutcome
   | VendorCreditOutcome
   | VendorOutcome
   | PaymentOutcome
@@ -391,6 +394,11 @@ export function applyCommand(books: Books, command: Command, context: Context): 
     case "change_vendor_tax":
     case "mark_card_payment":
       return applyVendorCommand(books, command);
+    case "save_repeating":
+    case "pause_repeating":
+    case "resume_repeating":
+    case "stop_repeating":
+      return applyRepeatingCommand(books, command, context);
     case "request_deposit":
     case "withdraw_deposit_request":
       return applyRequestCommand(books, command, context);

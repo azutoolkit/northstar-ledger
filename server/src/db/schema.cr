@@ -450,6 +450,28 @@ module Northstar
       bigint :paid_cents
       bigint :credited_cents
       bigint :deposited_cents, null: true
+      text :repeating_id, null: true
+      date :repeated_on, null: true
+      integer :revision
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :repeating_invoices do
+      bigint :org_id
+      text :id
+      text :customer_id
+      json :items
+      integer :tax_bps
+      text :every
+      date :first_day
+      date :last_day, null: true
+      boolean :sends
+      date :next_on, null: true
+      date :billed_on, null: true
+      boolean :paused
+      boolean :stopped
+      text :prepared_by
       integer :revision
       bigint :position, null: true
       primary_key [:org_id, :id]

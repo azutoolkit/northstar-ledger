@@ -9,6 +9,7 @@ import { type IsoDate, addDays } from "@/ledger/calendar";
 import { type EntryDraft, type JournalLine, credit, debit, post } from "@/ledger/journal";
 import { ZERO, add, cents, share, sumBy } from "@/ledger/money";
 import { type Command, applyCommand, postBill } from "@/ledger/commands";
+import type { RepeatingInvoice } from "@/ledger/repeating";
 import type { Result } from "@/ledger/result";
 import type { VendorAccount } from "@/ledger/vendor-accounts";
 import { TODAY } from "./clock";
@@ -63,6 +64,14 @@ const CUSTOMERS = [
   { id: "bluebird", name: "Bluebird Market", termsDays: 14, address: "18 Orchard Street\nHood River, OR 97031" },
   { id: "halcyon", name: "Halcyon Offices", termsDays: 14 },
 ] as const satisfies readonly Customer[];
+
+/** Drafts, because nothing is ever sent from here. */
+const REPEATING = [
+  {
+    id: "repeat-parallel", customerId: "parallel", items: [{ description: "House blend, monthly delivery", quantity: 60, unitPrice: cents(1_450) }], taxBps: 0,
+    every: "MONTH", firstDay: "2026-12-31", sends: false, nextOn: "2026-12-31", paused: false, stopped: false, preparedBy: "elena", revision: 1,
+  },
+] as const satisfies readonly RepeatingInvoice[];
 
 type CustomerId = (typeof CUSTOMERS)[number]["id"];
 
@@ -444,6 +453,7 @@ export function sampleBooks(): Books {
     deposits: [],
     depositRequests: [],
     lastRequest: 0,
+    repeating: REPEATING,
   };
   const opening = entryStep("2026-09-25", "OPENING", "opening", "Opening balances", [
     debit("1010", cents(4825000)),

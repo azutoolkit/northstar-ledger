@@ -98,6 +98,7 @@ module Northstar
         bills: slice.bills,
         proposals: slice.proposals,
         customers: books.customers,
+        repeating: books.repeating_invoices,
         invoices: slice.invoices,
         last_invoice: books.last_invoice_number || 0,
         bank_balance: books.organization.bank_balance,

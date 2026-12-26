@@ -10,6 +10,7 @@ import { requestLabel } from "@/ledger/deposit-requests";
 import { depositLeft } from "@/ledger/deposits";
 import { type History, rowsOf } from "@/ledger/history";
 import { type Customer, invoiceDue, invoiceLabel, invoiceTotal } from "@/ledger/invoices";
+import { standing } from "@/ledger/repeating";
 import { type Action, useActions } from "@/features/command/actions";
 import { DepositDetails, depositStatus } from "@/features/deposits/deposit-details";
 import { NEW_REQUEST, NewRequest } from "@/features/deposits/new-request";
@@ -17,6 +18,8 @@ import { RequestDetails, requestStatus } from "@/features/deposits/request-detai
 import { InvoiceDetails } from "@/features/invoices/invoice-details";
 import { InvoiceStatusText } from "@/features/invoices/invoice-status";
 import { NEW_INVOICE } from "@/features/invoices/use-invoice-draft";
+import { NEW_REPEATING, RepeatingDetails } from "@/features/repeating/repeating-details";
+import { RepeatingRows } from "@/features/repeating/repeating-rows";
 import { DocumentRow } from "@/features/shared/document-row";
 import { Facts } from "@/features/shared/facts";
 import { mediumDate } from "@/features/shared/format";
@@ -34,22 +37,24 @@ import { Drawer } from "@/ui/sheet";
 import { EmptyState } from "@/ui/states";
 import { CustomerTerms } from "./customer-terms";
 
-type ItemName = "invoice" | "deposit" | "request";
-type Shown = "invoices" | "deposits" | "depositRequests";
+type ItemName = "invoice" | "repeating" | "deposit" | "request";
+type Shown = "invoices" | "repeating" | "deposits" | "depositRequests";
 
 const SHOWN = [
   { value: "invoices", label: "Invoices" },
+  { value: "repeating", label: "Repeating" },
   { value: "deposits", label: "Deposits" },
   { value: "depositRequests", label: "Requests" },
 ] as const satisfies readonly { value: Shown; label: string }[];
 
-const ITEM_OF = { invoices: "invoice", deposits: "deposit", depositRequests: "request" } as const satisfies Record<Shown, ItemName>;
-const LIST_OF = { invoice: "invoices", deposit: "deposits", request: "depositRequests" } as const satisfies Record<ItemName, Shown>;
+const ITEM_OF = { invoices: "invoice", repeating: "repeating", deposits: "deposit", depositRequests: "request" } as const satisfies Record<Shown, ItemName>;
+const LIST_OF = { invoice: "invoices", repeating: "repeating", deposit: "deposits", request: "depositRequests" } as const satisfies Record<ItemName, Shown>;
 
-const TITLES = { invoices: "Invoices", deposits: "Deposits", depositRequests: "Deposit requests" } as const satisfies Record<Shown, string>;
+const TITLES = { invoices: "Invoices", repeating: "Repeating invoices", deposits: "Deposits", depositRequests: "Deposit requests" } as const satisfies Record<Shown, string>;
 
 const NOTHING = {
   invoices: "No invoices yet.",
+  repeating: "Nothing is billed again and again.",
   deposits: "No deposits yet. Match money that came in under Bank, and keep what is for no invoice.",
   depositRequests: "Nothing was asked for ahead yet.",
 } as const satisfies Record<Shown, string>;
@@ -58,12 +63,12 @@ const LIST = { href: "/customers", label: "Customers" } as const;
 
 export function CustomerScreen({ id }: { readonly id: string }) {
   const { books, mayChange } = useLedger();
-  const item = useOpenItem<ItemName>("invoice", "deposit", "request");
+  const item = useOpenItem<ItemName>("invoice", "repeating", "deposit", "request");
   const customer = books && findById(books.customers, id);
   const isBillable = mayChange && customer !== undefined;
   const { open } = item;
   // The same action as everywhere, but here it is known who the invoice is for.
-  useActions(useMemo<readonly Action[]>(() => (isBillable ? [{ id: "new-invoice", label: "New invoice", shortcut: "N", group: "Here", run: () => open(NEW_INVOICE) }, { id: "new-request", label: "Ask for a deposit", group: "Here", run: () => open(NEW_REQUEST, "request") }] : []), [isBillable, open]));
+  useActions(useMemo<readonly Action[]>(() => (isBillable ? [{ id: "new-invoice", label: "New invoice", shortcut: "N", group: "Here", run: () => open(NEW_INVOICE) }, { id: "new-repeating", label: "New repeating invoice", group: "Here", run: () => open(NEW_REPEATING, "repeating") }, { id: "new-request", label: "Ask for a deposit", group: "Here", run: () => open(NEW_REQUEST, "request") }] : []), [isBillable, open]));
   return (
     <Page
       title={customer?.name ?? "Customer"}
@@ -72,6 +77,7 @@ export function CustomerScreen({ id }: { readonly id: string }) {
         isBillable && (
           <div className="flex flex-wrap justify-end gap-2">
             <Button onClick={() => open(NEW_REQUEST, "request")}>Ask for a deposit</Button>
+            <Button onClick={() => open(NEW_REPEATING, "repeating")}>Repeat an invoice</Button>
             <Button shortcut="N" onClick={() => open(NEW_INVOICE)}>
               <Plus aria-hidden className="size-4" />
               New invoice
@@ -122,14 +128,16 @@ function Details({ books, customer, item }: DetailsProps) {
 function Documents({ books, customer, item: { name, id: openId, open, close } }: DetailsProps) {
   const router = useRouter();
   const [shown, setShown] = useState<Shown>("invoices");
-  // Following a link to a deposit or a request shows it in its own list.
+  // Following a link to one of the others shows it in its own list.
   if (name && name !== "invoice" && shown !== LIST_OF[name]) setShown(LIST_OF[name]);
-  const history = useMemo((): Extract<History, { list: Shown }> => ({ list: shown, customerId: customer.id }), [shown, customer.id]);
+  // Those are few, and always here.
+  const history = useMemo((): Extract<History, { list: Shown }> | null => (shown === "repeating" ? null : { list: shown, customerId: customer.id }), [shown, customer.id]);
   const past = useHistory(history);
-  const invoices = useMemo(() => (history.list === "invoices" && past.hasArrived ? rowsOf(books, history, past.end) : []), [books, history, past.hasArrived, past.end]);
-  const deposits = useMemo(() => (history.list === "deposits" && past.hasArrived ? rowsOf(books, history, past.end) : []), [books, history, past.hasArrived, past.end]);
-  const requests = useMemo(() => (history.list === "depositRequests" && past.hasArrived ? rowsOf(books, history, past.end) : []), [books, history, past.hasArrived, past.end]);
-  const ids = useMemo(() => [...invoices, ...deposits, ...requests].map(({ id }) => id), [invoices, deposits, requests]);
+  const invoices = useMemo(() => (history?.list === "invoices" && past.hasArrived ? rowsOf(books, history, past.end) : []), [books, history, past.hasArrived, past.end]);
+  const deposits = useMemo(() => (history?.list === "deposits" && past.hasArrived ? rowsOf(books, history, past.end) : []), [books, history, past.hasArrived, past.end]);
+  const requests = useMemo(() => (history?.list === "depositRequests" && past.hasArrived ? rowsOf(books, history, past.end) : []), [books, history, past.hasArrived, past.end]);
+  const repeating = useMemo(() => (shown === "repeating" ? standing(books.repeating).filter(({ customerId }) => customerId === customer.id) : []), [books, shown, customer.id]);
+  const ids = useMemo(() => [...invoices, ...repeating, ...deposits, ...requests].map(({ id }) => id), [invoices, repeating, deposits, requests]);
   const openRow = useCallback((id: string) => open(id, ITEM_OF[shown]), [open, shown]);
   const { register, remember, restore, actions } = useRowFocus(ids, openId ? openRow : undefined);
   useActions(actions);
@@ -154,6 +162,7 @@ function Documents({ books, customer, item: { name, id: openId, open, close } }:
             />
           </li>
         ))}
+        <RepeatingRows repeating={repeating} openId={openId} register={register} remember={remember} onOpen={openRow} />
         {deposits.map((one) => (
           <li key={one.id} className="border-b last:border-b-0">
             <DocumentRow
@@ -187,6 +196,7 @@ function Documents({ books, customer, item: { name, id: openId, open, close } }:
       </ul>
       <More past={past} />
       <Drawer open={openId !== null} onClose={close} onClosed={restore}>
+        {openId && name === "repeating" && <RepeatingDetails books={books} id={openId} customerId={customer.id} onDone={close} />}
         {openId && name === "deposit" && <OpenDeposit books={books} id={openId} />}
         {openId && name === "request" && (openId === NEW_REQUEST ? <NewRequest customer={customer} onMade={(id) => open(id, "request")} onCancel={close} /> : <OpenRequest books={books} id={openId} />)}
         {openId && name === "invoice" && <InvoiceDetails books={books} id={openId} customerId={customer.id} onDone={close} onOpenFile={(documentId) => router.push(`/invoices?contract=${encodeURIComponent(documentId)}`)} />}

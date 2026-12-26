@@ -28,7 +28,7 @@ import { BankWalker } from "./bank-walker";
 import { paymentBooks } from "./payment-books";
 import { PaymentWalker } from "./payment-walker";
 import { takenBackBooks } from "./taken-back-books";
-import { AccountWalker, DepositWalker, VendorWalker, Walker } from "./walker";
+import { AccountWalker, DepositWalker, RepeatingWalker, VendorWalker, Walker } from "./walker";
 
 /**
  * The server has the same rules, written in Crystal. These files hold it to them: the sample company it hands out, and
@@ -71,6 +71,7 @@ const WALK_COUNT = 24;
 const ACCOUNT_WALK_COUNT = 8;
 const VENDOR_WALK_COUNT = 8;
 const DEPOSIT_WALK_COUNT = 20;
+const REPEATING_WALK_COUNT = 6;
 const SERVICE_WALK_COUNT = 16;
 const BANK_WALK_COUNT = 6;
 const PAYMENT_WALK_COUNT = 15;
@@ -79,7 +80,7 @@ const JUDGE_EVERY = 10;
 
 /** Only what differs from the start, so the file stays small enough to read. */
 function changes(from: Books, to: Books, rows: readonly Row[]) {
-  const LISTS = ["vendors", ...rows, "customers", "paymentRuns"] as const;
+  const LISTS = ["vendors", ...rows, "customers", "repeating", "paymentRuns"] as const;
   const before = new Map<string, string>();
   for (const list of LISTS) for (const item of from[list]) before.set(`${list}/${item.id}`, JSON.stringify(item));
   const policy = JSON.stringify(from.policy) === JSON.stringify(to.policy) ? {} : { policy: to.policy };
@@ -187,12 +188,13 @@ describe("what the server is held to", () => {
     const walks = Array.from({ length: WALK_COUNT }, (_, index) => walk(index + 1, sampleBooks(), new Walker(index + 1), PLAIN))
       .concat(Array.from({ length: ACCOUNT_WALK_COUNT }, (_, index) => walk(WALK_COUNT + index + 1, sampleBooks(), new AccountWalker(index + 1), PLAIN)))
       .concat(Array.from({ length: VENDOR_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + index + 1, sampleBooks(), new VendorWalker(index + 1), PLAIN)))
-      .concat(Array.from({ length: DEPOSIT_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + VENDOR_WALK_COUNT + index + 1, sampleBooks(), new DepositWalker(index + 1), PLAIN)));
+      .concat(Array.from({ length: DEPOSIT_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + VENDOR_WALK_COUNT + index + 1, sampleBooks(), new DepositWalker(index + 1), PLAIN)))
+      .concat(Array.from({ length: REPEATING_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + VENDOR_WALK_COUNT + DEPOSIT_WALK_COUNT + index + 1, sampleBooks(), new RepeatingWalker(index + 1), PLAIN)));
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
-      "add_account", "add_customer", "add_vendor", "approve", "change_account", "change_customer", "change_letterhead", "change_policy", "change_vendor", "change_vendor_tax", "credit_invoice", "finalize_invoice", "mark_card_payment", "match_bank_line", "record_bill_payment", "record_payment", "record_vendor_credit", "reject", "remove_account", "request_deposit", "reverse", "reverse_bill_payment", "reverse_payment",
-      "save_invoice", "take_back_credit_use", "take_back_deposit_use", "undo", "unmatch_bank_line", "use_deposit", "use_vendor_credit", "void_invoice", "withdraw_deposit_request", "write_off_invoice",
+      "add_account", "add_customer", "add_vendor", "approve", "change_account", "change_customer", "change_letterhead", "change_policy", "change_vendor", "change_vendor_tax", "credit_invoice", "finalize_invoice", "mark_card_payment", "match_bank_line", "pause_repeating", "record_bill_payment", "record_payment", "record_vendor_credit", "reject", "remove_account", "request_deposit", "resume_repeating", "reverse", "reverse_bill_payment", "reverse_payment",
+      "save_invoice", "save_repeating", "stop_repeating", "take_back_credit_use", "take_back_deposit_use", "undo", "unmatch_bank_line", "use_deposit", "use_vendor_credit", "void_invoice", "withdraw_deposit_request", "write_off_invoice",
     ]);
     const codes = new Set(steps.flatMap((step) => ("error" in step ? [step.error.code] : [])));
     expect([...codes].sort()).toEqual([
@@ -225,6 +227,9 @@ describe("what the server is held to", () => {
       "This deposit request does not exist.", "This deposit request exists already.", "This deposit request is not open.", "This deposit request is for another customer.",
       "This request is for 0. Keep the money without it, then withdraw the request.", "The day to pay by has passed.", "Say in up to 0 characters what the deposit is for.",
       "This deposit request changed while you were looking. Review it again.",
+      "This repeating invoice does not exist.", "This repeating invoice changed while you were looking. Review it again.", "This repeating invoice was stopped.",
+      "This repeating invoice is not active.", "This repeating invoice is not paused.", "This customer has no email address, so nothing can be sent.",
+      "The first day has passed.", "The first day is too far ahead.", "The last day is before the first.",
       "This payment is not on the bill.", "Give the vendor a name, without a link.", "A legal name has up to 0 characters.",
     ];
     expect(wanted.filter((told) => ![...refusals].some((refusal) => refusal === told))).toEqual([]);

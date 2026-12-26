@@ -61,8 +61,11 @@ export interface Invoice extends InvoiceTerms {
   readonly reference?: string;
   readonly state: "DRAFT" | "ISSUED" | "VOID" | "WRITTEN_OFF";
   readonly preparedBy: string;
-  /** Why an agent drafted it. */
+  /** Why an agent drafted it, or why it did not go out by itself. */
   readonly note?: string;
+  /** The repeating invoice it came from, and for which of its days. */
+  readonly repeatingId?: string;
+  readonly repeatedOn?: IsoDate;
   readonly payments: readonly InvoicePayment[];
   readonly credits: readonly CreditNote[];
   /** What deposits of the customer cover. Missing for none. */

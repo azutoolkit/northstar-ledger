@@ -7,8 +7,12 @@ module Northstar
     MAILS = 50
 
     # Counted before the company is locked: a count inside would be undone along with a refusal.
-    def self.count_mail(org_id : Int64) : Nil
+    def self.count(org_id : Int64) : Nil
       Attempts.count("invoice-mail", org_id.to_s, MAILS)
+    end
+
+    def self.count_mail(org_id : Int64) : Nil
+      count(org_id)
     rescue ex : Attempts::TooMany
       Northstar.refuse("too_many_attempts", ex.message.to_s)
     end

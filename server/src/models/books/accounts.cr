@@ -33,6 +33,7 @@ module Northstar
         SELECT 1 FROM account_balances WHERE org_id = $1 AND account = $2
         UNION ALL SELECT 1 FROM proposals WHERE org_id = $1 AND #{CHARGED}
         UNION ALL SELECT 1 FROM invoices WHERE org_id = $1 AND #{BILLED}
+        UNION ALL SELECT 1 FROM repeating_invoices WHERE org_id = $1 AND #{BILLED}
         LIMIT 1
         SQL
     end

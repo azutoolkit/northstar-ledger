@@ -24,7 +24,7 @@ interface Saved {
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-const LISTS = ["accounts", "people", "vendors", "vendorAccounts", "periods", "journal", "bills", "proposals", "customers", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "ways", "paymentRuns", "payouts", "movements", "vendorCredits", "deposits", "depositRequests"] as const;
+const LISTS = ["accounts", "people", "vendors", "vendorAccounts", "periods", "journal", "bills", "proposals", "customers", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "ways", "paymentRuns", "payouts", "movements", "vendorCredits", "deposits", "depositRequests", "repeating"] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 

@@ -108,6 +108,7 @@ module Northstar
       snapshot.payment_runs.each { |run| add_payment_run(books, run) }
       # A made-up one is known outside by the id it has here.
       snapshot.payouts.each { |payout| books.add_payout(payout, outside_id: payout.id, account_id: "sample") }
+      snapshot.repeating.each { |repeating| books.add_repeating_invoice(repeating) }
       snapshot.invoices.each do |invoice|
         books.add_invoice(invoice)
         invoice.payments.each { |payment| books.add_payment(invoice.id, payment, outside_id: payment.service && payment.id) }

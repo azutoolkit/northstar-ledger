@@ -32,6 +32,7 @@ import { DrawerLayout } from "@/ui/sheet";
 import { percent } from "./describe";
 import { DeliverySection } from "./delivery";
 import { InvoiceStatusText } from "./invoice-status";
+import { RepeatingLink } from "./repeating-link";
 import { SendDocument } from "./send-document";
 import { useInvoiceCommands } from "./use-invoice-commands";
 
@@ -115,7 +116,7 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
           ["Customer", <Link key="customer" href={`/customers/${encodeURIComponent(invoice.customerId)}`} className={linkStyle}>{customerName(books, invoice.customerId)}</Link>],
           ["Invoice date", longDate(invoice.issueDate)],
           ["Due date", longDate(invoice.dueDate)],
-          ["Prepared by", personName(books, invoice.preparedBy)],
+          invoice.repeatingId ? ["Written by", <RepeatingLink key="repeating" books={books} invoice={invoice} />] : ["Prepared by", personName(books, invoice.preparedBy)],
           ...(amountPaid(invoice) > 0 ? ([["Paid", <Money key="paid" amount={amountPaid(invoice)} />]] as const) : []),
           ...(invoice.deposited ? ([["From deposits", <Money key="deposited" amount={invoice.deposited} />]] as const) : []),
           ...onlinePayments(invoice),

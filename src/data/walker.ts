@@ -8,6 +8,7 @@ import { type Invoice, type InvoiceTerms, invoiceDue } from "@/ledger/invoices";
 import { suggestMatch } from "@/ledger/matching";
 import { type Cents, cents } from "@/ledger/money";
 import type { Part } from "@/ledger/splitting";
+import type { RepeatingInvoice } from "@/ledger/repeating";
 import { type VendorCredit, creditLeft, openCredits } from "@/ledger/vendor-credits";
 import { TODAY } from "./clock";
 
@@ -53,7 +54,7 @@ export class Walker {
 
   protected amountUpTo = (most: number): number => (this.chance(0.4) ? most : Math.floor(this.random() * most * 1.1));
 
-  private terms(books: Books): InvoiceTerms {
+  protected terms(books: Books): InvoiceTerms {
     return {
       customerId: this.chance(0.04) ? "nobody" : this.pick(books.customers).id,
       issueDate: this.pick(["2026-12-10", TODAY, TODAY, "2026-11-20", "2026-12-28"] as const),
@@ -362,6 +363,36 @@ export class DepositWalker extends Walker {
   }
 
   override actor = (): string => (this.chance(0.7) ? "elena" : "tom");
+}
+
+/** A company that bills the same again and again. */
+export class RepeatingWalker extends Walker {
+  private set = 0;
+
+  override next(books: Books): Command {
+    if (this.chance(0.4)) return super.next(books);
+    if (this.chance(0.12)) return { type: "change_customer", customerId: this.pick(books.customers).id, termsDays: 30, email: "pay@harbor.example" };
+    if (this.chance(0.4) || books.repeating.length === 0) {
+      this.set += 1;
+      return this.save(books, `rep-${this.set}`, 0);
+    }
+    const paused = books.repeating.filter((one) => one.paused);
+    const one = this.pick(paused.length > 0 && this.chance(0.5) ? paused : books.repeating);
+    const on = { repeatingId: this.chance(0.04) ? "gone" : one.id, revision: this.revision(one) };
+    const type = this.pick(["save", "save", "pause_repeating", "pause_repeating", one.paused ? "resume_repeating" : "stop_repeating", this.chance(0.5) ? "resume_repeating" : "stop_repeating"] as const);
+    return type === "save" ? this.save(books, on.repeatingId, on.revision, one) : { type, ...on };
+  }
+
+  private save(books: Books, repeatingId: string, revision: number, before?: RepeatingInvoice): Command {
+    const { items, taxBps, customerId } = this.terms(books);
+    const firstDay = before && this.chance(0.5) ? before.firstDay : this.pick([TODAY, "2026-12-31", "2027-01-30", "2026-12-31", "2026-12-23", "2040-01-01"] as const);
+    const lastDay = this.chance(0.35) ? this.pick(["2027-12-31", "2027-02-28", "2026-12-28", "2026-12-20"] as const) : undefined;
+    const sound = items.filter(({ quantity, description }) => quantity > 0 && description.trim());
+    return {
+      type: "save_repeating", repeatingId, revision,
+      terms: { customerId, items: this.chance(0.9) && sound.length > 0 ? sound : items, taxBps, every: this.pick(["WEEK", "MONTH", "MONTH", "QUARTER", "YEAR"] as const), firstDay, ...(lastDay ? { lastDay } : {}), sends: this.chance(0.5) },
+    };
+  }
 }
 
 /** A company that writes down more about its vendors. */

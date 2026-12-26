@@ -58,7 +58,7 @@ module Northstar::Specs
   OAKLINE_INVOICE = "inv-oakline-2026-12-15"
   JUNIPER_INVOICE = "inv-juniper-2026-12-08"
 
-  describe "A deposit from the bank" do
+  describe "A deposit from the bank", tags: "part6" do
     it "is owed to the customer, and leaves with the match that brought it" do
       company = Company.new
       made = match(company, "line-40", {kind: "invoices", allocations: [] of String, deposit: {customerId: "oakline", amount: 64_000}})
@@ -97,7 +97,7 @@ module Northstar::Specs
     end
   end
 
-  describe "A deposit on an invoice" do
+  describe "A deposit on an invoice", tags: "part6" do
     it "pays part of it, and is taken off again" do
       company = Company.new
       id = keep(company)
@@ -166,7 +166,7 @@ module Northstar::Specs
     end
   end
 
-  describe "A deposit that goes back" do
+  describe "A deposit that goes back", tags: "part6" do
     it "is owed no longer, until that match is undone" do
       company = Company.new
       id = keep(company)
@@ -207,7 +207,7 @@ module Northstar::Specs
     end
   end
 
-  describe "A deposit at a payment service" do
+  describe "A deposit at a payment service", tags: "part6" do
     it "is what a payment without an invoice was, and what a refund gives back" do
       company = Company.new(Snapshot.from_json(SERVICE_BOOKS))
       before = owed(company)
@@ -226,7 +226,7 @@ module Northstar::Specs
     end
   end
 
-  describe "Reading deposits" do
+  describe "Reading deposits", tags: "part6" do
     it "lists those of one customer, and one with all that belongs to it" do
       company = Company.new
       id = keep(company)
@@ -242,7 +242,7 @@ module Northstar::Specs
     end
   end
 
-  describe "PostgreSQL and a deposit" do
+  describe "PostgreSQL and a deposit", tags: "part6" do
     it "keeps it as it was posted, and never lets it pay too much" do
       company = Company.new
       id = keep(company)

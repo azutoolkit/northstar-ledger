@@ -54,7 +54,7 @@ module Northstar::Specs
     answer[1].dig?("error", "message").try(&.as_s) || "done"
   end
 
-  describe "Deposit requests" do
+  describe "Deposit requests", tags: "part6" do
     around_each do |example|
       SQUARE.clear
       with_services { example.run }

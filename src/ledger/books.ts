@@ -11,6 +11,7 @@ import type { Movement, Payout } from "./payouts";
 import { type Cents, ZERO, add, subtract } from "./money";
 import type { PaymentRun, Way } from "./payment-runs";
 import type { Charge } from "./splitting";
+import type { RepeatingInvoice } from "./repeating";
 import type { VendorAccount } from "./vendor-accounts";
 import type { VendorCredit } from "./vendor-credits";
 
@@ -186,6 +187,8 @@ export interface Books extends Ledger {
   readonly depositRequests: readonly DepositRequest[];
   /** The number of the last one, or 0. */
   readonly lastRequest: number;
+  /** With those that were stopped. */
+  readonly repeating: readonly RepeatingInvoice[];
   readonly invoices: readonly Invoice[];
   /** The number of the invoice finalized last, or 0. */
   readonly lastInvoice: number;

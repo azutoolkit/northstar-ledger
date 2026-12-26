@@ -5759,5 +5759,27 @@
  ],
  "deposits": [],
  "depositRequests": [],
- "lastRequest": 0
+ "lastRequest": 0,
+ "repeating": [
+  {
+   "id": "repeat-parallel",
+   "customerId": "parallel",
+   "items": [
+    {
+     "description": "House blend, monthly delivery",
+     "quantity": 60,
+     "unitPrice": 1450
+    }
+   ],
+   "taxBps": 0,
+   "every": "MONTH",
+   "firstDay": "2026-12-31",
+   "sends": false,
+   "nextOn": "2026-12-31",
+   "paused": false,
+   "stopped": false,
+   "preparedBy": "elena",
+   "revision": 1
+  }
+ ]
 }

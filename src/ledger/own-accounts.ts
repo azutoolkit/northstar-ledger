@@ -76,8 +76,8 @@ function remove(books: Books, code: AccountCode): Applied {
 const missing = (code: string): Result<never> => fail("not_found", `There is no account ${code}.`);
 
 /** An account has a balance from its first entry on, also when that is zero again. A bill that was refused names one too. */
-const isNamed = ({ balances, proposals, invoices }: Books, code: AccountCode): boolean =>
-  balances[code] !== undefined || proposals.some((proposal) => names(proposal, code)) || invoices.some(({ items }) => items.some(({ account }) => account === code));
+const isNamed = ({ balances, proposals, invoices, repeating }: Books, code: AccountCode): boolean =>
+  balances[code] !== undefined || proposals.some((proposal) => names(proposal, code)) || [...invoices, ...repeating].some(({ items }) => items.some(({ account }) => account === code));
 
 const names = (charge: Charge, code: AccountCode): boolean => charge.account === code || partsOf(charge).some(({ account }) => account === code);
 

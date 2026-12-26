@@ -40,7 +40,7 @@ module Northstar::Specs
     Books::CheckService.problems(company.org_id)
   end
 
-  describe "A credit that is typed in" do
+  describe "A credit that is typed in", tags: "part6" do
     it "takes from what is owed, on the account it was bought on" do
       company = Company.new
       before = payable(company)
@@ -106,7 +106,7 @@ module Northstar::Specs
     end
   end
 
-  describe "A credit on a bill" do
+  describe "A credit on a bill", tags: "part6" do
     it "covers part of it without posting anything, and can be taken back" do
       company = Company.new
       credit(company)
@@ -170,7 +170,7 @@ module Northstar::Specs
     JSON.parse(company.send("/v1/proposals/#{proposal.id}/#{what}", {revision: revision}, actor: actor).body)
   end
 
-  describe "A credit that is uploaded" do
+  describe "A credit that is uploaded", tags: "part6" do
     it "waits for a person, whatever speaks for it, and says nothing about the vendor's bank" do
       company = Company.new
       proposal = arrive(company)
@@ -217,7 +217,7 @@ module Northstar::Specs
     end
   end
 
-  describe "A credit that is paid out" do
+  describe "A credit that is paid out", tags: "part6" do
     match = ->(company : Company, amount : Int32) do
       line = found(company, "bankLines", "line-40")
       JSON.parse(company.send("/v1/bank-lines/line-40/match", {revision: line["revision"], how: {kind: "refunded", allocations: [{creditId: "vc-1", amount: amount}]}}).body)
@@ -243,7 +243,7 @@ module Northstar::Specs
     end
   end
 
-  describe "PostgreSQL and a vendor's credit" do
+  describe "PostgreSQL and a vendor's credit", tags: "part6" do
     it "keeps a credit as it was posted, and never lets it cover too much" do
       company = Company.new
       credit(company)

@@ -22,6 +22,7 @@ module Northstar
       Attempts.clean_up
       Books.change(item.org_id) do |books|
         books.open_months_ahead
+        Repeating.plan(books)
         Reminders.new(books).plan
       end
     end
