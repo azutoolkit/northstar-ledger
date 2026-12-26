@@ -25,6 +25,7 @@ import { cx } from "@/ui/cx";
 import { BillDetails, BillStatusText } from "./bill-details";
 import { CreditDetails, creditStatus } from "./credit-details";
 import { NewCredit } from "./new-credit";
+import { TypeBill } from "./type-bill";
 
 type Filter = "unpaid" | "paid" | "all" | "credits";
 type ItemName = "bill" | "pay" | "credit";
@@ -60,6 +61,7 @@ export function BillsScreen() {
         <div className="flex flex-wrap items-center gap-2">
           <Segmented label="Show bills" value={filter} options={FILTERS} onChange={setFilter} />
           <Link href="/payments" className={BUTTON_LINK}>Payments</Link>
+          {filter !== "credits" && <TypeBill />}
           {mayChange && (filter === "credits" ? <Button onClick={() => item.open(NEW, "credit")}>Add a credit</Button> : <Button onClick={() => item.open("bills", "pay")}>Pay bills</Button>)}
         </div>
       }

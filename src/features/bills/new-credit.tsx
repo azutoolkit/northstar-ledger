@@ -18,20 +18,31 @@ import { Field } from "@/ui/field";
 import { DrawerLayout } from "@/ui/sheet";
 import { useCreditCommands } from "./use-credit-commands";
 
+interface NewCreditProps {
+  readonly books: Books;
+  readonly vendorId?: string;
+  readonly onDone: (creditId: string) => void;
+}
+
 /** What a vendor owes back, for when there is no paper to upload. */
-export function NewCredit({ books, onDone }: { readonly books: Books; readonly onDone: (creditId: string) => void }) {
+export function NewCredit({ books, vendorId: startWith = "", onDone }: NewCreditProps) {
   const { preview } = useLedger();
   const { send } = useCreditCommands();
+  const billable = billableAccounts(books.accounts);
+  /** An account is suggested from the last bill, and stays once it was chosen. */
+  const usual = (id: string): string => {
+    const last = recentBills(books, id)[0]?.account;
+    return last && findAccount(billable, last) ? last : "";
+  };
+  const [account, setAccount] = useState(() => usual(startWith));
   const [creditId] = useState(() => `vc-${crypto.randomUUID()}`);
-  const [vendorId, setVendorId] = useState("");
+  const [vendorId, setVendorId] = useState(startWith);
   const [number, setNumber] = useState("");
   const [on, setOn] = useState<string>(today());
   const [amountText, setAmountText] = useState("");
-  const [account, setAccount] = useState("");
   const [reason, setReason] = useState("");
   const [wasSent, setWasSent] = useState(false);
 
-  const billable = billableAccounts(books.accounts);
   const amount = parseMoney(amountText);
   const command: VendorCreditCommand | null =
     vendorId && isIsoDate(on) && isAccountCode(account) ? { type: "record_vendor_credit", creditId, vendorId, number, on, amount: amount ?? ZERO, account, reason } : null;
@@ -40,11 +51,9 @@ export function NewCredit({ books, onDone }: { readonly books: Books; readonly o
 
   const [similar] = creditsLikeTyped(books, vendorId, { number, amount: amount ?? ZERO, billDate: on });
 
-  /** An account is suggested from the last bill, and stays once it was chosen. */
   const chooseVendor = (id: string) => {
     setVendorId(id);
-    const [last] = recentBills(books, id);
-    if (last && account === "" && findAccount(billable, last.account)) setAccount(last.account);
+    if (account === "") setAccount(usual(id));
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();

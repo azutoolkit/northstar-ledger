@@ -17,6 +17,7 @@ import { useRowFocus } from "@/features/shared/use-row-focus";
 import { cx } from "@/ui/cx";
 import { SETTLE } from "@/ui/motion";
 import { EmptyState } from "@/ui/states";
+import { TypeBill } from "@/features/bills/type-bill";
 import { type QueueItem, groupQueue, needsALook } from "./groups";
 import { AddBill, IncomingBills } from "./incoming-bills";
 import { type DrawerIntent, ProposalDrawer } from "./proposal-drawer";
@@ -27,7 +28,7 @@ import { useIncomingBills } from "./use-incoming-bills";
 export function QueueScreen() {
   const incoming = useIncomingBills();
   return (
-    <Page title="Queue" aside={incoming && <AddBill onAdd={incoming.add} />}>
+    <Page title="Queue" aside={incoming && <div className="flex flex-wrap gap-2"><TypeBill /><AddBill onAdd={incoming.add} /></div>}>
       {(books) => (
         <>
           {incoming && <IncomingBills sending={incoming.sending} documents={books.documents} onDecide={(document, what) => void incoming.decide(document, what)} />}
