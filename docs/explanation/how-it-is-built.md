@@ -27,7 +27,7 @@ fails it leaves the pile, so there is nothing to roll back, and trying again reu
 
 `src/data/client.ts` is all the interface asks of whoever keeps the books. `mock-client.ts` answers from the browser,
 `http-client.ts` from the server. The rules in `src/ledger` make an answer instant; the server applies its own copy and
-decides. `src/data/server-fixtures.test.ts` writes 3,900 commands with the answers this side gives, and the server's specs
+decides. `src/data/server-fixtures.test.ts` writes 6,000 commands with the answers this side gives, and the server's specs
 fail unless it gives the same ones. After changing a rule, run `npx vitest run -u` and then change the server.
 
 `src/proxy.ts` gives every page a policy that lets only its own scripts run and lets no other site show it.

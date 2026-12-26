@@ -13,7 +13,7 @@ module Northstar
     def add_repeating_invoice(repeating : RepeatingInvoice) : Nil
       DATABASE.insert.into(:repeating_invoices).values(
         org_id: org_id, id: repeating.id, customer_id: repeating.customer_id, items: json(repeating.items), tax_bps: repeating.tax_bps,
-        every: repeating.every.to_s, first_day: repeating.first_day, last_day: repeating.last_day, sends: repeating.sends,
+        every: repeating.every.to_s, first_day: repeating.first_day, last_day: repeating.last_day, sends: repeating.sends, sends_to: repeating.sends_to,
         next_on: repeating.next_on, billed_on: repeating.billed_on, paused: repeating.paused, stopped: repeating.stopped,
         prepared_by: repeating.prepared_by, revision: repeating.revision,
       ).commit
@@ -22,7 +22,7 @@ module Northstar
     def save_repeating_invoice(repeating : RepeatingInvoice) : Nil
       update(:repeating_invoices, repeating.id).set(
         customer_id: repeating.customer_id, items: json(repeating.items), tax_bps: repeating.tax_bps, every: repeating.every.to_s,
-        first_day: repeating.first_day, last_day: repeating.last_day, sends: repeating.sends, next_on: repeating.next_on,
+        first_day: repeating.first_day, last_day: repeating.last_day, sends: repeating.sends, sends_to: repeating.sends_to, next_on: repeating.next_on,
         billed_on: repeating.billed_on, paused: repeating.paused, stopped: repeating.stopped, prepared_by: repeating.prepared_by,
         revision: repeating.revision,
       ).commit

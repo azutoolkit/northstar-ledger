@@ -66,7 +66,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 const NARROW = {
   pages: ["/", "/overview", "/ledger", "/bills", "/payments", "/invoices", "/bank"],
-  "pages of settings and people": ["/settings", "/settings/invoices", "/settings/connections", "/settings/people", "/settings/account", "/accounts", "/vendors", "/vendors/tidewater", "/customers", "/customers/bluebird"],
+  "pages of settings and people": ["/settings", "/settings/invoices", "/settings/connections", "/settings/people", "/settings/account", "/accounts", "/vendors", "/vendors/tidewater", "/customers", "/customers/bluebird", "/customers/bluebird/statement"],
   drawers: ["/bank?line=line-41", "/?proposal=p-cascadia", "/bills?pay=bills", "/bills?credit=vc-tidewater", "/bills?credit=new", "/invoices?invoice=new", "/invoices?invoice=inv-bluebird-2026-11-20"],
 } as const;
 

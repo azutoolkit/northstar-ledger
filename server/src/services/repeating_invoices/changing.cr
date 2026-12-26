@@ -8,11 +8,12 @@ module Northstar
       repeating
     end
 
-    # Whether this person may let it go out without anybody looking.
-    private def check_sending(customer_id : String, items : Array(InvoiceItem), tax_bps : Int32) : Nil
-      Northstar.refuse("invalid_input", "This customer has no email address, so nothing can be sent.") unless @books.customer(customer_id).try(&.email)
+    # Refuses unless this person may let it go out without anybody looking. Answers where it goes from now on.
+    private def check_sending(customer_id : String, items : Array(InvoiceItem), tax_bps : Int32) : String
+      email = @books.customer(customer_id).try(&.email) || Northstar.refuse("invalid_input", "This customer has no email address, so nothing can be sent.")
       subtotal = items.sum(&.total)
       OwnersLimit.check(@books, @actor_id, subtotal + Money.share(subtotal, tax_bps, 10_000))
+      email
     end
 
     # The first day that is neither past nor billed.

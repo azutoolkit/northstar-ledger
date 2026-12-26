@@ -24,13 +24,16 @@ module Northstar
     def perform(item : WorkItem) : Time::Span?
       return unless repeating = Books.view(item.org_id) { |books| waiting(books, item) }
       # Counted before the company is locked, as for a mail somebody sends.
-      Delivering.count(item.org_id) if repeating.sends
+      counted = repeating.sends
+      Delivering.count(item.org_id) if counted
       Books.change(item.org_id) do |books|
         books.open_months_ahead
-        # Another worker may have been faster, or somebody changed it.
-        waiting(books, item).try { |found| bill(books, found) }
+        # Another worker may have been faster, or somebody changed it. If it sends only since then, it is counted first.
+        next unless found = waiting(books, item)
+        next 1.second if found.sends && !counted
+        bill(books, found)
+        nil
       end
-      nil
     rescue ex : Attempts::TooMany
       ex.wait.seconds
     end

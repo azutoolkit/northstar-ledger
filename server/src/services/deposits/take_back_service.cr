@@ -17,7 +17,7 @@ module Northstar
       @books.take_back_deposit_use(use.id, entry)
       account = InvoiceAccount.new(invoice)
       account.uncover(use.amount)
-      finish("take_back_deposit_use", deposit.copy_with(uses: deposit.uses.reject(&.id.==(use.id))), account, entry)
+      finish("take_back_deposit_use", deposit.copy_with(owed_on: {deposit.owed_on, entry.posting_date}.max, uses: deposit.uses.reject(&.id.==(use.id))), account, entry)
     end
   end
 end

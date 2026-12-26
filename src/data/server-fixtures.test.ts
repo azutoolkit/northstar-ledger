@@ -187,7 +187,7 @@ describe("what the server is held to", () => {
     await expect(`${JSON.stringify({ files, days: { from: FIRST_DAY, count: DAYS, closed } })}\n`).toMatchFileSnapshot(BANK_FILES);
   });
 
-  it("walks that reach every command, done and refused", async () => {
+  it("walks that reach every command, done and refused", { timeout: 60_000 }, async () => {
     const walks = Array.from({ length: WALK_COUNT }, (_, index) => walk(index + 1, sampleBooks(), new Walker(index + 1), PLAIN))
       .concat(Array.from({ length: ACCOUNT_WALK_COUNT }, (_, index) => walk(WALK_COUNT + index + 1, sampleBooks(), new AccountWalker(index + 1), PLAIN)))
       .concat(Array.from({ length: VENDOR_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + index + 1, sampleBooks(), new VendorWalker(index + 1), PLAIN)))

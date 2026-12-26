@@ -18,7 +18,7 @@ module Northstar
       Northstar.refuse("already_decided", "Nothing is left to say about this.") unless movement.undecided?
       to, lines = explain(movement, how)
       entry = journal.post EntryDraft.new(
-        posting_date: booked_on(movement),
+        posting_date: booked_on(movement, how),
         source: Source.new(type: SourceType::MOVEMENT, id: movement.id), description: label(movement), lines: lines,
         idempotency_key: "#{movement.id}-r#{movement.revision}",
       )
@@ -61,7 +61,7 @@ module Northstar
         return [JournalLine.debit("1030", movement.amount), JournalLine.credit("2300", movement.amount)]
       end
       id = movement.deposit_id || Northstar.refuse("invalid_input", "This gives no deposit back. Choose an account.")
-      deposit = refundable(id, -movement.amount, booked_on(movement))
+      deposit = refundable(id, -movement.amount, movement.on)
       OwnersLimit.check(@books, @actor_id, deposit.refunded - movement.amount)
       [JournalLine.debit("2300", -movement.amount), JournalLine.credit("1030", -movement.amount)]
     end
@@ -80,9 +80,11 @@ module Northstar
       movement
     end
 
-    # Its own day, or today when that month is locked, as with a bank line.
-    private def booked_on(movement : Movement) : Day
-      @books.period_open?(movement.on) ? movement.on : Dates.of(@now)
+    # Its own day, or today when that month is locked, as with a bank line. No deposit is given back before it was owed.
+    private def booked_on(movement : Movement, how : MovementReason) : Day
+      day = @books.period_open?(movement.on) ? movement.on : Dates.of(@now)
+      back = movement.deposit_id.try { |id| @books.deposit(id) } if how.is_a?(DepositReason) && movement.amount < 0
+      back ? refund_day([back], day) : day
     end
 
     private def to_account(movement : Movement, account : String) : Array(JournalLine)

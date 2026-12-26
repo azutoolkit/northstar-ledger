@@ -11,6 +11,7 @@ import { depositLeft } from "./deposits";
 import { invoiceDue, invoiceStatus, invoiceTotal } from "./invoices";
 import { balanceOf } from "./journal";
 import { cents } from "./money";
+import { openDepositsFor } from "./matching";
 import type { Movement } from "./payouts";
 
 const line = (id: string, amount: number, on: IsoDate = "2026-12-21"): BankLine => ({ id, on, amount: cents(amount), description: `Line ${id}`, revision: 1 });
@@ -148,6 +149,26 @@ describe("paying a deposit back", () => {
     expect(depositLeft(deposit(after))).toBe(600_00);
     expect(told(after, unmatch(after, "in"))).toBe("Some of this deposit was paid back. Take that back first.");
     expect(depositLeft(deposit(must(after, unmatch(after, "back")).books))).toBe(900_00);
+  });
+
+  it("is possible for money that came in a month that was locked before anybody said what it was", () => {
+    const late = kept(sample, "locked", customerId, 80_00);
+    expect(deposit(late)).toMatchObject({ cameOn: "2026-11-12", on: "2026-12-24", owedOn: "2026-12-24" });
+    const gone = { ...late, bankLines: [...late.bankLines, line("soon", -80_00, "2026-12-02"), line("before", -80_00, "2026-11-11")] };
+    expect(openDepositsFor(gone, line("soon", -80_00, "2026-12-02"))).toHaveLength(1);
+    expect(told(gone, back(gone, "before", 80_00))).toBe("This deposit came after this money left.");
+    const { books: after, outcome } = must(gone, back(gone, "soon", 80_00));
+    // Not on the 2nd: the books owe it since the 24th only.
+    expect(outcome.kind === "bank" && outcome.entries.map(({ postingDate }) => postingDate)).toEqual(["2026-12-24"]);
+    expect(depositLeft(deposit(after))).toBe(0);
+  });
+
+  it("is posted after a use of it was taken back, so 2300 is never below zero", () => {
+    const used = must(books, { type: "use_deposit", depositId: deposit(books).id, revision: 1, invoiceId: books.invoices.find((one) => one.customerId === customerId && one.state === "ISSUED" && invoiceDue(one) > 0)?.id ?? "", amount: cents(1_00) }).books;
+    const again = must(used, { type: "take_back_deposit_use", depositId: deposit(used).id, revision: 2, useId: deposit(used).uses[0]?.id ?? "" }).books;
+    expect(deposit(again)).toMatchObject({ on: "2026-12-21", owedOn: "2026-12-24" });
+    const { outcome } = must(again, back(again, "back", 300_00));
+    expect(outcome.kind === "bank" && outcome.entries.map(({ postingDate }) => postingDate)).toEqual(["2026-12-24"]);
   });
 
   it("does not come before the deposit, nor above what is left", () => {

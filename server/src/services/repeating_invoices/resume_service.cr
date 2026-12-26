@@ -9,8 +9,8 @@ module Northstar
     def call(id : String, revision : Int32) : RepeatingInvoices::ChangeResponse
       repeating = current(id, revision)
       Northstar.refuse("wrong_state", "This repeating invoice is not paused.") unless repeating.paused
-      check_sending(repeating.customer_id, repeating.items, repeating.tax_bps) if repeating.sends
-      store("resume_repeating", repeating.copy_with(next_on: repeating.next_day(open_from(repeating.billed_on)), paused: false, revision: revision + 1))
+      sends_to = check_sending(repeating.customer_id, repeating.items, repeating.tax_bps) if repeating.sends
+      store("resume_repeating", repeating.copy_with(sends_to: sends_to, next_on: repeating.next_day(open_from(repeating.billed_on)), paused: false, revision: revision + 1))
     end
   end
 end

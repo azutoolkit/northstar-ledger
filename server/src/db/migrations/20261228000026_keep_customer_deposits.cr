@@ -59,6 +59,8 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
         id TEXT NOT NULL,
         customer_id TEXT NOT NULL,
         on_date DATE NOT NULL,
+        came_on DATE NOT NULL CHECK (came_on <= on_date),
+        owed_on DATE NOT NULL CHECK (owed_on >= on_date),
         amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
         settled_cents BIGINT NOT NULL,
         line_id TEXT,
@@ -132,10 +134,10 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
     schema.exec <<-SQL
       CREATE FUNCTION keep_deposit() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
       BEGIN
-        IF (NEW.customer_id, NEW.on_date, NEW.amount_cents, NEW.line_id, NEW.movement_id, NEW.entry_id)
+        IF (NEW.customer_id, NEW.on_date, NEW.came_on, NEW.amount_cents, NEW.line_id, NEW.movement_id, NEW.entry_id)
            IS DISTINCT FROM
-           (OLD.customer_id, OLD.on_date, OLD.amount_cents, OLD.line_id, OLD.movement_id, OLD.entry_id)
-           OR (OLD.voided AND NOT NEW.voided) THEN
+           (OLD.customer_id, OLD.on_date, OLD.came_on, OLD.amount_cents, OLD.line_id, OLD.movement_id, OLD.entry_id)
+           OR NEW.owed_on < OLD.owed_on OR (OLD.voided AND NOT NEW.voided) THEN
           RAISE EXCEPTION 'Deposit % is posted: reverse it instead of changing it', OLD.id
             USING ERRCODE = 'check_violation', CONSTRAINT = 'deposit_is_permanent';
         END IF;
@@ -253,6 +255,7 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
         first_day DATE NOT NULL,
         last_day DATE CHECK (last_day >= first_day),
         sends BOOLEAN NOT NULL,
+        sends_to TEXT,
         next_on DATE CHECK (next_on >= first_day AND next_on > billed_on AND next_on <= last_day),
         billed_on DATE,
         paused BOOLEAN NOT NULL,
@@ -261,6 +264,7 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
         revision INTEGER NOT NULL CHECK (revision > 0),
         position BIGINT GENERATED ALWAYS AS IDENTITY,
         PRIMARY KEY (org_id, id),
+        CONSTRAINT sent_invoice_has_an_address CHECK (sends = (sends_to IS NOT NULL)),
         CONSTRAINT resting_invoice_has_no_day CHECK (next_on IS NULL OR NOT (paused OR stopped)),
         FOREIGN KEY (org_id, customer_id) REFERENCES customers,
         FOREIGN KEY (org_id, prepared_by) REFERENCES people

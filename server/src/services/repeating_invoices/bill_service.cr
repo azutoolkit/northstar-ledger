@@ -9,7 +9,7 @@ module Northstar
       terms, change = terms(repeating, day)
       Invoices::SaveService.new(@books, @actor_id, @now).call(id, 0, terms)
       @books.mark_repeated(id, repeating.id, day)
-      reason = change || (repeating.sends ? send(id, terms) : nil)
+      reason = change || (repeating.sends ? send(id, terms, repeating.sends_to) : nil)
       @books.note_on_invoice(id, repeating.sends ? "This was not sent by itself. #{reason}" : reason) if reason
       @books.invoice(id) || raise "Invoice #{id} was not written"
     end
@@ -42,11 +42,12 @@ module Northstar
     end
 
     # Why it could not go out, or nil once it has. Then nothing of it was posted either.
-    private def send(id : String, terms : InvoiceTerms) : String?
+    private def send(id : String, terms : InvoiceTerms, allowed : String?) : String?
       person = @books.people.find! { |one| one.id == @actor_id }
       return "#{person.name}, who allowed that, may not do so any more." unless person.approver?
       DATABASE.transaction do
         email = @books.customer(terms.customer_id).try(&.email) || Northstar.refuse("invalid_input", "This customer has no email address.")
+        Northstar.refuse("wrong_state", "The customer's email address changed since that was allowed.") if email != allowed
         issued = Invoices::FinalizeService.new(@books, @actor_id, @now).call(id, 1, terms).invoice
         OwnersLimit.check(@books, @actor_id, issued.total)
         Invoices::SendService.new(@books, @actor_id, @now).call(id, email, "")

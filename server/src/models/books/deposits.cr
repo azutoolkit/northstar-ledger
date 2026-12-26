@@ -21,14 +21,14 @@ module Northstar
 
     def add_deposit(deposit : Deposit) : Nil
       DATABASE.insert.into(:deposits).values(
-        org_id: org_id, id: deposit.id, customer_id: deposit.customer_id, on_date: deposit.on, amount_cents: deposit.amount, settled_cents: deposit.settled,
+        org_id: org_id, id: deposit.id, customer_id: deposit.customer_id, on_date: deposit.on, came_on: deposit.came_on, owed_on: deposit.owed_on, amount_cents: deposit.amount, settled_cents: deposit.settled,
         line_id: deposit.line_id, movement_id: deposit.movement_id, entry_id: deposit.entry_id, voided: deposit.voided, revision: deposit.revision,
       ).commit
     end
 
     # Only what was used or paid back ever changes, and whether the deposit still counts.
     def save_deposit(deposit : Deposit) : Nil
-      update(:deposits, deposit.id).set(settled_cents: deposit.settled, voided: deposit.voided, revision: deposit.revision).commit
+      update(:deposits, deposit.id).set(settled_cents: deposit.settled, owed_on: deposit.owed_on, voided: deposit.voided, revision: deposit.revision).commit
     end
 
     def add_deposit_use(deposit_id : String, use : DepositUse) : Nil

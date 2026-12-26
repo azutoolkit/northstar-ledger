@@ -1,8 +1,8 @@
 module Northstar
   # An invoice that comes back. `next_on` is the next day to bill: none while it is paused, and once there is none left.
-  # What is sent by itself is sent because `prepared_by` allowed it. The same as `src/ledger/repeating.ts`.
+  # What is sent by itself is sent because `prepared_by` allowed it, to the address the customer had then. The same as `src/ledger/repeating.ts`.
   value RepeatingInvoice, id : String, customer_id : String, items : Array(InvoiceItem), tax_bps : Int32, every : Rhythm, first_day : Day,
-    last_day : Day? = nil, sends : Bool, next_on : Day? = nil, billed_on : Day? = nil, paused : Bool, stopped : Bool, prepared_by : String,
+    last_day : Day? = nil, sends : Bool, sends_to : String? = nil, next_on : Day? = nil, billed_on : Day? = nil, paused : Bool, stopped : Bool, prepared_by : String,
     revision : Int32 do
     MONTHS = {Rhythm::MONTH => 1, Rhythm::QUARTER => 3, Rhythm::YEAR => 12}
 

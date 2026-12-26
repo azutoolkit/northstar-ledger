@@ -1,9 +1,9 @@
 import { type AccountCode, directAccounts, findAccount, whyNot } from "./accounts";
 import { type Books, findById } from "./books";
-import { dateOf, isPeriodOpen } from "./calendar";
+import { type IsoDate, dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
 import { payable } from "./deposit-requests";
-import { keep, payBack, refundable, refundedWith, removableDeposit, withoutDeposit, withoutPayBack } from "./deposits";
+import { keep, payBack, refundDay, refundable, refundedWith, removableDeposit, withoutDeposit, withoutPayBack } from "./deposits";
 import { amountCredited, invoiceTotal, returnLines } from "./invoices";
 import { type JournalEntry, type JournalLine, credit, debit, post, reversedLines } from "./journal";
 import { checkOwnersLimit } from "./limits";
@@ -70,7 +70,7 @@ function asDeposit(books: Books, { amount, depositId, on }: Movement, customerId
     return ok([debit("1030", size), credit("2300", size)]);
   }
   if (depositId === undefined) return fail("invalid_input", "This gives no deposit back. Choose an account.");
-  const deposit = refundable(books, depositId, size, isPeriodOpen(books.periods, on) ? on : dateOf(context.now));
+  const deposit = refundable(books, depositId, size, on);
   if (!deposit.ok) return deposit;
   const allowed = checkOwnersLimit(books, context.actorId, refundedWith(deposit.value, size));
   return allowed.ok ? ok([debit("2300", size), credit("1030", size)]) : allowed;
@@ -91,7 +91,7 @@ function withDeposit(books: Books, movement: Movement, customerId: string | unde
   const { id, amount, depositId, requestId, revision } = movement;
   if (amount < 0) return depositId === undefined ? { books } : { books: payBack(books, depositId, cents(-amount), { movementId: id }, revision, entry), depositId };
   const pays = requestId !== undefined && payable(books, requestId, customerId ?? "", amount).ok;
-  const kept = keep(books, customerId ?? "", amount, { movementId: id }, revision, entry, pays ? requestId : undefined);
+  const kept = keep(books, customerId ?? "", amount, { movementId: id }, movement.on, revision, entry, pays ? requestId : undefined);
   return { books: givingBack(kept.books, id, kept.deposit.id), depositId: kept.deposit.id };
 }
 
@@ -125,8 +125,7 @@ function postMovement(books: Books, command: Extract<MovementCommand, { type: "p
   const posted = post(
     books,
     {
-      // Its own day, or today when that month is locked, as with a bank line.
-      postingDate: isPeriodOpen(books.periods, movement.on) ? movement.on : dateOf(context.now),
+      postingDate: bookedOn(books, movement, how, context),
       source: { type: "MOVEMENT", id: movement.id }, description: movementLabel(books, movement), lines: lines.value, actorId: context.actorId,
       idempotencyKey: `${movement.id}-r${movement.revision}`,
     },
@@ -137,6 +136,13 @@ function postMovement(books: Books, command: Extract<MovementCommand, { type: "p
   const to = how.kind === "account" ? how.account : how.kind;
   const { books: after, ...about } = how.kind === "deposit" ? withDeposit({ ...books, ...ledger }, movement, how.customerId, entry) : { books: { ...books, ...ledger } };
   return finish(after, command.type, { ...movement, ...about, posted: { to, entryId: entry.id }, revision: movement.revision + 1 }, entry);
+}
+
+/** Its own day, or today when that month is locked, as with a bank line. No deposit is given back before it was owed. */
+function bookedOn(books: Books, { on, amount, depositId }: Movement, how: MovementReason, { now }: Context): IsoDate {
+  const day = isPeriodOpen(books.periods, on) ? on : dateOf(now);
+  const back = how.kind === "deposit" && amount < 0 ? findById(books.deposits, depositId ?? "") : undefined;
+  return back ? refundDay([back], day) : day;
 }
 
 /** Takes back what was said, so somebody can say something else. */
@@ -160,7 +166,7 @@ function reopenMovement(books: Books, command: Extract<MovementCommand, { type: 
     context.now,
   );
   if (!posted.ok) return posted;
-  const after = withoutPayBack({ ...books, ...posted.value.ledger }, entry.id);
+  const after = withoutPayBack({ ...books, ...posted.value.ledger }, entry.id, posted.value.entry.postingDate);
   // What it became is no more, but what it gives back it still gives back.
   const { depositId: _became, ...rest } = movement;
   return finish(kept ? givingBack(withoutDeposit(after, kept), movement.id, undefined) : after, command.type, { ...(kept ? rest : movement), revision: movement.revision + 1 }, posted.value.entry);

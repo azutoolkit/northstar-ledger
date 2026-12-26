@@ -78,7 +78,10 @@ describe("repeating invoices", () => {
     const large = saving({ sends: true, items: [{ description: "Roaster", quantity: 1, unitPrice: cents(90_000_00) }] });
     expect(refused(reachable(books), large, "tom")).toMatch(/^Above .+, only an owner may do this\.$/);
     expect(only(done(reachable(books), large))?.sends).toBe(true);
-    expect(only(done(reachable(books), saving({ sends: true }), "tom"))?.preparedBy).toBe("tom");
+    const small = done(reachable(books), saving({ sends: true }), "tom");
+    expect(only(small)?.preparedBy).toBe("tom");
+    expect(only(small)?.sendsTo).toBeTruthy();
+    expect(only(done(small, saving({ sends: false }, 1)))).not.toHaveProperty("sendsTo");
   });
 
   it("do not bill the days they were paused", () => {

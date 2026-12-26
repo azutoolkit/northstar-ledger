@@ -4,7 +4,7 @@ import { type Bill, type Books, amountDue, findById } from "./books";
 import { type IsoDate, dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
 import { payable } from "./deposit-requests";
-import { keep, payBack, refundable, refundedWith, removableDeposit, withoutDeposit, withoutPayBack } from "./deposits";
+import { keep, payBack, refundDay, refundable, refundedWith, removableDeposit, withoutDeposit, withoutPayBack } from "./deposits";
 import { applyInvoiceCommand } from "./invoicing";
 import { type JournalEntry, type JournalLine, credit, debit, post, reversedLines } from "./journal";
 import { checkOwnersLimit } from "./limits";
@@ -79,11 +79,11 @@ function mark(books: Books, itemIds: readonly string[], lineId: string | undefin
  */
 const bookedOn = (books: Books, line: BankLine, { now }: Context): IsoDate => (isPeriodOpen(books.periods, line.on) ? line.on : dateOf(now));
 
-function postLine(books: Books, line: BankLine, type: "SETTLEMENT" | "BANK", lines: readonly JournalLine[], context: Context): Result<Settled> {
+function postLine(books: Books, line: BankLine, type: "SETTLEMENT" | "BANK", lines: readonly JournalLine[], context: Context, on = bookedOn(books, line, context)): Result<Settled> {
   const posted = post(
     books,
     {
-      postingDate: bookedOn(books, line, context), source: { type, id: line.id }, description: line.description, lines, actorId: context.actorId,
+      postingDate: on, source: { type, id: line.id }, description: line.description, lines, actorId: context.actorId,
       idempotencyKey: `${line.id}-r${line.revision}`,
     },
     context.now,
@@ -132,7 +132,7 @@ function settleAndKeep(books: Books, line: BankLine, paymentIds: readonly string
   const { entries } = posted.value;
   const [entry] = entries;
   if (!entry) return fail("not_found", "The entry behind this match is missing.");
-  return ok({ books: keep(mark(posted.value.books, paymentIds, line.id), customerId, amount, { lineId: line.id }, line.revision, entry, requestId).books, entries });
+  return ok({ books: keep(mark(posted.value.books, paymentIds, line.id), customerId, amount, { lineId: line.id }, line.on, line.revision, entry, requestId).books, entries });
 }
 
 /** One line of the bank for everything in a payout. The fees are known, so nobody has to accept them. */
@@ -301,17 +301,19 @@ function payDepositsBack(books: Books, line: BankLine, allocations: Extract<Bank
   if (sideOf(line) !== "out") return fail("invalid_input", "Money coming in does not pay a deposit back.");
   if (new Set(allocations.map(({ depositId }) => depositId)).size !== allocations.length) return fail("invalid_input", "The same deposit is chosen twice.");
   let back = ZERO;
+  let on = bookedOn(books, line, context);
   for (const { depositId, amount } of allocations) {
-    const deposit = refundable(books, depositId, amount, bookedOn(books, line, context));
+    const deposit = refundable(books, depositId, amount, line.on);
     if (!deposit.ok) return deposit;
     back = add(back, refundedWith(deposit.value, amount));
+    on = refundDay([deposit.value], on);
   }
   const left = subtract(sizeOf(line), sumBy(allocations, ({ amount }) => amount));
   if (left > 0) return fail("unbalanced", `${formatMoney(left)} is left to match.`);
   if (left < 0) return fail("unbalanced", `This is ${formatMoney(cents(-left))} more than the bank paid out.`);
   const allowed = checkOwnersLimit(books, context.actorId, back);
   if (!allowed.ok) return allowed;
-  const posted = postLine(books, line, "SETTLEMENT", [debit("2300", sizeOf(line)), credit("1010", sizeOf(line))], context);
+  const posted = postLine(books, line, "SETTLEMENT", [debit("2300", sizeOf(line)), credit("1010", sizeOf(line))], context, on);
   if (!posted.ok) return posted;
   const { entries } = posted.value;
   const [entry] = entries;
@@ -417,7 +419,7 @@ function unmatch(books: Books, command: Extract<BankCommand, { type: "unmatch_ba
   if (!posted.ok) return posted;
 
   const settledIds = [...clearingItems(books), ...books.payouts, ...books.movements].filter((item) => item.bankLineId === rest.id).map((item) => item.id);
-  let current = withoutPayBack(withoutRefunds(mark({ ...books, ...posted.value.ledger }, settledIds, undefined), rest.id), entry.id);
+  let current = withoutPayBack(withoutRefunds(mark({ ...books, ...posted.value.ledger }, settledIds, undefined), rest.id), entry.id, posted.value.entry.postingDate);
   if (kept) current = withoutDeposit(current, kept);
   if (settledPayout) current = passOn(current, settledPayout, false);
   const returned = current.billPayments.find(({ returnedLineId }) => returnedLineId === rest.id);

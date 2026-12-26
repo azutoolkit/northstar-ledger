@@ -213,6 +213,18 @@ module Northstar::Specs
         end
       end
 
+      it "with another address than the one that was allowed, until somebody allows that" do
+        returning do |shop|
+          shop.save(shop.terms(sends: true))
+          shop.change { |books| books.save_customer(books.customer("c1").as(Customer).copy_with(email: "else@where.example")) }
+          shop.work
+          shop.outcome.should eq({InvoiceState::DRAFT, "This was not sent by itself. The customer's email address changed since that was allowed."})
+          shop.waiting("mail").should be_empty
+          shop.save(shop.terms(sends: true), shop.repeating.revision)
+          shop.repeating.sends_to.should eq "else@where.example"
+        end
+      end
+
       it "with another tax rate, which the draft has" do
         returning do |shop|
           DATABASE.with_connection(&.exec("UPDATE organizations SET sales_tax_bps = 800 WHERE id = $1", shop.office.org_id))

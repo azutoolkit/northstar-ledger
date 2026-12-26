@@ -166,6 +166,20 @@ after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new o
 `/v1/shared-invoices` answers whoever has a link, without a session, and nothing but that invoice.
 `src/pdfs/pdf.cr` writes the PDFs itself, with the fonts in `src/pdfs/fonts`. A sample company sends no mail.
 
+**Deposits.** Account 2300 holds what customers paid ahead, and only the documents of deposits move it: the daily round and **Close**
+compare the two. Taking a deposit and paying it back are matches of a bank line (`POST /v1/bank-lines/:id/match`),
+`POST /v1/deposits/:id/uses` puts one on an invoice. A request (`/v1/deposit-requests`) has the same link, page, PDF and payment page
+as an invoice, with a token of its own, and posts nothing until it is paid. The migration that brings 2300 gives it to every company, and an own
+account called "Customer Deposits" keeps its name.
+
+**Repeating invoices.** The worker plans each day as a row of the outbox whose key holds the day, and PostgreSQL refuses a second
+invoice for one. One that is sent by itself goes through the same services as one that a person sends, in the name of whoever
+allowed it, and counts for the same limit of mails.
+
+**Statements.** `GET /v1/customers/:id/statement?from=&to=` reads the journal of receivables for one customer, for 366 days at most, and
+`/pdf` is the same on paper. `POST /v1/customers/:id/statement/send` mails it, and counts for the same limit as invoices. Nothing else sends one. The
+mail is written when it leaves, so it shows the books of that moment.
+
 **Paying online.** A company connects its own accounts, and no money passes through Northstar.
 
 - *Square* is one click. Whoever runs this server registers one application at Square (`SQUARE_APP_ID`, `SQUARE_APP_SECRET`) with
@@ -275,7 +289,7 @@ everybody who may release payments should turn it on.
 **Accounts.** Every company starts with the same ones, in `src/ledger/accounts.cr`. The rules name those by their numbers.
 
 - `POST /v1/accounts` adds one, `PUT /v1/accounts/:code` renames, retires or brings back, and `DELETE /v1/accounts/:code` removes one
-  that no entry, bill or invoice names. All three are for owners. 2300 is kept free.
+  that no entry, bill or invoice names. All three are for owners.
 - PostgreSQL keeps the number, the kind and the purpose (lasting asset, or loan), whatever a program does. The number has to fit the kind.
 - When Claude reads a bill, it is told the numbers and names of the accounts a bill can be charged to. It gets nothing else from the books.
 - An account that is retired and was never used asks for no counterpart in an export, except Retained Earnings, which

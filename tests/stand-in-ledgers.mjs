@@ -32,7 +32,7 @@ const SUITE = [
   "Bank:Cash", "OthCurrAsset:Accounts Receivable", "OthCurrAsset:Allowance for Bad Debt", "OthCurrAsset:AR Clearing", "OthCurrAsset:Inventory", "OthCurrAsset:Prepaid Expenses", "FixedAsset:Equipment",
   "FixedAsset:Accumulated Depreciation", "OthCurrLiab:Accounts Payable", "OthCurrLiab:AP Clearing", "OthCurrLiab:Credit Cards", "OthCurrLiab:Sales Tax Payable", "OthCurrLiab:Payroll Liabilities", "LongTermLiab:Loans",
   "Equity:Owner's Equity", "Equity:Retained Earnings", "Income:Sales Revenue", "Income:Sales Returns", "Expense:Software", "Expense:Rent", "Expense:Merchant Fees", "Expense:Professional Services",
-  "Expense:Office & Packaging", "Expense:Utilities", "Expense:Marketing", "Expense:Repairs & Maintenance", "Expense:Freight", "Expense:Bank Fees", "OthCurrAsset:Money at Plaid",
+  "Expense:Office & Packaging", "Expense:Utilities", "Expense:Marketing", "Expense:Repairs & Maintenance", "Expense:Freight", "Expense:Bank Fees", "OthCurrAsset:Money at Plaid", "OthCurrLiab:Customer Deposits",
 ].map((text, index) => [String(index + 1), text.split(":")[1], text.split(":")[0], String(1000 + index)]);
 
 const intuitAccount = ({ id, name, type }) => ({ Id: id, Name: name, FullyQualifiedName: name, AccountType: type, Classification: CLASSES[type], Active: true, CurrencyRef: { value: "USD" } });

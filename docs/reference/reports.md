@@ -24,7 +24,7 @@ too high for a company that sells stock.
 **Aging**, also under **Reports**, shows who owes the company and whom it owes, by how many days late: 1–30, 31–60,
 61–90 and over 90. A customer or vendor opens to its invoices or bills. It can be read as of any earlier day, and its
 total is always what Accounts Receivable or Accounts Payable held on that day. Credits not used yet have a column of
-their own.
+their own. One customer's account over time is on their [statement](vendors-and-credits.md#statements-for-customers).
 
 ## 1099
 

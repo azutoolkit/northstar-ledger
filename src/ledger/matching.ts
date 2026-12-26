@@ -159,7 +159,7 @@ export const openDepositsFor = (books: Books, line: BankLine): readonly OpenDocu
   sideOf(line) === "in"
     ? []
     : openDeposits(books)
-        .filter(({ on }) => on <= line.on)
+        .filter(({ cameOn }) => cameOn <= line.on)
         .map((deposit) => ({ id: deposit.id, party: customerName(books, deposit.customerId), number: "", on: deposit.on, dueDate: deposit.on, due: depositLeft(deposit) }))
         .toSorted((a, b) => a.on.localeCompare(b.on));
 

@@ -33,6 +33,10 @@ export interface Deposit {
   readonly customerId: string;
   /** The day it was posted to. */
   readonly on: IsoDate;
+  /** The day the money came, which is an earlier one when its month was locked before anybody said what it was. */
+  readonly cameOn: IsoDate;
+  /** Since when the books owe what is left of it: the day it was posted to, or the last use or refund was taken back. */
+  readonly owedOn: IsoDate;
   readonly amount: Cents;
   /** Where it arrived: at the bank, or at a service. */
   readonly lineId?: string;
@@ -80,9 +84,9 @@ const saveDeposit = (books: Books, deposit: Deposit): Books => ({ ...books, depo
 type Origin = { readonly lineId: string } | { readonly movementId: string };
 
 /** Notes that an entry brought money in that no invoice asked for, and which request it pays. */
-export function keep(books: Books, customerId: string, amount: Cents, origin: Origin, revision: number, entry: JournalEntry, requestId?: string): { readonly books: Books; readonly deposit: Deposit } {
+export function keep(books: Books, customerId: string, amount: Cents, origin: Origin, cameOn: IsoDate, revision: number, entry: JournalEntry, requestId?: string): { readonly books: Books; readonly deposit: Deposit } {
   const from = "lineId" in origin ? origin.lineId : origin.movementId;
-  const deposit: Deposit = { id: `deposit-${from}-r${revision}`, customerId, on: entry.postingDate, amount, ...origin, entryId: entry.id, voided: false, uses: [], refunds: [], revision: 1 };
+  const deposit: Deposit = { id: `deposit-${from}-r${revision}`, customerId, on: entry.postingDate, cameOn, owedOn: entry.postingDate, amount, ...origin, entryId: entry.id, voided: false, uses: [], refunds: [], revision: 1 };
   const kept = { ...books, deposits: [...books.deposits, deposit] };
   return { books: requestId === undefined ? kept : paidBy(kept, requestId, deposit.id), deposit };
 }
@@ -96,16 +100,19 @@ export function removableDeposit(deposit: Deposit): Result<Deposit> {
 
 export const withoutDeposit = (books: Books, deposit: Deposit): Books => unpaid(saveDeposit(books, { ...deposit, voided: true }), deposit.id);
 
-/** Whether this much of a deposit can be paid back. */
+/** Whether this much of a deposit can have been paid back with money that left on this day. */
 export function refundable(books: Books, depositId: string, amount: Cents, on: IsoDate): Result<Deposit> {
   const deposit = findById(books.deposits, depositId);
   if (!deposit || deposit.voided) return fail("not_found", "One of these deposits does not exist.");
-  if (on < deposit.on) return fail("invalid_input", "This deposit came after this money left.");
+  if (on < deposit.cameOn) return fail("invalid_input", "This deposit came after this money left.");
   if (!Number.isInteger(amount) || amount <= 0) return fail("invalid_input", "The amount must be above zero.");
   const left = depositLeft(deposit);
   if (amount <= left) return ok(deposit);
   return fail("overpaid", `Only ${formatMoney(left)} is left of this deposit.${deposit.uses.length > 0 ? " Take back what was used of it first." : ""}`);
 }
+
+/** The day to post a refund to: not before the books owe the money, or 2300 would be below zero in between. */
+export const refundDay = (deposits: readonly Pick<Deposit, "owedOn">[], day: IsoDate): IsoDate => deposits.reduce((latest, { owedOn }) => (owedOn > latest ? owedOn : latest), day);
 
 /** What the limit goes by: several small ones count as the one they add up to. */
 export const refundedWith = (deposit: Deposit, amount: Cents): Cents => add(refunded(deposit), amount);
@@ -118,11 +125,11 @@ export function payBack(books: Books, depositId: string, amount: Cents, origin: 
   return saveDeposit(books, { ...deposit, refunds: [...deposit.refunds, paid] });
 }
 
-/** As if nothing had been paid back with this entry. */
-export function withoutPayBack(books: Books, entryId: string): Books {
+/** As if nothing had been paid back with this entry, from the day on that it was reversed. */
+export function withoutPayBack(books: Books, entryId: string, on: IsoDate): Books {
   return books.deposits
     .filter(({ refunds }) => refunds.some((paid) => paid.entryId === entryId))
-    .reduce((current, deposit) => saveDeposit(current, { ...deposit, refunds: deposit.refunds.filter((paid) => paid.entryId !== entryId) }), books);
+    .reduce((current, deposit) => saveDeposit(current, { ...deposit, owedOn: refundDay([deposit], on), refunds: deposit.refunds.filter((paid) => paid.entryId !== entryId) }), books);
 }
 
 function findDeposit(books: Books, { depositId, revision }: OnDeposit): Result<Deposit> {
@@ -196,7 +203,7 @@ function takeBackUse(books: Books, command: Extract<DepositCommand, { type: "tak
   );
   if (!posted.ok) return posted;
   const uses = deposit.uses.filter(({ id }) => id !== used.id);
-  return finish({ ...books, ...posted.value.ledger }, command.type, { ...deposit, uses }, covered(invoice, subtract(ZERO, used.amount)), posted.value.entry);
+  return finish({ ...books, ...posted.value.ledger }, command.type, { ...deposit, uses, owedOn: refundDay([deposit], posted.value.entry.postingDate) }, covered(invoice, subtract(ZERO, used.amount)), posted.value.entry);
 }
 
 export const applyDepositCommand = (books: Books, command: DepositCommand, context: Context): Result<Applied> =>

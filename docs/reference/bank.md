@@ -17,7 +17,8 @@ more than is owed.
 - A bank line is matched to payments on their way, to open invoices or bills (one line can pay several, and may leave
   the last one partly paid) or to an account such as bank fees. It settles by itself only when one payment has that
   exact amount.
-- A deposit that falls short is a fee only when a person accepts it, and never above 10%.
+- What is for no invoice can be kept as a [deposit](deposits.md) of a customer, and money that goes back is matched to it.
+- A payment that falls short is a fee only when a person accepts it, and never above 10%.
 - What separates the bank balance from Cash is always exactly the lines not matched yet. Undoing a match posts the
   opposite entries. A line from a locked month is explained with today's date.
 

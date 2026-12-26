@@ -39,7 +39,7 @@ interface ChoiceProps<T extends string> {
 export function Segmented<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
   const name = useId();
   return (
-    <fieldset className="flex rounded-lg border p-0.5">
+    <fieldset className="flex flex-wrap rounded-lg border p-0.5">
       <legend className="sr-only">{label}</legend>
       {options.map((option) => (
         <label

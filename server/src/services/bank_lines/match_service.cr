@@ -192,11 +192,11 @@ module Northstar
     private def pay_deposits_back(line : BankLine, allocations : Array(DepositAllocation)) : JournalEntry
       Northstar.refuse("invalid_input", "Money coming in does not pay a deposit back.") if line.inward?
       check_choices(allocations.map(&.deposit_id), "The same deposit is chosen twice.")
-      deposits = allocations.map { |allocation| {refundable(allocation.deposit_id, allocation.amount, booked_on(line)), allocation.amount} }
+      deposits = allocations.map { |allocation| {refundable(allocation.deposit_id, allocation.amount, line.on), allocation.amount} }
       check_amounts(line, allocations.map(&.amount))
       # Several small ones count as the one they add up to.
       OwnersLimit.check(@books, @actor_id, deposits.sum(0_i64) { |deposit, amount| deposit.refunded + amount })
-      entry = post(line, SourceType::SETTLEMENT, [JournalLine.debit("2300", line.size), JournalLine.credit("1010", line.size)])
+      entry = post(line, SourceType::SETTLEMENT, [JournalLine.debit("2300", line.size), JournalLine.credit("1010", line.size)], on: refund_day(deposits.map(&.first), booked_on(line)))
       deposits.each { |deposit, amount| pay_back(deposit, amount, entry, from: line) }
       entry
     end
@@ -231,9 +231,9 @@ module Northstar
       @books.period_open?(line.on) ? line.on : Dates.of(@now)
     end
 
-    private def post(line : BankLine, type : SourceType, lines : Array(JournalLine)) : JournalEntry
+    private def post(line : BankLine, type : SourceType, lines : Array(JournalLine), on : Day = booked_on(line)) : JournalEntry
       journal.post EntryDraft.new(
-        posting_date: booked_on(line), source: Source.new(type: type, id: line.id), description: line.description, lines: lines,
+        posting_date: on, source: Source.new(type: type, id: line.id), description: line.description, lines: lines,
         idempotency_key: "#{line.id}-r#{line.revision}",
       )
     end

@@ -7,7 +7,9 @@ module Northstar
 
   # Money a customer paid before there was an invoice for it. It is owed to them until it is used or paid back. It arrived
   # on a line of the bank or as a movement at a service, and `voided` when that was taken back.
-  value Deposit, id : String, customer_id : String, on : Day, amount : Cents, line_id : String? = nil, movement_id : String? = nil,
+  # `came_on` is the day the money came, an earlier one than `on` when its month was locked before anybody said what it was.
+  # What is left of it is owed in the books since `owed_on`: the day it was posted to, or the last use or refund was taken back.
+  value Deposit, id : String, customer_id : String, on : Day, came_on : Day, owed_on : Day, amount : Cents, line_id : String? = nil, movement_id : String? = nil,
     entry_id : String, voided : Bool, uses : Array(DepositUse) = [] of Northstar::DepositUse,
     refunds : Array(DepositRefund) = [] of Northstar::DepositRefund, revision : Int32 do
     # What can still be used, or paid back.

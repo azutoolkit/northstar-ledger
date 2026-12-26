@@ -24,6 +24,8 @@ export interface RepeatingTerms {
 /** An invoice that comes back. The server writes one on each of its days (`server/src/jobs/repeating.cr`). */
 export interface RepeatingInvoice extends RepeatingTerms {
   readonly id: string;
+  /** The address its customer had when sending was allowed. Mail goes nowhere else without a person. */
+  readonly sendsTo?: string;
   /** The next day to bill. Missing while it is paused, and once there is none left. */
   readonly nextOn?: IsoDate;
   /** The last day that was billed. */
@@ -114,13 +116,15 @@ function current(books: Books, { repeatingId, revision }: OnRepeating): Result<R
 }
 
 /** Whether this person may let it go out without anybody looking. */
-function checkSending(books: Books, terms: RepeatingTerms, actorId: string): Result<unknown> {
-  if (!terms.sends) return ok(null);
-  if (!findById(books.customers, terms.customerId)?.email) return fail("invalid_input", "This customer has no email address, so nothing can be sent.");
-  return checkOwnersLimit(books, actorId, invoiceTotal(terms));
+function checkSending(books: Books, terms: RepeatingTerms, actorId: string): Result<Pick<RepeatingInvoice, "sendsTo">> {
+  if (!terms.sends) return ok({});
+  const sendsTo = findById(books.customers, terms.customerId)?.email;
+  if (!sendsTo) return fail("invalid_input", "This customer has no email address, so nothing can be sent.");
+  const allowed = checkOwnersLimit(books, actorId, invoiceTotal(terms));
+  return allowed.ok ? ok({ sendsTo }) : allowed;
 }
 
-function check(books: Books, terms: RepeatingTerms, before: RepeatingInvoice | undefined, { actorId, now }: Context): Result<RepeatingTerms> {
+function check(books: Books, terms: RepeatingTerms, before: RepeatingInvoice | undefined, { actorId, now }: Context): Result<RepeatingTerms & Pick<RepeatingInvoice, "sendsTo">> {
   const { customerId, items, taxBps, every, firstDay, lastDay, sends } = terms;
   const checked = checkTerms(books, { customerId, items, taxBps, issueDate: firstDay, dueDate: firstDay });
   if (!checked.ok) return checked;
@@ -132,7 +136,7 @@ function check(books: Books, terms: RepeatingTerms, before: RepeatingInvoice | u
   if (lastDay !== undefined && lastDay < firstDay) return fail("invalid_input", "The last day is before the first.");
   const sending = checkSending(books, terms, actorId);
   if (!sending.ok) return sending;
-  return ok({ customerId, items: tidyItems(items), taxBps, every, firstDay, ...(lastDay === undefined ? {} : { lastDay }), sends });
+  return ok({ customerId, items: tidyItems(items), taxBps, every, firstDay, ...(lastDay === undefined ? {} : { lastDay }), sends, ...sending.value });
 }
 
 const store = (books: Books, repeating: RepeatingInvoice): Books => ({
@@ -179,7 +183,7 @@ export function applyRepeatingCommand(books: Books, command: RepeatingCommand, c
       if (!sending.ok) return sending;
       // What passed meanwhile is not billed any more.
       const next = nextDay(repeating, openFrom(dateOf(context.now), repeating.billedOn));
-      return finish(books, command.type, { ...repeating, ...(next ? { nextOn: next } : {}), paused: false });
+      return finish(books, command.type, { ...repeating, ...sending.value, ...(next ? { nextOn: next } : {}), paused: false });
     }
     case "stop_repeating":
       return finish(books, command.type, { ...repeating, paused: false, stopped: true });

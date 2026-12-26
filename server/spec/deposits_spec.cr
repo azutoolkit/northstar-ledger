@@ -182,6 +182,26 @@ module Northstar::Specs
       disagreements(company).should be_empty
     end
 
+    it "is posted when the books owe it, although the money came and went before" do
+      company = Company.new
+      sql "UPDATE bank_lines SET on_date = '2026-11-12' WHERE org_id = $1 AND id = 'line-40'", company.org_id
+      id = keep(company)
+      deposit = row(company, "deposits", id)
+      {deposit["cameOn"], deposit["on"], deposit["owedOn"]}.should eq({"2026-11-12", "2026-12-24", "2026-12-24"})
+      made = match(company, goes_out(company, 64_000, "2026-12-02"), {kind: "paid_back", allocations: [{depositId: id, amount: 64_000}]})
+      {made["entries"].as_a.last["postingDate"], owed(company), disagreements(company)}.should eq({"2026-12-24", 0, [] of String})
+    end
+
+    it "is posted after a use of it was taken back, so nothing is ever owed below zero" do
+      company = Company.new
+      id = keep(company)
+      use(company, id, OAKLINE_INVOICE, 64_000)
+      take_off(company, id)
+      made = match(company, goes_out(company, 64_000, "2026-12-22"), {kind: "paid_back", allocations: [{depositId: id, amount: 64_000}]})
+      made["entries"].as_a.last["postingDate"].should eq("2026-12-24")
+      refused_by("is posted: reverse it") { sql "UPDATE deposits SET owed_on = '2026-12-21' WHERE org_id = $1", company.org_id }
+    end
+
     it "is refused for money that was used, that came later, or that came in" do
       company = Company.new
       id = keep(company)
@@ -256,8 +276,8 @@ module Northstar::Specs
       refused_by("void_invoice_has_no_deposit") { sql("UPDATE invoices SET state = 'VOID' WHERE org_id = $1 AND id = $2", org, OAKLINE_INVOICE) }
       refused_by("deposit_of_line") do
         sql <<-SQL, org
-          INSERT INTO deposits (org_id, id, customer_id, on_date, amount_cents, settled_cents, line_id, entry_id, voided, revision)
-          SELECT org_id, 'again', customer_id, on_date, amount_cents, 0, line_id, entry_id, FALSE, 1 FROM deposits WHERE org_id = $1
+          INSERT INTO deposits (org_id, id, customer_id, on_date, came_on, owed_on, amount_cents, settled_cents, line_id, entry_id, voided, revision)
+          SELECT org_id, 'again', customer_id, on_date, came_on, owed_on, amount_cents, 0, line_id, entry_id, FALSE, 1 FROM deposits WHERE org_id = $1
           SQL
       end
     end

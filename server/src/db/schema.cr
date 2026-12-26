@@ -470,6 +470,7 @@ module Northstar
       date :first_day
       date :last_day, null: true
       boolean :sends
+      text :sends_to, null: true
       date :next_on, null: true
       date :billed_on, null: true
       boolean :paused
@@ -540,6 +541,8 @@ module Northstar
       text :id
       text :customer_id
       date :on_date
+      date :came_on
+      date :owed_on
       bigint :amount_cents
       bigint :settled_cents
       text :line_id, null: true
