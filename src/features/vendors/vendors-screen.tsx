@@ -10,7 +10,7 @@ import { Page } from "@/features/shared/page";
 import { PartyList } from "@/features/shared/party-list";
 import { useOpenItem } from "@/features/shared/use-open-item";
 import type { Books } from "@/ledger/books";
-import { ZERO, formatMoney } from "@/ledger/money";
+import { type Cents, ZERO, formatMoney } from "@/ledger/money";
 import { Button } from "@/ui/button";
 import { Drawer } from "@/ui/sheet";
 import { useToasts } from "@/ui/toast";
@@ -51,6 +51,8 @@ export function VendorsScreen() {
   );
 }
 
+const paidText = (paid: Cents): string => (paid > 0 ? `${formatMoney(paid)} paid this year` : "Nothing paid this year");
+
 function Vendors({ books }: { readonly books: Books }) {
   const { totals } = useVendorTotals(Number(today().slice(0, 4)));
   const paid = new Map(totals?.vendors.map((total) => [total.vendorId, total.paid]));
@@ -58,7 +60,7 @@ function Vendors({ books }: { readonly books: Books }) {
     <PartyList
       of="vendor"
       href="/vendors"
-      parties={books.vendors.map(({ id, name, email }) => ({ id, name, alias: email, ...(totals ? { detail: `${formatMoney(paid.get(id) ?? ZERO)} paid this year` } : {}) }))}
+      parties={books.vendors.map(({ id, name, email }) => ({ id, name, alias: email, ...(totals ? { detail: paidText(paid.get(id) ?? ZERO) } : {}) }))}
       owing={owedToVendors(books, today())}
       none="Add one here, or upload their first bill in the queue."
     />
