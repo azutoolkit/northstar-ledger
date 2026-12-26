@@ -290,6 +290,13 @@ module Northstar::Specs
       Books.change(company.org_id) { |books| IncomingDocuments.new(books).find!(document.id) }.status.failed?.should be_true
     end
 
+    it "leaves a bill that was read alone when an older run gives up on it" do
+      company = Company.new
+      document = settled(company, add(company, FakeClaude.pdf(FakeClaude.answer))["id"].as_s)
+      Books.change(company.org_id) { |books| IncomingDocuments.new(books).failed(document.id, "Too late") }
+      document(company, document.id).status.should eq(DocumentStatus::PROPOSED)
+    end
+
     it "tries again while the reader is busy" do
       company = Company.new
       CLAUDE.failures = 1
@@ -349,6 +356,7 @@ module Northstar::Specs
         runs << run_of(company, document)
       end
       runs.uniq.size.should eq(3)
+      Azu::Runs.state(runs[1]).try(&.closed?).should be_true
       company.books["proposals"].as_a.count { |proposal| proposal["document"]["fileId"]? == document.id }.should eq(1)
       Books::CheckService.problems(company.org_id).should be_empty
     end

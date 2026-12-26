@@ -1,7 +1,7 @@
 import { waitingItems } from "./bank";
 import { type VendorCredit, openCredits } from "./vendor-credits";
 import { payoutsWithRest, waitingPayouts } from "./payouts";
-import { type Bill, type Books, GROWING, type Proposal, type Slice, amountDue } from "./books";
+import { type Bill, type Books, GROWING, type Proposal, type Slice, amountDue, mayApprove } from "./books";
 import { type IsoDate, addDays } from "./calendar";
 import { monthToClose } from "./closing";
 import { invoiceDue } from "./invoices";
@@ -187,14 +187,18 @@ class Selection {
     this.add("vendorCredits", this.books.vendorCredits.filter(({ id }) => became.has(id)));
     this.addPosted(new Set([...became].filter((id) => id !== undefined)));
     for (const vendorId of new Set(proposals.map((proposal) => proposal.vendorId))) this.add("bills", recentBills(this.books, vendorId));
+    // Where only one person may approve, nothing counts together.
+    const canShare = this.books.people.filter(mayApprove).length > 1;
     for (const proposal of proposals) {
       const duplicate = duplicateOf(this.books, proposal);
       if (duplicate) this.add("bills", [duplicate]);
       this.add("bills", similarBills(this.books, proposal));
       this.add("vendorCredits", similarCredits(this.books, proposal));
       this.add("proposals", similarProposals(this.books, proposal));
-      const { same, spread, known } = countedAlongside(this.books, proposal);
-      this.add("proposals", [...same, ...spread, ...known]);
+      if (canShare) {
+        const { same, spread, known } = countedAlongside(this.books, proposal);
+        this.add("proposals", [...same, ...spread, ...known]);
+      }
     }
   }
 

@@ -38,17 +38,25 @@ module Northstar
           Outbox.close(item.id)
           next
         end
-        next if item.attempts > 0 && documents.run_id(input.document_id).try { |previous| going?(previous) }
+        previous = documents.run_id(input.document_id) if item.attempts > 0
+        if previous && (run = open_run(previous))
+          next unless outdated?(run, documents, input.document_id)
+          Azu::Runs.client.terminate(previous, "the database was restored")
+        end
         "intake-#{item.id}-#{Random::Secure.hex(8)}".tap { |fresh| documents.followed_by(input.document_id, fresh) }
       end
       Azu::Runs.start(NAME, input, actor: Azu::Runs::Actor.new("system"), id: id) if id
     end
 
-    # Asked while the document still waits to be read. A run that is past its last step only waits for a decision about it,
-    # so it belongs to what the database was before it was restored.
-    private def self.going?(id : String) : Bool
-      state = Azu::Runs.state(id) || return false
-      !state.closed? && !state.steps["post"]?.try(&.status.completed?)
+    private def self.open_run(id : String) : JoobQPro::Workflows::State?
+      Azu::Runs.state(id).try { |state| state unless state.closed? }
+    end
+
+    # Whether a run has done more than the database knows, which then was restored from before that. Asked while the document
+    # still waits to be read.
+    private def self.outdated?(run : JoobQPro::Workflows::State, documents : IncomingDocuments, id : String) : Bool
+      done = ->(step : String) { run.steps[step]?.try(&.status.completed?) || false }
+      done.call("post") || (done.call("propose") && documents.find!(id).proposal_id.nil?) || (done.call("read") && documents.facts(id).nil?)
     end
   end
 end

@@ -36,6 +36,9 @@ module Northstar
     # Of a payment: it was not taken back.
     STANDS = "reversal_id IS NULL"
 
+    # Where only one person may approve, nothing counts together.
+    APPROVERS = "SELECT count(*) FROM people WHERE org_id = $1 AND left_at IS NULL AND access IN ('OWNER', 'BOOKKEEPER')"
+
     getter chosen : Hash(List, Set(String)) = List.values.to_h { |list| {list, Set(String).new} }
 
     def initialize(@org_id : Int64)
@@ -233,7 +236,9 @@ module Northstar
         SQL
       chosen[List::Proposals].concat ids_from(<<-SQL, ids)
         SELECT DISTINCT found FROM (#{Books::COUNTED}) counted
-        CROSS JOIN LATERAL unnest(ARRAY[one_known, CASE WHEN same OR (one_known IS NULL AND known IS NULL) THEN id WHEN one_known IS NULL THEN known END]) found WHERE found IS NOT NULL
+        CROSS JOIN LATERAL unnest(ARRAY[one_known, CASE WHEN same OR (one_known IS NULL AND known IS NULL) THEN id WHEN one_known IS NULL THEN known END])
+          AS found
+        WHERE found IS NOT NULL AND (#{APPROVERS}) > 1
         SQL
     end
 

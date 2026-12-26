@@ -248,6 +248,15 @@ module Northstar::Specs
       decide(company, bring.call(company, "Cedar Works", "C-2"), "tom").should eq("posted")
       judged(company, bring.call(company, "Dogwood Works", "D-1").id).second_person.should eq(Assessment::SecondPerson::Spread)
       judged(company, bring.call(company, "Cedar Works", "C-3").id).second_person.should eq(Assessment::SecondPerson::Own)
+
+      # The interface is sent what it takes to say the same, and none of it where only one person may approve.
+      new_one = bring.call(company, "Elm Works", "E-1").id
+      sent = -> { Books::Selection.new(company.org_id).tap(&.add_in_full(Books::Selection::List::Proposals, [new_one])).chosen[Books::Selection::List::Proposals] }
+      sent.call.should contain(third.id)
+      sent.call.size.should be > 3
+      sql "UPDATE people SET access = 'VIEWER' WHERE org_id = $1 AND id = 'elena'", company.org_id
+      sent.call.should eq(Set{new_one})
+      judged(company, new_one).second_person.should be_nil
     end
   end
 
