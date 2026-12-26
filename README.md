@@ -169,7 +169,6 @@ Northstar is young. Read this before you put real books in it:
   yet with real accounts. Send one small payment first.
 - **Paying through Plaid** works for one company per server: the one of whoever runs it.
 - **United States only:** dollars, US bank files, and US banks through Plaid.
-- **After restoring PostgreSQL from a backup, empty Redis as well.** It remembers work the restored database has not done yet.
 
 ## Contributing
 

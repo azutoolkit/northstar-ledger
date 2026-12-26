@@ -224,6 +224,8 @@ function whyTwo(reason: SecondPerson, vendor: string, limit: string): string {
       return "The bank account is not the one confirmed before, so two people must approve.";
     case "own":
       return `What you added from ${vendor} within 30 days comes to more than ${limit}, so somebody else must approve too.`;
+    case "spread":
+      return `Nobody else has approved a bill from ${vendor} yet. With what you added from other such vendors within 30 days, this comes to more than ${limit}, so somebody else must approve too.`;
   }
 }
 

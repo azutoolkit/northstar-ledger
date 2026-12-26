@@ -87,11 +87,11 @@ module Northstar
     end
 
     def keep_facts(id : String, facts : BillFacts) : Nil
-      change(id, bill: JSON.parse(facts.to_json))
+      change_waiting(id, bill: JSON.parse(facts.to_json))
     end
 
     def failed(id : String, problem : String) : Nil
-      change(id, status: DocumentStatus::FAILED.to_s, problem: problem)
+      change_waiting(id, status: DocumentStatus::FAILED.to_s, problem: problem)
     end
 
     # Shown as being read until it is known whether anybody has to look at the proposal.
@@ -124,6 +124,11 @@ module Northstar
 
     private def ask(id : String) : Nil
       Outbox.add(@books.org_id, "intake", "#{id}-#{Random::Secure.hex(4)}", {documentId: id})
+    end
+
+    # Only while it is still being read: a run from before the database was restored may come late.
+    private def change_waiting(id : String, **values) : Nil
+      DATABASE.update.table(:documents).set(**values).where(org_id: @books.org_id, id: id, status: DocumentStatus::RECEIVED.to_s).commit
     end
 
     private def change(id : String, **values) : Nil

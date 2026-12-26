@@ -230,6 +230,36 @@ module Northstar::Specs
     end
   end
 
+  describe "Bills one person spreads over vendors" do
+    bring = ->(company : Company, name : String, number : String) do
+      arrive(company, facts(vendor: name, number: number, amount: 90_000_i64, bank_last4: nil, lines: [DocumentLine.new(description: "Work", amount: 90_000_i64)]))
+    end
+
+    it "need somebody else once they pass the limit together, until that person knows the vendors" do
+      company = Company.new
+      # The sample's own bill from this person counts too: nobody has approved one of its vendor.
+      company.send("/v1/policy", {dualApprovalAbove: 250_000}, method: "PUT").status_code.should eq(200)
+      ["Arden Works", "Birch Works"].each { |name| decide(company, bring.call(company, name, "#{name}-1"), "tom").should eq("posted") }
+      third = bring.call(company, "Cedar Works", "C-1")
+      judged(company, third.id).second_person.should eq(Assessment::SecondPerson::Spread)
+      decide(company, third, "tom").should eq("awaiting_second")
+      decide(company, third, "elena").should eq("posted")
+      # Elena knows this one now, so it counts on its own.
+      decide(company, bring.call(company, "Cedar Works", "C-2"), "tom").should eq("posted")
+      judged(company, bring.call(company, "Dogwood Works", "D-1").id).second_person.should eq(Assessment::SecondPerson::Spread)
+      judged(company, bring.call(company, "Cedar Works", "C-3").id).second_person.should eq(Assessment::SecondPerson::Own)
+
+      # The interface is sent what it takes to say the same, and none of it where only one person may approve.
+      new_one = bring.call(company, "Elm Works", "E-1").id
+      sent = -> { Books::Selection.new(company.org_id).tap(&.add_in_full(Books::Selection::List::Proposals, [new_one])).chosen[Books::Selection::List::Proposals] }
+      sent.call.should contain(third.id)
+      sent.call.size.should be > 3
+      sql "UPDATE people SET access = 'VIEWER' WHERE org_id = $1 AND id = 'elena'", company.org_id
+      sent.call.should eq(Set{new_one})
+      judged(company, new_one).second_person.should be_nil
+    end
+  end
+
   describe "A vendor's name" do
     it "is one name however it is written" do
       company = Company.new

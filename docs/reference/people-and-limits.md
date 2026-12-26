@@ -26,7 +26,8 @@ Owners and bookkeepers enter them, and nobody sees more than the last four digit
 
 ## Above the limit for bills
 
-See [Bills](bills.md#who-approves) and [Paying bills](paying-bills.md#paid-from-here).
+Bills one person adds count together, so splitting them up or spreading them over new vendors does not get around the
+limit. See [Bills](bills.md#who-approves) and [Paying bills](paying-bills.md#paid-from-here).
 
 ## See also
 

@@ -32,11 +32,13 @@ module Northstar
       Typed
     end
 
-    # Why one person is not enough: the amount, a changed bank account, or many bills added by the one who approves.
+    # Why one person is not enough: the amount, a changed bank account, or many bills added by the one who approves:
+    # of one vendor, or spread over vendors nobody else knows.
     enum SecondPerson
       Amount
       Bank
       Own
+      Spread
     end
 
     # What each fact the ledger can check itself is worth. They add up to 100.
@@ -89,13 +91,17 @@ module Northstar
       )
     end
 
-    # Why this bill needs two people, if it does. Somebody who brings in many bills of one vendor cannot approve them alone
-    # once they pass the limit together. Where only one person may approve, that person is enough for all but the amount.
+    # Why this bill needs two people, if it does. Somebody who brings in many bills of one vendor, or of vendors only they
+    # know, cannot approve them alone once they pass the limit together. Where only one person may approve, that person is enough for all but the amount.
     def second_person(proposal : Proposal) : Assessment::SecondPerson?
       limit = @books.policy.dual_approval_above
       return Assessment::SecondPerson::Amount if proposal.amount > limit
       return if @books.people.count(&.approver?) < 2
-      return Assessment::SecondPerson::Own if own?(proposal) && proposal.amount + @books.added_alongside(proposal) > limit
+      if own?(proposal)
+        alongside = @books.added_alongside(proposal)
+        return Assessment::SecondPerson::Own if proposal.amount + alongside.same > limit
+        return Assessment::SecondPerson::Spread if proposal.amount + alongside.same + alongside.spread > limit
+      end
       Assessment::SecondPerson::Bank if bank_change(proposal).try { |change| change.from.presence || known_before?(proposal) }
     end
 

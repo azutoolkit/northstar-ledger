@@ -142,12 +142,37 @@ describe("bills somebody added", () => {
 
   it.each([
     ["somebody else added", { addedBy: "elena" }],
-    ["came from another vendor", { vendorId: "quill" }],
+    ["came from another vendor somebody else knows", { vendorId: "quill", approvals: [{ by: "elena", at: NOW }] }],
     ["came more than 30 days before", { receivedAt: `${addDays(TODAY, -31)}T10:00:00Z` }],
     ["were rejected", { status: "REJECTED" }],
   ] as const)("are not added to those that %s", (_, more) => {
     const books = withProposals(sample, own, posted("one", 900000, more));
     expect(assess(books, own).secondPerson).toBeNull();
+  });
+
+  it("count together over vendors nobody else has approved a bill of", () => {
+    const by = (person: string) => [{ by: person, at: NOW }];
+    const strangers: Books = { ...sample, vendors: [...sample.vendors, ...["x", "y", "z"].map((id) => ({ id, name: `Vendor ${id}`, bankLast4: "", bankChanges: [] }))] };
+    const from = (vendorId: string, amount: number, more: Partial<Proposal> = {}) => posted(`of-${vendorId}`, amount, { vendorId, approvals: by("tom"), ...more });
+    const third: Proposal = { ...own, vendorId: "z" };
+    const seen = (vendorId: string, more: Partial<Proposal> = {}) => posted(`seen-${vendorId}`, 1, { vendorId, receivedAt: "2026-01-05T10:00:00Z", approvals: [...by("tom"), ...by("elena")], ...more });
+    const why = (...others: readonly Proposal[]) => {
+      // What the sample's own bill from this person comes to does not count: its vendor is known.
+      const books = withProposals(strangers, third, seen("brightline"), ...others);
+      const { secondPerson } = assess(books, third);
+      expect(assess(workingSet(books, NOW), third).secondPerson).toBe(secondPerson);
+      return secondPerson;
+    };
+    expect(why(from("x", 400000), from("y", 100001))).toBe("spread");
+    expect(why(from("x", 400000), from("y", 100000))).toBeNull();
+    // An automatic posting is nobody's approval, and a credit says nothing about where money goes.
+    expect(why(from("x", 400000), from("y", 100001, { status: "AUTO_APPLIED", approvals: [] }))).toBe("spread");
+    expect(why(from("x", 400000), from("y", 100001), seen("z", { kind: "CREDIT" }))).toBe("spread");
+    // Somebody else knows one of the others, or the vendor of this one.
+    expect(why(from("x", 400000), from("y", 100001), seen("x"))).toBeNull();
+    expect(why(from("x", 400000), from("y", 100001), seen("z"))).toBeNull();
+    expect(why(from("x", 900000, { receivedAt: `${addDays(TODAY, -31)}T10:00:00Z` }))).toBeNull();
+    expect(why(from("x", 900000, { addedBy: "elena", approvals: by("elena") }))).toBeNull();
   });
 
   it("do not post by themselves then", () => {

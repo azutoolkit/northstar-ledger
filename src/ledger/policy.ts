@@ -34,7 +34,7 @@ export type Doubt =
   | { readonly kind: "retired_account"; readonly name: string };
 
 /** Why one person is not enough: the amount, a changed bank account, or many bills added by the one who approves. */
-export type SecondPerson = "amount" | "bank" | "own";
+export type SecondPerson = "amount" | "bank" | "own" | "spread";
 
 /** 1: posts by itself. 2: a person decides. 3: stopped until something is resolved. */
 export type Tier = 1 | 2 | 3;
@@ -124,14 +124,35 @@ export const similarProposals = (books: Pick<Books, "proposals">, proposal: Prop
 
 const SPLIT_WINDOW = 30 * 86_400_000;
 
-/** What the same person brought in from the same vendor around then, and was posted. */
-export const addedAlongside = (books: Pick<Books, "proposals">, proposal: Proposal): readonly Proposal[] =>
+/** What the same person brought in around then, from any vendor, and was posted. */
+const addedAlongside = (books: Pick<Books, "proposals">, proposal: Proposal): readonly Proposal[] =>
   books.proposals.filter(
     (other) =>
-      proposal.addedBy !== undefined && other.id !== proposal.id && other.addedBy === proposal.addedBy && other.vendorId === proposal.vendorId && isCredit(other) === isCredit(proposal) &&
+      proposal.addedBy !== undefined && other.id !== proposal.id && other.addedBy === proposal.addedBy && isCredit(other) === isCredit(proposal) &&
       (other.status === "APPROVED" || other.status === "AUTO_APPLIED") &&
       Math.abs(Date.parse(other.receivedAt) - Date.parse(proposal.receivedAt)) <= SPLIT_WINDOW,
   );
+
+/** The first bill of a vendor that somebody other than this person approved. Until there is one, only they say that the vendor is real. */
+const approvedByAnother = (books: Pick<Books, "proposals">, vendorId: string, personId: string | undefined): Proposal | undefined =>
+  books.proposals
+    .filter((one) => one.vendorId === vendorId && !isCredit(one) && one.status === "APPROVED" && one.approvals.some(({ by }) => by !== personId))
+    .reduce<Proposal | undefined>((first, one) => (first && first.id < one.id ? first : one), undefined);
+
+/**
+ * What counts together with this one when whoever added it approves it: what they brought in from the same vendor, and from
+ * other vendors as long as nobody else has approved a bill of either. `known` are the bills that show who else has.
+ */
+export function countedAlongside(books: Pick<Books, "proposals">, proposal: Proposal) {
+  const { addedBy, vendorId } = proposal;
+  const alongside = addedBy ? addedAlongside(books, proposal) : [];
+  const same = alongside.filter((other) => other.vendorId === vendorId);
+  const known = addedBy ? approvedByAnother(books, vendorId, addedBy) : undefined;
+  if (!addedBy || known) return { same, spread: [], known: known ? [known] : [] };
+  const others = alongside.filter((other) => other.vendorId !== vendorId);
+  const knownBy = new Map([...new Set(others.map((other) => other.vendorId))].map((id) => [id, approvedByAnother(books, id, addedBy)] as const));
+  return { same, spread: others.filter((other) => !knownBy.get(other.vendorId)), known: [...knownBy.values()].flatMap((bill) => bill ?? []) };
+}
 
 export interface BankChanged {
   readonly from: string;
@@ -148,8 +169,8 @@ export function bankChangeOf(books: Pick<Books, "vendors">, proposal: Proposal):
 }
 
 /**
- * Why this bill needs two people, if it does. Somebody who brings in many bills of one vendor cannot approve them alone once
- * they pass the limit together. Where only one person may approve, that person is enough for all but the amount.
+ * Why this bill needs two people, if it does. Somebody who brings in many bills of one vendor, or of vendors only they know,
+ * cannot approve them alone once they pass the limit together. Where only one person may approve, that person is enough for all but the amount.
  */
 export function whySecondPerson(books: Books, proposal: Proposal): SecondPerson | null {
   const { dualApprovalAbove } = books.policy;
@@ -157,8 +178,10 @@ export function whySecondPerson(books: Books, proposal: Proposal): SecondPerson 
   if (books.people.filter(mayApprove).length < 2) return null;
   const { addedBy } = proposal;
   if (addedBy && proposal.approvals.every((approval) => approval.by === addedBy)) {
-    const together = proposal.amount + sumBy(addedAlongside(books, proposal), (other) => other.amount);
-    if (together > dualApprovalAbove) return "own";
+    const { same, spread } = countedAlongside(books, proposal);
+    const own = proposal.amount + sumBy(same, ({ amount }) => amount);
+    if (own > dualApprovalAbove) return "own";
+    if (own + sumBy(spread, ({ amount }) => amount) > dualApprovalAbove) return "spread";
   }
   const change = bankChangeOf(books, proposal);
   return change && (change.from || wasKnownBefore(books, proposal)) ? "bank" : null;

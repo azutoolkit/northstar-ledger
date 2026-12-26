@@ -103,11 +103,10 @@ arrive.
 `northstar work` does what nobody should wait for. PostgreSQL says what there is to do and what is done; Redis only
 carries it.
 
-After restoring PostgreSQL from a backup, empty Redis as well: it remembers work the restored database has not done yet.
-
 - A change that needs work adds a row to `job_outbox` in its own transaction. The worker hands rows to JoobQ, and hands
   over again whatever is still open after ten minutes. An empty Redis delays work and loses none.
 - Every step reads what is already done from PostgreSQL first, so one that runs twice changes nothing.
+- After restoring PostgreSQL from a backup, Redis can stay as it is. Reading a bill starts a run under a new name each time.
 
 **Adding a bill.** `POST /v1/documents` takes a PDF or an image (PNG or JPEG, up to 10 MB, known by its content and
 not its name), or a bill as data. The worker reads it, proposes a bill, and posts it only if the evidence is complete
