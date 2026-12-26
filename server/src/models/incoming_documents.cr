@@ -37,11 +37,11 @@ module Northstar
         return existing if existing.status.received? || existing.status.proposed?
         return retry(existing)
       end
-      DATABASE.insert.into(:documents).values(
-        org_id: @books.org_id, id: id, name: name, media_type: content.media_type, content: content.bytes,
+      Records::Document.add(
+        @books.org_id, id: id, name: name, media_type: content.media_type, content: content.bytes,
         digest: content.digest, status: DocumentStatus::RECEIVED.to_s, bill: facts.try { |found| JSON.parse(found.to_json) },
         added_by: added_by, added_at: @books.now,
-      ).commit
+      )
       ask(id)
       find!(id)
     end
@@ -58,8 +58,8 @@ module Northstar
     end
 
     # Everything but the file.
-    def self.summaries(rows : CQL::Query) : CQL::Query
-      rows.select(:id, :name, :status, :problem, :proposal_id, :added_by, :added_at)
+    def self.summaries(rows) : CQL::Query
+      rows.query.select(:id, :name, :status, :problem, :proposal_id, :added_by, :added_at)
     end
 
     def find(id : String) : IncomingDocument?
@@ -77,12 +77,12 @@ module Northstar
     end
 
     def content(id : String) : Content?
-      row = rows.select(:media_type, :content).where(id: id).first(as: {media_type: String, content: Bytes})
+      row = rows.query.select(:media_type, :content).where(id: id).first(as: {media_type: String, content: Bytes})
       row.try { |found| Content.new(found[:media_type], found[:content]) }
     end
 
     def facts(id : String) : BillFacts?
-      document = rows.select(:bill).where(id: id).first(as: {bill: JSON::Any?})
+      document = rows.query.select(:bill).where(id: id).first(as: {bill: JSON::Any?})
       document.try(&.[:bill]).try { |bill| BillFacts.from_json(bill.to_json) }
     end
 
@@ -108,18 +108,18 @@ module Northstar
     end
 
     def run_id(id : String) : String?
-      rows.select(:run_id).where(id: id).first(as: {run_id: String?}).try(&.[:run_id])
+      rows.query.select(:run_id).where(id: id).first(as: {run_id: String?}).try(&.[:run_id])
     end
 
     # The run that read a bill waits for its decision.
     def tell_run(proposal : Proposal) : Nil
-      run = rows.select(:run_id).where(proposal_id: proposal.id).first(as: {run_id: String?}).try(&.[:run_id])
+      run = rows.query.select(:run_id).where(proposal_id: proposal.id).first(as: {run_id: String?}).try(&.[:run_id])
       return unless run
       Outbox.add(@books.org_id, "decision", "#{proposal.id}-r#{proposal.revision}", {runId: run, status: proposal.status.to_s})
     end
 
     private def same?(id : String, content : Content) : Bool
-      !rows.select(:id).where(id: id, digest: content.digest).first(as: {id: String}).nil?
+      rows.where(id: id, digest: content.digest).exists?
     end
 
     private def ask(id : String) : Nil
@@ -128,15 +128,15 @@ module Northstar
 
     # Only while it is still being read: a run from before the database was restored may come late.
     private def change_waiting(id : String, **values) : Nil
-      DATABASE.update.table(:documents).set(**values).where(org_id: @books.org_id, id: id, status: DocumentStatus::RECEIVED.to_s).commit
+      Records::Document.change(@books.org_id).set(**values).where(id: id, status: DocumentStatus::RECEIVED.to_s).commit
     end
 
     private def change(id : String, **values) : Nil
-      DATABASE.update.table(:documents).set(**values).where(org_id: @books.org_id, id: id).commit
+      Records::Document.change(@books.org_id).set(**values).where(id: id).commit
     end
 
-    private def rows : CQL::Query
-      DATABASE.query.from(:documents).where(org_id: @books.org_id)
+    private def rows
+      Records::Document.of(@books.org_id)
     end
   end
 end

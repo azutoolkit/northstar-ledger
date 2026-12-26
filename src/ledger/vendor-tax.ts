@@ -6,7 +6,7 @@ import { amountText, quoted } from "./csv";
 import { type Cents, ZERO, cents, subtract, sumBy } from "./money";
 import { getsForm } from "./vendors";
 
-/** What went to a vendor in a year. The server adds the same up in `server/src/services/books/vendor_paid.cr`. */
+/** What went to a vendor in a year. The server adds the same up in `server/src/queries/books/vendor_paid.cr`. */
 export interface VendorTotal {
   readonly vendorId: string;
   /** Every payment made in the year that was not taken back and did not come back. */

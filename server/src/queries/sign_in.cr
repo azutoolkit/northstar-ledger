@@ -19,6 +19,14 @@ module Northstar
         SQL
     end
 
+    # The way to a service somebody comes back from: which service, and what was kept for it. Of two who bring the same answer
+    # at once, one gets it.
+    def take_visit(org_id : Int64, digest : String, person_id : String, now : Time) : {String, String?}?
+      Queries.one?(org_id, <<-SQL, digest, person_id, now, as: {String, String?})
+        DELETE FROM connection_attempts WHERE org_id = $1 AND digest = $2 AND person_id = $3 AND expires_at > $4 RETURNING service, visit
+        SQL
+    end
+
     # Counts one, and answers how many there are and when that starts again.
     def count_attempt(key : String, now : Time, resets_at : Time) : {Int32, Time}
       Queries.across_one(<<-SQL, key, now, resets_at, as: {Int32, Time})

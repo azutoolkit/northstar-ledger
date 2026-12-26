@@ -16,6 +16,11 @@ module Northstar
           upsert_all(rows.map { |row| {org_id: org_id}.merge(row) }.to_a, on_conflict: [:org_id] + by, update: update) unless rows.empty?
         end
 
+        # Adds a row unless one with the same company and columns *by* is there. Whether it did.
+        def self.add_new(org_id : Int64, by : Tuple, **values) : Bool
+          schema.insert.into(table).values(**values, org_id: org_id).on_conflict(:org_id, *by).do_nothing.commit.rows_affected == 1
+        end
+
         # One UPDATE. Say what to set, which rows, and `commit`.
         def self.change(org_id : Int64) : CQL::Update
           schema.update.table(table).where(org_id: org_id)

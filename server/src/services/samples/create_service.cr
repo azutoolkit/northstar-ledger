@@ -30,26 +30,26 @@ module Northstar
     private def add_organization(snapshot : Snapshot) : Int64
       policy = snapshot.policy
       opening = snapshot.bank_balance - snapshot.bank_lines.sum(&.amount)
-      DATABASE.insert.into(:organizations).values(
+      Records::Organization.add(
         name: snapshot.company, auto_limit_cents: policy.auto_limit, min_confidence: policy.min_confidence,
         dual_approval_above_cents: policy.dual_approval_above, sales_tax_bps: policy.sales_tax_bps,
         bank_opening_cents: opening, bank_balance_cents: opening, fixed_now: NOW, auto_post: policy.auto_post,
         auto_match: policy.auto_match, send_reminders: policy.send_reminders,
         color: snapshot.letterhead.color, address: snapshot.letterhead.address, instructions: snapshot.letterhead.instructions,
-      ).last_insert_id
+      )
     end
 
     private def add_parties(books : Books, snapshot : Snapshot) : Nil
       org_id = books.org_id
       Companies.add_chart(org_id, snapshot.accounts)
       snapshot.people.each do |person|
-        DATABASE.insert.into(:people).values(org_id: org_id, id: person.id, name: person.name, role: person.role, kind: person.kind, access: person.access.try(&.to_s)).commit
+        Records::Person.add(org_id, id: person.id, name: person.name, role: person.role, kind: person.kind, access: person.access.try(&.to_s))
       end
       snapshot.vendors.each do |vendor|
         books.add_vendor(vendor)
       end
       snapshot.customers.each do |customer|
-        DATABASE.insert.into(:customers).values(org_id: org_id, id: customer.id, name: customer.name, terms_days: customer.terms_days, address: customer.address).commit
+        Records::Customer.add(org_id, id: customer.id, name: customer.name, terms_days: customer.terms_days, address: customer.address)
       end
     end
 
@@ -86,13 +86,12 @@ module Northstar
     end
 
     private def add_period(org_id : Int64, period : Period) : Nil
-      DATABASE.insert.into(:accounting_periods)
-        .values(org_id: org_id, start_date: period.start, end_date: period.end, status: PeriodStatus::OPEN.to_s).commit
+      Records::AccountingPeriod.add(org_id, start_date: period.start, end_date: period.end, status: PeriodStatus::OPEN.to_s)
     end
 
     private def lock_periods(org_id : Int64, periods : Array(Period)) : Nil
       periods.select(&.status.locked?).each do |period|
-        DATABASE.update.table(:accounting_periods).set(status: PeriodStatus::LOCKED.to_s).where(org_id: org_id, start_date: period.start).commit
+        Records::AccountingPeriod.change(org_id).set(status: PeriodStatus::LOCKED.to_s).where(start_date: period.start).commit
       end
     end
 

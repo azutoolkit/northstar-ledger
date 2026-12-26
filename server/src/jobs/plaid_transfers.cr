@@ -15,7 +15,7 @@ module Northstar
     def plan : Nil
       org_id = Azu::Env.fetch?("PLAID_TRANSFER_COMPANY").try(&.to_i64?) || return
       return unless Connections::PlaidTransfer.for?(org_id)
-      DATABASE.with_connection(&.exec("INSERT INTO job_outbox (org_id, kind, key, input) SELECT id, $2, $2, '{}' FROM organizations WHERE id = $1 ON CONFLICT DO NOTHING", org_id, KIND))
+      Outbox.add(org_id, KIND, KIND) if Records::Organization.of(org_id).exists?
     end
 
     def perform(item : WorkItem) : Time::Span

@@ -28,5 +28,10 @@ module Northstar
     property renewing_until : Time?
 
     include OfCompany
+
+    # Whether any company here still uses an account at a service.
+    def self.anywhere?(service : String, account_id : String) : Bool
+      query.where(service: service, account_id: account_id).where("status <> 'DISCONNECTED'").exists?
+    end
   end
 end

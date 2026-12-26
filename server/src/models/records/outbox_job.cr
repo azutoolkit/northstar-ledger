@@ -16,5 +16,10 @@ module Northstar
     property done_at : Time?
 
     include OfCompany
+
+    # What is not done, of every company: the worker serves them all.
+    def self.open
+      query.where(done_at: nil)
+    end
   end
 end

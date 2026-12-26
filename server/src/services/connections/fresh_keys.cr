@@ -37,15 +37,15 @@ module Northstar
         changed
       end
     ensure
-      DATABASE.with_connection(&.exec("UPDATE connections SET renewing_until = NULL WHERE org_id = $1 AND service = $2", org_id, connection.service))
+      Records::Connection.change(org_id).set(renewing_until: nil).where(service: connection.service).commit
     end
 
     private def claim(org_id : Int64, connection : Connection) : Bool
       now = Azu::Clock.now
-      DATABASE.with_connection(&.exec(<<-SQL, org_id, connection.service, connection.connected_at, now, now + LASTING)).rows_affected == 1
-        UPDATE connections SET renewing_until = $5
-        WHERE org_id = $1 AND service = $2 AND connected_at = $3 AND status = 'CONNECTED' AND (renewing_until IS NULL OR renewing_until < $4)
-        SQL
+      free = Records::Connection.change(org_id)
+        .where(service: connection.service, connected_at: connection.connected_at, status: ConnectionStatus::CONNECTED.to_s)
+        .where("(renewing_until IS NULL OR renewing_until < ?)", now)
+      free.set(renewing_until: now + LASTING).commit.rows_affected == 1
     end
 
     private def current(org_id : Int64, connection : Connection) : Connection

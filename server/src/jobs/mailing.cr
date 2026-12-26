@@ -29,7 +29,7 @@ module Northstar
     # Whoever sent an invoice or a deposit request sees what became of it.
     private def settle(item : WorkItem, status : String) : Nil
       mail_id = item.input["mailId"]?.try(&.as_s) || return
-      DATABASE.update.table(:customer_mails).set(status: status).where(org_id: item.org_id, id: mail_id).commit
+      Records::CustomerMail.change(item.org_id).set(status: status).where(id: mail_id).commit
     end
   end
 end

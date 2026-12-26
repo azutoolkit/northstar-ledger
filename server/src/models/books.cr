@@ -34,26 +34,6 @@ module Northstar
       organization.fixed_now || Azu::Clock.now.to_utc.at_beginning_of_second
     end
 
-    private def any?(sql : String, *args) : Bool
-      !DATABASE.with_connection(&.query_one?(sql, org_id, *args, as: Int32)).nil?
-    end
-
-    private def ids_from(sql : String, *args) : Array(String)
-      DATABASE.with_connection(&.query_all(sql, org_id, *args, as: String))
-    end
-
-    private def rows(table : Symbol) : CQL::Query
-      DATABASE.query.from(table).where(org_id: org_id)
-    end
-
-    private def ordered(table : Symbol) : CQL::Query
-      rows(table).order(position: :asc)
-    end
-
-    private def update(table : Symbol, id : String) : CQL::Update
-      DATABASE.update.table(table).where(org_id: org_id, id: id)
-    end
-
     private def json(value) : JSON::Any?
       JSON.parse(value.to_json) unless value.nil?
     end

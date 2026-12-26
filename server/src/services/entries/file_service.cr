@@ -5,15 +5,6 @@ module Northstar
     HEAD    = ["Date", "Entry", "Account number", "Account", "Debit", "Credit", "Description", "Takes back entry"]
     LONGEST = 366.days
 
-    SQL = <<-SQL
-      SELECT entry.posting_date::text, entry.number, line.account, line.debit_cents, line.credit_cents, entry.description, original.number
-      FROM journal_entries entry
-      JOIN journal_lines line ON line.org_id = entry.org_id AND line.entry_id = entry.id
-      LEFT JOIN journal_entries original ON original.org_id = entry.org_id AND original.id = entry.reverses_id
-      WHERE entry.org_id = $1 AND entry.posting_date BETWEEN $2::text::date AND $3::text::date
-      ORDER BY entry.number, line.line
-      SQL
-
     def initialize(@org_id : Int64)
     end
 
@@ -23,11 +14,11 @@ module Northstar
       chart = Books.view(@org_id, &.chart)
       String.build do |file|
         CsvText.write(file, HEAD)
-        DATABASE.with_connection do |connection|
-          connection.query_each(SQL, @org_id, Dates::WIRE.format(from), Dates::WIRE.format(to)) do |row|
-            day, number, account, debit, credit, description, original = row.read(String, Int64, String, Int64, Int64, String, Int64?)
-            CsvText.write(file, [day, number.to_s, account, chart.name(account), amount(debit), amount(credit), description, original.to_s])
-          end
+        Queries::JournalLines.each(@org_id, from, to) do |line|
+          CsvText.write(file, [
+            line.day, line.number.to_s, line.account, chart.name(line.account), amount(line.debit), amount(line.credit),
+            line.description, line.takes_back.to_s,
+          ])
         end
       end
     end

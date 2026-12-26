@@ -234,7 +234,7 @@ four digits leave the server, except in `POST /v1/vendor-tax-files`: an owner's 
 they use one, get the list of a year with full numbers. `vendor_tax_files` holds who took one and when, `vendor_tax_changes` who entered
 or removed a number, and nobody can change either. The numbers open only with the `NORTHSTAR_SECRET` they were sealed with: keep a copy of it
 apart from the backups of the database, or every number has to be entered again. The limit of
-each year is in `services/books/vendor_paid.cr` and `src/ledger/vendor-tax.ts`: add the next one once the IRS has published it.
+each year is in `queries/books/vendor_paid.cr` and `src/ledger/vendor-tax.ts`: add the next one once the IRS has published it.
 
 **Paying vendors.** `POST /v1/payment-runs` prepares a payment, and `/release`, `/cancel` and `/confirm` follow. They are commands, and
 the code of an authenticator app comes in the header `X-Northstar-Code`, because a command keeps what it was sent. Inviting somebody,

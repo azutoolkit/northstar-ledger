@@ -4,52 +4,10 @@ require "./spec_helper"
 module Northstar::Specs
   POSTED = [Records::JournalEntry, Records::JournalLine, Records::Command, Records::PaymentRelease, Records::VendorTaxChange, Records::VendorTaxFile]
 
-  # Not converted yet.
-  STILL = %w[
-    src/jobs/daily.cr
-    src/jobs/letting_go.cr
-    src/jobs/mailing.cr
-    src/jobs/outbox.cr
-    src/jobs/plaid_transfers.cr
-    src/main.cr
-    src/models/books.cr
-    src/models/books/bank_files.cr
-    src/models/books/bank_lines.cr
-    src/models/books/bank_links.cr
-    src/models/books/bills.cr
-    src/models/books/certificates.cr
-    src/models/books/connections.cr
-    src/models/books/exports.cr
-    src/models/books/payment_runs.cr
-    src/models/books/payouts.cr
-    src/models/books/plaid_money.cr
-    src/models/books/proposals.cr
-    src/models/books/vendor_accounts.cr
-    src/models/books/vendor_credits.cr
-    src/models/books/vendor_tax.cr
-    src/models/books/vendors.cr
-    src/models/incoming_documents.cr
-    src/services/books/activity.cr
-    src/services/books/aging.cr
-    src/services/books/check_service.cr
-    src/services/books/customer_account.cr
-    src/services/books/history.cr
-    src/services/books/search.cr
-    src/services/books/selection.cr
-    src/services/books/totals.cr
-    src/services/books/vendor_paid.cr
-    src/services/connections.cr
-    src/services/connections/begin_service.cr
-    src/services/connections/finish_service.cr
-    src/services/connections/fresh_keys.cr
-    src/services/entries/file_service.cr
-    src/services/samples/create_service.cr
-  ]
-
-  # `src/queries` has its own helper, and PostgreSQL itself is asked in `src/db`.
+  # `Queries` is the one way for SQL, and PostgreSQL itself is asked in `src/db`.
   private def self.sources : Hash(String, String)
-    files = Dir["src/**/*.cr"].reject { |path| path.starts_with?("src/db/") || path.starts_with?("src/queries/") || path.starts_with?("src/models/records/") }
-    (files - STILL).to_h { |path| {path, File.read(path).lines.reject(&.lstrip.starts_with?("#")).join("\n")} }
+    files = Dir["src/**/*.cr"].reject { |path| path.starts_with?("src/db/") || path == "src/queries/queries.cr" || path.starts_with?("src/models/records/") }
+    files.to_h { |path| {path, File.read(path).lines.reject(&.lstrip.starts_with?("#")).join("\n")} }
   end
 
   # What a record's own file and the concerns it names add to CQL's ways.
@@ -93,7 +51,7 @@ module Northstar::Specs
     it "is reached through its company" do
       sources.each do |path, text|
         text.scan(/\bRecords::([A-Z]\w+)\.(\w+[?!]?)/) do |match|
-          next if match[2].in?("of", "add", "add_all", "put", "change", "remove", "find", "table")
+          next if match[2].in?("of", "add", "among", "add_all", "add_new", "put", "change", "remove", "find", "table")
           fail "#{path} calls Records::#{match[1]}.#{match[2]}, which does not ask for a company" unless ways(match[1]).includes?("def self.#{match[2]}")
         end
       end
@@ -101,19 +59,19 @@ module Northstar::Specs
   end
 
   describe "SQL" do
-    it "is only in src/queries" do
+    it "goes through Queries, in src/queries" do
       sources.each do |path, text|
         text = text.gsub(%(DATABASE.with_connection(&.scalar("SELECT 1"))), "") if path == "src/northstar.cr"
         text.matches?(/\bDATABASE\.(query|insert|update|delete|with_connection|exec)\b/).should be_false, "#{path} goes past the records"
+        text.matches?(/\bQueries\.(all|one|any|run|each|across)/).should be_false, "#{path} has SQL of its own" unless path.starts_with?("src/queries/")
       end
     end
 
-    it "names the company in every statement" do
-      Dir["src/queries/*.cr"].each do |path|
-        File.read(path).scan(/<<-SQL.*?\n(.*?)\n\s*SQL\n/m) do |match|
-          next unless match[1].matches?(/\b(FROM|JOIN|UPDATE|INTO)\s/)
-          (match[1].includes?("$1") || match[1].includes?("org_id = ")).should be_true, "#{path}: #{match[1]}"
-        end
+    it "names the company in every statement, but for signing in and the list of work" do
+      Dir["src/queries/**/*.cr"].each do |path|
+        text = File.read(path)
+        text.scan(/\bQueries\.(?:all|one|any|run|each)\??\([^\n]*<<-SQL[^\n]*\n(.*?)\n\s*SQL\n/m) { |match| match[1].should contain("$1"), path }
+        text.includes?("Queries.across_").should be_false, path unless path.in?("src/queries/sign_in.cr", "src/queries/work.cr")
       end
     end
   end

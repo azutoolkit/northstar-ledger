@@ -14,8 +14,7 @@ module Northstar
 
     # The same key never asks for the same work twice.
     def add(org_id : Int64, kind : String, key : String, input = {} of String => String) : Bool
-      sql = "INSERT INTO job_outbox (org_id, kind, key, input) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT DO NOTHING"
-      DATABASE.with_connection(&.exec(sql, org_id, kind, key, input.to_json)).rows_affected == 1
+      Records::OutboxJob.add_new(org_id, by: {:kind, :key}, kind: kind, key: key, input: JSON.parse(input.to_json))
     end
 
     # Hands every row that is due to the block. The claim is committed first: a job that starts at once must find its
@@ -35,8 +34,7 @@ module Northstar
     # left alone.
     def perform(id : Int64, & : WorkItem ->) : Bool
       DATABASE.transaction do
-        sql = "#{COLUMNS} WHERE id = $1 AND done_at IS NULL FOR UPDATE SKIP LOCKED"
-        next false unless item = DATABASE.with_connection(&.query_one?(sql, id, as: WorkItem))
+        next false unless item = Records::OutboxJob.open.query.where(id: id).lock(skip_locked: true).first(as: WorkItem)
         yield item
         close(id)
         true
@@ -47,8 +45,7 @@ module Northstar
     # until the last answer came. So it may run twice at once, and has to bear that. The block answers how long to wait
     # until it is done again, or nil when it is done for good.
     def attend(id : Int64, & : WorkItem -> Time::Span?) : Bool
-      sql = "#{COLUMNS} WHERE id = $1 AND done_at IS NULL"
-      return false unless item = DATABASE.with_connection(&.query_one?(sql, id, as: WorkItem))
+      return false unless item = Records::OutboxJob.open.where(id: id).first(as: WorkItem)
       again = yield item
       again ? put_off(item, again) : close(id)
       true
@@ -56,44 +53,38 @@ module Northstar
 
     # Somebody waits for work that is put off. Belongs in the transaction with what they changed.
     def hurry(org_id : Int64, kind : String) : Nil
-      DATABASE.with_connection(&.exec("UPDATE job_outbox SET hand_over_at = now() WHERE org_id = $1 AND kind = $2 AND done_at IS NULL", org_id, kind))
+      Queries::Work.hurry(org_id, kind)
     end
 
     def kind(id : Int64) : String?
-      DATABASE.with_connection(&.query_one?("SELECT kind FROM job_outbox WHERE id = $1", id, as: String))
+      Records::OutboxJob.find(id).try(&.kind)
     end
 
     # Whether a row is what somebody claims. Runs carry its number through Redis, which is trusted with nothing else.
     def belongs?(id : Int64, org_id : Int64, kind : String, input : Hash(String, String)) : Bool
-      sql = "SELECT EXISTS (SELECT 1 FROM job_outbox WHERE id = $1 AND org_id = $2 AND kind = $3 AND input @> $4::jsonb)"
-      DATABASE.with_connection(&.query_one(sql, id, org_id, kind, input.to_json, as: Bool))
+      Records::OutboxJob.of(org_id).where(id: id, kind: kind).where("input @> CAST(? AS jsonb)", input.to_json).exists?
     end
 
     def close(id : Int64) : Nil
-      DATABASE.with_connection(&.exec("UPDATE job_outbox SET done_at = now() WHERE id = $1", id))
+      Queries::Work.close(id)
     end
-
-    COLUMNS = "SELECT id, org_id, kind, key, input, attempts FROM job_outbox"
 
     # SKIP LOCKED: several workers share the list without waiting for each other.
     private def claim : Array(WorkItem)
       DATABASE.transaction do
-        sql = "#{COLUMNS} WHERE done_at IS NULL AND hand_over_at <= now() ORDER BY id LIMIT #{BATCH} FOR UPDATE SKIP LOCKED"
-        items = DATABASE.with_connection(&.query_all(sql, as: WorkItem))
+        items = Records::OutboxJob.open.query.where("hand_over_at <= now()").order(id: :asc).limit(BATCH).lock(skip_locked: true).all(as: WorkItem)
         items.each { |item| due_in(item, wait(item), attempt: 1) }
         items
       end || [] of WorkItem
     end
 
     private def due_in(item : WorkItem, wait : Time::Span, attempt : Int32 = 0) : Nil
-      sql = "UPDATE job_outbox SET attempts = attempts + $3, hand_over_at = now() + make_interval(secs => $2) WHERE id = $1"
-      DATABASE.with_connection(&.exec(sql, item.id, wait.total_seconds, attempt))
+      Queries::Work.hand_over_in(item.id, wait, attempt)
     end
 
     # It went well, so what follows starts counting afresh.
     private def put_off(item : WorkItem, wait : Time::Span) : Nil
-      sql = "UPDATE job_outbox SET attempts = 0, hand_over_at = now() + make_interval(secs => $2) WHERE id = $1"
-      DATABASE.with_connection(&.exec(sql, item.id, wait.total_seconds))
+      Queries::Work.start_over_in(item.id, wait)
     end
 
     private def wait(item : WorkItem) : Time::Span

@@ -33,7 +33,7 @@ module Northstar
           SELECT row.id FROM #{from} WHERE row.org_id = $1 AND #{condition} AND (#{fields.map { |field| "strpos(lower(#{field}), $2) > 0" }.join(" OR ")})
           ORDER BY #{order}, row.id COLLATE "C" DESC LIMIT #{MOST_PER_LIST}
           SQL
-        selection.chosen[list].concat DATABASE.with_connection(&.query_all(sql, org_id, wanted, as: String))
+        selection.chosen[list].concat Queries.all(org_id, sql, wanted, as: String)
       end
     end
   end

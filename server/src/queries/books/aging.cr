@@ -60,18 +60,16 @@ module Northstar
     BALANCE = "SELECT COALESCE(SUM(debit_cents - credit_cents), 0)::bigint FROM journal_lines WHERE org_id = $1 AND account = $2 AND posting_date <= $3::text::date"
 
     def read(org_id : Int64, side : String, on : Day) : Aging
-      asked = {org_id, ACCOUNTS[side], Dates::WIRE.format(on)}
+      asked = {ACCOUNTS[side], Dates::WIRE.format(on)}
       receivable = side == "receivables"
-      DATABASE.with_connection do |connection|
-        balance = connection.query_one(BALANCE, *asked, as: Int64)
-        rows = connection.query_all(receivable ? RECEIVABLES : PAYABLES, *asked, as: {String, String, String, String, Time, Time, Int64})
-        Aging.new(
-          side: side, on: on, balance: receivable ? balance : -balance,
-          documents: rows.map do |kind, id, party, number, dated, due, left|
-            AgedDocument.new(kind: kind, id: id, party_id: party, number: number, on: dated, due_date: due, left: left)
-          end,
-        )
-      end
+      balance = Queries.one(org_id, BALANCE, *asked, as: Int64)
+      rows = Queries.all(org_id, receivable ? RECEIVABLES : PAYABLES, *asked, as: {String, String, String, String, Time, Time, Int64})
+      Aging.new(
+        side: side, on: on, balance: receivable ? balance : -balance,
+        documents: rows.map do |kind, id, party, number, dated, due, left|
+          AgedDocument.new(kind: kind, id: id, party_id: party, number: number, on: dated, due_date: due, left: left)
+        end,
+      )
     end
   end
 end

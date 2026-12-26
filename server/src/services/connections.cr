@@ -83,9 +83,7 @@ module Northstar
     # Whether any company here still uses an account. One seller may keep books for each location, and giving back the access
     # of one would end it for all.
     def used?(service : String, account_id : String) : Bool
-      DATABASE.with_connection(&.query_one(<<-SQL, service, account_id, as: Bool))
-        SELECT EXISTS (SELECT 1 FROM connections WHERE service = $1 AND account_id = $2 AND status <> 'DISCONNECTED')
-        SQL
+      Records::Connection.anywhere?(service, account_id)
     end
 
     # New keys for old ones, sealed.

@@ -9,6 +9,10 @@ module Northstar::Specs::CompanyGuard
     /\A(SELECT .*|DELETE) FROM (access_tokens|links|customer_links) WHERE \2\.digest = \$1( LIMIT \$2)?\z/,
     # What has ended goes, whosever it was.
     /\ADELETE FROM (access_tokens|links|connection_attempts) WHERE \(?expires_at <= \$1\)?\z/,
+    # The list of work, which the worker does for every company. A row is known by its number, which Redis carries.
+    /\A(SELECT .* FROM|UPDATE) job_outbox .*WHERE (\(job_outbox\.done_at IS NULL\) AND \((job_outbox\.id = \$1|hand_over_at <= now\(\))\)|(job_outbox\.)?id = \$1)/,
+    # Whether any company still uses an account at a service, before giving the access back.
+    /\ASELECT COUNT\(\*\) FROM \(SELECT connections\..* FROM connections WHERE \(\(connections\.service = \$1\) AND \(connections\.account_id = \$2\)\) AND /,
     # Signing in begins with an address.
     /\A\s*SELECT org_id, id FROM people WHERE email = \$1 /,
   ]
@@ -64,6 +68,16 @@ module Northstar::Queries
   def across_run(sql : String, *args) : Int64
     Specs::CompanyGuard.read(sql)
     previous_def
+  end
+
+  def all(org_id : Int64, sql : String, *, args : Array, as type)
+    Specs::CompanyGuard.read(sql)
+    previous_def
+  end
+
+  def each(org_id : Int64, sql : String, *args, & : DB::ResultSet ->) : Nil
+    Specs::CompanyGuard.read(sql)
+    previous_def { |row| yield row }
   end
 
   def run(org_id : Int64, sql : String, *args) : Int64

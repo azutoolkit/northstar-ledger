@@ -26,7 +26,7 @@ module Northstar
     end
 
     private def lines(org_id : Int64, from : Day, before : Day) : Array({Day, String, Cents})
-      DATABASE.with_connection(&.query_all(SQL, org_id, Dates::WIRE.format(from), Dates::WIRE.format(before), as: {Time, String, Int64}))
+      Queries.all(org_id, SQL, Dates::WIRE.format(from), Dates::WIRE.format(before), as: {Time, String, Int64})
     end
   end
 end

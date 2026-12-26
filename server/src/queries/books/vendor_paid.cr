@@ -51,7 +51,7 @@ module Northstar
     def totals(org_id : Int64, year : Int32) : VendorTotals
       check(year)
       asking = Books.view(org_id, &.chart).map(&.code).select { |code| code.in?(ASKING) || (Chart.own?(code) && Chart.category(code) == "Expense") }
-      vendors = DATABASE.with_connection(&.query_all(TOTALS, org_id, year, asking.to_a.to_json, as: {String, Int64, Int64, Int64, Bool}))
+      vendors = Queries.all(org_id, TOTALS, year, asking.to_a.to_json, as: {String, Int64, Int64, Int64, Bool})
       VendorTotals.new(year: year, vendors: vendors.map do |vendor_id, paid, by_card, refunded, asks|
         VendorTotal.new(vendor_id: vendor_id, paid: paid, by_card: by_card, refunded: refunded, asks: asks)
       end)
@@ -59,7 +59,7 @@ module Northstar
 
     def payments(org_id : Int64, vendor_id : String, year : Int32) : VendorPayments
       check(year)
-      payments = DATABASE.with_connection(&.query_all(PAYMENTS, org_id, year, vendor_id, as: VendorPayment))
+      payments = Queries.all(org_id, PAYMENTS, year, vendor_id, as: VendorPayment)
       VendorPayments.new(vendor_id: vendor_id, payments: payments)
     end
 

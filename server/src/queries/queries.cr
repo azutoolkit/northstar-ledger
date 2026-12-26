@@ -9,12 +9,22 @@ module Northstar
       DATABASE.with_connection(&.query_all(sql, org_id, *args, as: type))
     end
 
+    # With arguments that are only known when it runs.
+    def all(org_id : Int64, sql : String, *, args : Array, as type)
+      DATABASE.with_connection(&.query_all(sql, args: [org_id] + args, as: type))
+    end
+
     def one(org_id : Int64, sql : String, *args, as type)
       DATABASE.with_connection(&.query_one(sql, org_id, *args, as: type))
     end
 
     def one?(org_id : Int64, sql : String, *args, as type)
       DATABASE.with_connection(&.query_one?(sql, org_id, *args, as: type))
+    end
+
+    # Gives the rows one by one, without keeping them.
+    def each(org_id : Int64, sql : String, *args, & : DB::ResultSet ->) : Nil
+      DATABASE.with_connection { |connection| connection.query_each(sql, org_id, *args) { |row| yield row } }
     end
 
     # Whether there is any row. The statement selects `1`.

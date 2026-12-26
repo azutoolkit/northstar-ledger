@@ -131,7 +131,7 @@ module Northstar
 
     private def unfinished_documents(org_id : Int64) : Array(IncomingDocument)
       unfinished = [DocumentStatus::RECEIVED, DocumentStatus::FAILED].map(&.to_s)
-      IncomingDocuments.summaries(Records::Document.of(org_id).query.order(position: :asc)).where(status: unfinished).all(as: IncomingDocument)
+      IncomingDocuments.summaries(Records::Document.of(org_id).order(position: :asc)).where(status: unfinished).all(as: IncomingDocument)
     end
 
     private def slice(org_id : Int64, selection : Selection) : Slice

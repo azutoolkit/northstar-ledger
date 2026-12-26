@@ -69,16 +69,14 @@ module Northstar
     end
 
     private def lines_of(org_id : Int64, customer_id : String, from : Day, to : Day) : Array(StatementLine)
-      rows = DATABASE.with_connection do |connection|
-        connection.query_all(LINES, org_id, customer_id, Dates::WIRE.format(from), Dates::WIRE.format(to), as: {Time, String, Bool, String, String, Time, Int64})
-      end
+      rows = Queries.all(org_id, LINES, customer_id, Dates::WIRE.format(from), Dates::WIRE.format(to), as: {Time, String, Bool, String, String, Time, Int64})
       rows.map do |day, kind, undone, invoice_id, number, due_date, amount|
         StatementLine.new(on: day, kind: SourceType.parse(kind), undone: undone ? true : nil, invoice_id: invoice_id, number: number, due_date: due_date, amount: amount)
       end
     end
 
     private def held(org_id : Int64, customer_id : String, to : Day) : Cents
-      DATABASE.with_connection(&.query_one(DEPOSITS, org_id, customer_id, Dates::WIRE.format(to), as: Int64))
+      Queries.one(org_id, DEPOSITS, customer_id, Dates::WIRE.format(to), as: Int64)
     end
   end
 end

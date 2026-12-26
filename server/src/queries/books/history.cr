@@ -75,10 +75,10 @@ module Northstar
         WHERE org_id = $1 AND #{@condition} #{"AND #{after_condition}" if after}
         ORDER BY #{day} DESC, #{number} DESC, id COLLATE "C" DESC LIMIT $2
         SQL
-      args = [org_id, (PAGE_SIZE + 1).to_i64] of Int64 | String
+      args = [(PAGE_SIZE + 1).to_i64] of Int64 | String
       @argument.try { |argument| args << argument }
       args.concat [after.on, after.number, after.id] if after
-      DATABASE.with_connection(&.query_all(sql, args: args, as: {String, Int64, String})).map { |row| Place.new(*row) }
+      Queries.all(org_id, sql, args: args, as: {String, Int64, String}).map { |row| Place.new(*row) }
     end
 
     private def after_condition : String

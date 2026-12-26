@@ -6,9 +6,10 @@ module Northstar
     LONGEST_NAME = 80
 
     def add_chart(org_id : Int64, accounts : Array(Account) = Chart::SYSTEM) : Nil
-      Records::Account.add_all(org_id, accounts.map { |account|
+      rows = accounts.map do |account|
         {code: account.code, name: account.name, category: account.category, normal_side: account.normal_side, purpose: account.purpose.try(&.to_s), retired: account.retired || false}
-      })
+      end
+      Records::Account.add_all(org_id, rows)
     end
 
     # Whether the address signs in somewhere else is not said here: whoever invites could ask about anybody.

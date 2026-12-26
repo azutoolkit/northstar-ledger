@@ -24,9 +24,10 @@ module Northstar
         actor_id: entry.actor_id, idempotency_key: entry.idempotency_key, reverses_id: entry.reverses_id,
         posted_at: entry.posted_at, line_count: entry.lines.size, total_cents: entry.lines.sum(&.debit),
       )
-      Records::JournalLine.add_all(org_id, entry.lines.map_with_index(1) { |line, index|
+      lines = entry.lines.map_with_index(1) do |line, index|
         {entry_id: entry.id, line: index, account: line.account, debit_cents: line.debit, credit_cents: line.credit}
-      })
+      end
+      Records::JournalLine.add_all(org_id, lines)
     end
 
     private def entry_where(**condition) : JournalEntry?

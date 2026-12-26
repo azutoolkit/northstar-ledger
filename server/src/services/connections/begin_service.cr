@@ -36,10 +36,10 @@ module Northstar
         Northstar.refuse("not_found", "This service is connected in another way.")
       end
       digest = BeginService.digest(state)
-      DATABASE.insert.into(:connection_attempts).values(
-        digest: digest, org_id: @member.org_id, person_id: @member.id, service: service, expires_at: Azu::Clock.now + lasting,
+      Records::ConnectionAttempt.add(
+        @member.org_id, digest: digest, person_id: @member.id, service: service, expires_at: Azu::Clock.now + lasting,
         visit: visit.try { |kept| Sealed.seal(kept.to_json, BeginService.purpose(digest)) },
-      ).commit
+      )
       address
     end
 

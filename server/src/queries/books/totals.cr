@@ -24,7 +24,7 @@ module Northstar
       SQL
 
     def read(org_id : Int64, from : Day, to : Day) : SpanTotals
-      rows = DATABASE.with_connection(&.query_all(SQL, org_id, Dates::WIRE.format(from), Dates::WIRE.format(to), as: {String, Int64?, Int64?, Int64}))
+      rows = Queries.all(org_id, SQL, Dates::WIRE.format(from), Dates::WIRE.format(to), as: {String, Int64?, Int64?, Int64})
       SpanTotals.new(
         from: from, to: to,
         brought: rows.compact_map { |account, brought, _, _| {account, brought} if brought }.to_h,
