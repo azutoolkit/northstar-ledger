@@ -11,6 +11,7 @@ import type { Cents } from "@/ledger/money";
 import type { LedgerError } from "@/ledger/result";
 import type { SpanTotals } from "@/ledger/statements";
 import type { VendorDetails } from "@/ledger/vendor-accounts";
+import type { VendorPayment, VendorTotals } from "@/ledger/vendor-tax";
 import type { Ref } from "@/ledger/working-set";
 
 /** The ledger looked at the request and said no. Trying again unchanged gives the same answer. */
@@ -114,10 +115,23 @@ export interface SalesDocumentRead {
   readonly concerns: readonly string[];
 }
 
+/** A bill without a document. Its amount is what the lines come to. */
+export interface TypedBill {
+  /** A vendor of these books, or the name of a new one. */
+  readonly vendor: { readonly id: string } | { readonly name: string };
+  readonly number: string;
+  readonly billDate: IsoDate;
+  /** Left out, it follows from the vendor's days to pay. */
+  readonly dueDate?: IsoDate;
+  readonly lines: readonly { readonly description: string; readonly amount: Cents; readonly account: AccountCode }[];
+}
+
 /** Work the server does in its own time. Its results arrive with the books. */
 export interface WorkClient {
   /** `content` is the file in Base64. */
   addBill(request: Asked & { readonly name: string; readonly content: string }): Promise<void>;
+  /** `mark` tells one typed bill from the next, however alike they are. */
+  typeBill(request: Asked & { readonly mark: string; readonly bill: TypedBill }): Promise<void>;
   decideOnDocument(request: Asked & { readonly documentId: string; readonly what: "retry" | "dismiss" }): Promise<void>;
   salesDocuments(readerId: string): Promise<SalesDocuments>;
   salesDocument(readerId: string, documentId: string): Promise<SalesDocumentRead>;
@@ -163,6 +177,10 @@ export interface LedgerClient {
   totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals>;
   /** Who owed what on a day. */
   aging(readerId: string, side: AgingSide, on: IsoDate): Promise<Aging>;
+  /** What went to each vendor in a year, by the day of the payment. */
+  vendorTotals(readerId: string, year: number): Promise<VendorTotals>;
+  /** The payments behind the total of one of them. */
+  vendorPayments(readerId: string, vendorId: string, year: number): Promise<readonly VendorPayment[]>;
   /** Every line of the journal in a span of days, as the text of a CSV file. */
   journalFile(readerId: string, from: IsoDate, to: IsoDate): Promise<string>;
   /** What somebody brings to the bank for a released payment. */

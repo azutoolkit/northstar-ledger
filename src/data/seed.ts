@@ -26,14 +26,17 @@ export const PEOPLE = [
 
 const VENDORS = [
   { id: "cascadia", name: "Cascadia Green Importers", bankLast4: "8810", bankChanges: [] },
-  { id: "harbor", name: "Harbor Point Properties", bankLast4: "2207", bankChanges: [] },
+  {
+    id: "harbor", name: "Harbor Point Properties", bankLast4: "2207", bankChanges: [], termsDays: 5, email: "leases@harborpoint.example", phone: "+1 503 555 0110",
+    address: "40 Pier Street, Suite 2\nPortland, OR 97209", taxForm: "RENT", legalName: "Harbor Point Properties, a partnership", taxNumberKind: "BUSINESS", taxNumberLast4: "4417",
+  },
   { id: "northline", name: "Northline Power & Gas", bankLast4: "9034", bankChanges: [] },
   { id: "tidewater", name: "Tidewater Packaging", bankLast4: "5561", bankChanges: [] },
   { id: "loom", name: "Loom Hosting", bankLast4: "1178", bankChanges: [] },
   { id: "brightline", name: "Brightline Freight", bankLast4: "4402", bankChanges: [] },
   { id: "alder", name: "Alder & Moss LLP", bankLast4: "6390", bankChanges: [] },
   { id: "quill", name: "Quill Office Supply", bankLast4: "3725", bankChanges: [] },
-  { id: "saltbox", name: "Saltbox Studio", bankLast4: "7016", bankChanges: [] },
+  { id: "saltbox", name: "Saltbox Studio", bankLast4: "7016", bankChanges: [], email: "hello@saltbox.example", taxForm: "SERVICES", legalName: "Ada Quist" },
   { id: "vesper", name: "Vesper Roasting Equipment", bankLast4: "0483", bankChanges: [] },
   { id: "meridian", name: "Meridian Machine Works", bankLast4: "2951", bankChanges: [] },
 ] as const satisfies readonly Vendor[];

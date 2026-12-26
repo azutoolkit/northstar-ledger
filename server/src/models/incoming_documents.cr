@@ -28,10 +28,12 @@ module Northstar
     end
 
     # Keeps a document and asks the worker to read it. The same file again is the document that is already here; one
-    # that failed or was dismissed gets another try.
+    # that failed or was dismissed gets another try. A bill that was typed in is known by its mark, so that it is not added
+    # twice when its answer got lost and it was changed since.
     def add(name : String, content : Content, facts : BillFacts?, added_by : String) : IncomingDocument
-      id = "doc-#{content.digest[0, 24]}"
+      id = "doc-#{(facts.try(&.typed).try { |mark| Digest::SHA256.hexdigest(mark) } || content.digest)[0, 24]}"
       if existing = find(id)
+        Northstar.refuse("wrong_state", "This bill was added already, as it was before. Change it in the queue.") unless same?(id, content)
         return existing if existing.status.received? || existing.status.proposed?
         return retry(existing)
       end
@@ -114,6 +116,10 @@ module Northstar
       run = rows.select(:run_id).where(proposal_id: proposal.id).first(as: {run_id: String?}).try(&.[:run_id])
       return unless run
       Outbox.add(@books.org_id, "decision", "#{proposal.id}-r#{proposal.revision}", {runId: run, status: proposal.status.to_s})
+    end
+
+    private def same?(id : String, content : Content) : Bool
+      !rows.select(:id).where(id: id, digest: content.digest).first(as: {id: String}).nil?
     end
 
     private def ask(id : String) : Nil

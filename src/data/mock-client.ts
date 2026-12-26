@@ -7,6 +7,7 @@ import { type History, type HistoryPage, pageOf } from "@/ledger/history";
 import { journalCsv } from "@/ledger/journal-csv";
 import { searchBooks } from "@/ledger/search";
 import { type SpanTotals, totalsOf } from "@/ledger/statements";
+import { type VendorPayment, type VendorTotals, vendorPaymentsOf, vendorTotalsOf } from "@/ledger/vendor-tax";
 import { type Ref, closureOf, workingSet } from "@/ledger/working-set";
 import { Refused, type Request, type SampleClient, Unreachable } from "./client";
 import { NOW, TODAY } from "./clock";
@@ -14,7 +15,7 @@ import { sampleFile } from "./sample-file";
 import { sampleBooks } from "./seed";
 
 /** The number goes up when the shape of the books changes, so an older save is left alone instead of misread. */
-export const STORAGE_KEY = "northstar:books:12";
+export const STORAGE_KEY = "northstar:books:13";
 
 interface Saved {
   readonly books: Books;
@@ -75,6 +76,16 @@ export class MockLedgerClient implements SampleClient {
   async aging(_readerId: string, side: AgingSide, on: IsoDate): Promise<Aging> {
     await this.arrive();
     return agingOf(this.read().books, side, on);
+  }
+
+  async vendorTotals(_readerId: string, year: number): Promise<VendorTotals> {
+    await this.arrive();
+    return vendorTotalsOf(this.read().books, year);
+  }
+
+  async vendorPayments(_readerId: string, vendorId: string, year: number): Promise<readonly VendorPayment[]> {
+    await this.arrive();
+    return vendorPaymentsOf(this.read().books, vendorId, year);
   }
 
   async journalFile(_readerId: string, from: IsoDate, to: IsoDate): Promise<string> {

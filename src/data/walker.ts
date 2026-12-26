@@ -264,4 +264,37 @@ export class AccountWalker extends Walker {
   override actor = (): string => (this.chance(0.85) ? "elena" : "tom");
 }
 
+/** A company that writes down more about its vendors. */
+export class VendorWalker extends Walker {
+  override next(books: Books): Command {
+    return this.chance(0.45) ? this.onVendor(books) : super.next(books);
+  }
+
+  private onVendor(books: Books): Command {
+    if (this.chance(0.35)) return this.onPayment(books);
+    if (this.chance(0.25)) {
+      const name = this.pick([" Meridian  Repair", "Fern & Field LLC", "FERN & FIELD", "Fern & Field, Inc.", "Loom", "pay.evil.example", " ", "Ada Quist"]);
+      return { type: "add_vendor", vendor: { id: `v-new-${this.pick([1, 2, 3, 4, 5, 6])}`, name, ...this.contact() } };
+    }
+    const vendorId = this.chance(0.05) ? "v-0" : this.pick(books.vendors).id;
+    if (this.chance(0.4)) return { type: "change_vendor", vendorId, ...this.contact() };
+    const form = this.chance(0.8) ? this.pick(["SERVICES", "SERVICES", "RENT", "NONE"] as const) : undefined;
+    return { type: "change_vendor_tax", vendorId, ...(form ? { form } : {}), ...(this.chance(0.6) ? { legalName: this.pick([" Ada\tQuist ", "Booking.com, Inc.", "x".repeat(201), " "]) } : {}) };
+  }
+
+  private contact() {
+    return {
+      ...(this.chance(0.6) ? { termsDays: this.pick([0, 14, 45, 45, 366]) } : {}),
+      ...(this.chance(0.5) ? { email: this.pick([" Bills@Fern.example", "nobody", ""]) } : {}),
+      ...(this.chance(0.5) ? { phone: this.pick([" +1 (503) 555-0142", "555 0142 ext 7", "call me", "5".repeat(41)]) } : {}),
+      ...(this.chance(0.5) ? { address: this.pick([" 1 Mill Lane \n\n Salem,\u00a0OR ", "1\n2\n3\n4\n5\n6\n7"]) } : {}),
+    };
+  }
+
+  private onPayment(books: Books): Command {
+    const payment = this.pick(books.billPayments);
+    return { type: "mark_card_payment", billId: this.chance(0.05) ? "bill-0" : payment.billId, paymentId: payment.id, byCard: this.chance(0.75) };
+  }
+}
+
 const termsOf = ({ customerId, issueDate, dueDate, items, taxBps }: Invoice): InvoiceTerms => ({ customerId, issueDate, dueDate, items, taxBps });

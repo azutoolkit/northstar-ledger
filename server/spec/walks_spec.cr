@@ -95,6 +95,14 @@ module Northstar::Specs
       {path, answer["documents"].as_a.sum(&.["left"].as_i64)}.should eq({path, answer["balance"]})
       {path, answer["balance"], aging["documents"]? && answer["documents"]}.should eq({path, aging["balance"], aging["documents"]?})
     end
+    reading["vendorTotals"].as_a.each do |totals|
+      path = "/v1/vendor-totals?year=#{totals["year"]}"
+      {path, JSON.parse(company.get(path).body)}.should eq({path, totals})
+    end
+    reading["vendorPayments"].as_a.each do |list|
+      path = "/v1/vendors/#{list["vendorId"]}/payments?year=2026"
+      {path, JSON.parse(company.get(path).body)}.should eq({path, list})
+    end
     reading["opened"].as_a.each do |one|
       path = one["path"].as_s
       {path, ids_in(JSON.parse(company.get(path).body), whole, lists)}.should eq({path, one["rows"]})

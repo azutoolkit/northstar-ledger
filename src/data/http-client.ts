@@ -5,8 +5,10 @@ import type { IsoDate } from "@/ledger/calendar";
 import type { Command, Outcome } from "@/ledger/commands";
 import type { History, HistoryPage } from "@/ledger/history";
 import type { ListedDocument, OpeningState } from "@/ledger/opening";
+import { sumBy } from "@/ledger/money";
 import type { LedgerErrorCode } from "@/ledger/result";
 import type { SpanTotals } from "@/ledger/statements";
+import type { VendorPayment, VendorTotals } from "@/ledger/vendor-tax";
 import { EMPTY, type Ref } from "@/ledger/working-set";
 import { OURS, SignedOut, errorIn } from "./server";
 import { type Delivery, type LedgerClient, Refused, type Request, type SalesDocument, type SalesDocumentRead, type SalesDocuments, type StatementImported, Unreachable, type WorkClient } from "./client";
@@ -62,6 +64,18 @@ export function callFor(command: Command): Call {
       return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments`, body: { revision: command.revision, amount: command.amount, on: command.on } };
     case "reverse_bill_payment":
       return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments/${segment(command.paymentId)}/reverse`, body: { revision: command.revision } };
+    case "add_vendor":
+      return { method: "POST", path: "/v1/vendors", body: command.vendor };
+    case "change_vendor": {
+      const { type: _type, vendorId, ...contact } = command;
+      return { method: "PUT", path: `/v1/vendors/${segment(vendorId)}`, body: contact };
+    }
+    case "change_vendor_tax": {
+      const { type: _type, vendorId, ...tax } = command;
+      return { method: "PUT", path: `/v1/vendors/${segment(vendorId)}/tax`, body: tax };
+    }
+    case "mark_card_payment":
+      return { method: "PUT", path: `/v1/bills/${segment(command.billId)}/payments/${segment(command.paymentId)}/card`, body: { byCard: command.byCard } };
     case "record_vendor_credit": {
       const { creditId: id, vendorId, number, on, amount, account, reason } = command;
       return { method: "POST", path: "/v1/vendor-credits", body: { id, vendorId, number, on, amount, account, reason } };
@@ -173,10 +187,21 @@ export interface HttpOptions {
   readonly onSignedOut: () => void;
 }
 
+const LONGEST_SUMMARY = 200;
+const shortened = (text: string): string => (text.length > LONGEST_SUMMARY ? `${text.slice(0, LONGEST_SUMMARY - 1)}…` : text);
+
 /** Keeps the books on the server. */
 export class HttpLedgerClient implements LedgerClient {
   readonly work: WorkClient = {
     addBill: async ({ key, actorId, name, content }) => void (await this.command(actorId, key, "POST", "/v1/documents", { name, content })),
+    typeBill: async ({ key, actorId, mark, bill: { vendor, lines, ...bill } }) => {
+      const facts = {
+        ...bill, lines, typed: mark, amount: sumBy(lines, ({ amount }) => amount), summary: shortened(lines.map(({ description }) => description).join(", ")),
+        // The server goes by the id, and wants a name in any case.
+        ...("id" in vendor ? { vendor: vendor.id, vendorId: vendor.id } : { vendor: vendor.name }),
+      };
+      await this.command(actorId, key, "POST", "/v1/documents", { name: "Typed in", bill: facts });
+    },
     decideOnDocument: async ({ key, actorId, documentId, what }) => void (await this.command(actorId, key, "POST", `/v1/documents/${segment(documentId)}/${what}`, {})),
     salesDocuments: async (readerId) => (await this.read(readerId, "/v1/sales-documents")) as SalesDocuments,
     salesDocument: async (readerId, documentId) => (await this.read(readerId, `/v1/sales-documents/${segment(documentId)}`)) as SalesDocumentRead,
@@ -241,6 +266,14 @@ export class HttpLedgerClient implements LedgerClient {
 
   async aging(readerId: string, side: AgingSide, on: IsoDate): Promise<Aging> {
     return (await this.read(readerId, `/v1/aging?${new URLSearchParams({ side, on })}`)) as Aging;
+  }
+
+  async vendorTotals(readerId: string, year: number): Promise<VendorTotals> {
+    return (await this.read(readerId, `/v1/vendor-totals?year=${year}`)) as VendorTotals;
+  }
+
+  async vendorPayments(readerId: string, vendorId: string, year: number): Promise<readonly VendorPayment[]> {
+    return ((await this.read(readerId, `/v1/vendors/${segment(vendorId)}/payments?year=${year}`)) as { readonly payments: readonly VendorPayment[] }).payments;
   }
 
   async journalFile(readerId: string, from: IsoDate, to: IsoDate): Promise<string> {

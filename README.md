@@ -160,8 +160,8 @@ start when something unsafe is set, such as a database role that could switch th
 
 Northstar is young. Read this before you put real books in it:
 
-- **Not here yet:** 1099 totals, typing in a bill by hand, repeating invoices, customer statements and deposits.
-- **Not done at all:** filing with the IRS, running payroll, and booking the cost of stock when it is sold or the wear of equipment. A company with
+- **Not here yet:** repeating invoices, customer statements and deposits.
+- **Not done at all:** filing with the IRS (there are 1099 totals to file from), running payroll, and booking the cost of stock when it is sold or the wear of equipment. A company with
   stock or equipment therefore earns less than the income statement says, and the reports say so.
 - **Connections are tested against stand-ins** that answer like Square, PayPal, Plaid, Mercury, QuickBooks, Xero and NetSuite, not
   yet with real accounts. Send one small payment first.

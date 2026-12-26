@@ -64,6 +64,8 @@ and so on. `GET /v1/openapi.json` describes them all.
   on a day, beside what 1020 or 2010 held then. It adds up the journal by document, so the two always agree. What entries do not
   say is kept for it: when a credit was used and taken back (`vendor_credit_uses`), and which entry brought a payment back
   (`bill_payment_returns`).
+- `GET /v1/vendor-totals?year=2026` says what was paid to each vendor in a year, by the day of the payment, and
+  `GET /v1/vendors/:id/payments?year=2026` from which payments. Those that were taken back or came back are in neither.
 - `POST /v1/search` with `{"q": "..."}` finds the newest few of everything that mentions a text. It changes nothing: the text is in
   the body because addresses end up in logs.
 
@@ -111,6 +113,10 @@ After restoring PostgreSQL from a backup, empty Redis as well: it remembers work
 not its name), or a bill as data. The worker reads it, proposes a bill, and posts it only if the evidence is complete
 and the company allows that (`organizations.auto_post`, off by default). Otherwise it waits in the queue. The first bill
 of a new vendor always waits, because its bank account has to be confirmed.
+
+A bill as data has either the facts of a document, or `typed`: a mark of 8 to 64 letters, digits and hyphens that the interface makes for
+each bill somebody types in. Such a bill has to be whole (an account on every line, lines that come to its amount), names its vendor by
+`vendorId` or by name, and never posts by itself.
 
 Files are read by Claude (`ANTHROPIC_API_KEY`; `ANTHROPIC_MODEL` picks another model). It is sent the file and nothing
 else, has no tools, and its answer is checked as strictly as anybody's. What it thinks of its own certainty is not asked.
@@ -208,6 +214,14 @@ after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new o
 - *Disconnecting* deletes the keys here. A sign-in at Plaid costs money until it is removed there, so its key stays sealed in
   `accesses_ending` until Plaid confirms the end, and the worker asks every hour. A token of Mercury has to be deleted at Mercury.
 - `PAYMENTS_SANDBOX=true` means the sandboxes of Plaid and Mercury too.
+
+**1099.** `PUT /v1/vendors/:id/tax` says which form a vendor gets. Their tax number comes through `PUT /v1/vendors/:id/tax-number`,
+which is no command, because a command keeps what it was sent. It is sealed for this company and vendor in `vendor_tax_numbers`. Only its last
+four digits leave the server, except in `POST /v1/vendor-tax-files`: an owner's password, and the code of their authenticator app if
+they use one, get the list of a year with full numbers. `vendor_tax_files` holds who took one and when, `vendor_tax_changes` who entered
+or removed a number, and nobody can change either. The numbers open only with the `NORTHSTAR_SECRET` they were sealed with: keep a copy of it
+apart from the backups of the database, or every number has to be entered again. The limit of
+each year is in `services/books/vendor_paid.cr` and `src/ledger/vendor-tax.ts`: add the next one once the IRS has published it.
 
 **Paying vendors.** `POST /v1/payment-runs` prepares a payment, and `/release`, `/cancel` and `/confirm` follow. They are commands, and
 the code of an authenticator app comes in the header `X-Northstar-Code`, because a command keeps what it was sent. Inviting somebody,

@@ -1,3 +1,4 @@
+import type { TaxForm } from "./vendors";
 import type { AccountCode, Chart } from "./accounts";
 import { type IsoDate, daysBetween } from "./calendar";
 import type { BankLine, BillPayment, CardBatch, Sweep } from "./bank";
@@ -30,6 +31,17 @@ export interface Vendor {
   readonly bankLast4: string;
   /** Every change of it that stands, the newest last. */
   readonly bankChanges: readonly BankChange[];
+  /** From the day of a bill that does not say when it is due. */
+  readonly termsDays?: number;
+  readonly email?: string;
+  readonly phone?: string;
+  readonly address?: string;
+  readonly taxForm?: TaxForm;
+  /** As it stands on their W-9. */
+  readonly legalName?: string;
+  /** Whose tax number it is. The number itself stays on the server. */
+  readonly taxNumberKind?: "BUSINESS" | "PERSON";
+  readonly taxNumberLast4?: string;
 }
 
 export interface BankChange {
@@ -91,6 +103,8 @@ export interface Proposal extends ProposalTerms {
   readonly bankLast4: string;
   /** Who brought the bill in, when a person did. */
   readonly addedBy?: string;
+  /** A person typed it in, so there is no document to compare it with. */
+  readonly typed?: true;
   readonly purchaseOrder?: { readonly number: string; readonly amount: Cents };
   readonly status: ProposalStatus;
   readonly approvals: readonly Decision[];

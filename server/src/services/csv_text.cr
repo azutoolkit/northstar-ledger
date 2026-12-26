@@ -1,7 +1,7 @@
 require "csv"
 
 module Northstar
-  # Reads the CSV files people download from a bank or from the books they kept before. Whoever made the file may be
+  # Writes CSV files, and reads those people download from a bank or from the books they kept before. Whoever made the file may be
   # hostile, so it is read piece by piece and given up on as soon as it is more than such a file ever is.
   module CsvText
     extend self
@@ -10,6 +10,22 @@ module Northstar
     MAX_CELL    = 500
     SEPARATORS  = [',', ';', '\t']
     AMOUNT      = /\A([0-9]{1,11})(?:\.([0-9]{1,2}))?\z/
+
+    # A spreadsheet runs what starts like this as a formula.
+    FORMULA = /\A[=+\-@\t\r]/
+
+    # One line, as `src/ledger/csv.ts` in the interface writes it.
+    def write(file : IO, cells : Array(String)) : Nil
+      cells.join(file, ',') do |cell, io|
+        cell = "'#{cell}" if cell.matches?(FORMULA)
+        io << '"' << cell.gsub('"', %("")) << '"'
+      end
+      file << "\r\n"
+    end
+
+    def amount(cents : Cents) : String
+      "#{cents // 100}.#{(cents % 100).to_s.rjust(2, '0')}"
+    end
 
     # The block refuses a file with more rows than this.
     def rows(text : String, most : Int32, & : -> NoReturn) : Array(Array(String))

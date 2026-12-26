@@ -25,6 +25,8 @@ const VIEWS: readonly { readonly name: string; readonly path: string; readonly k
   { name: "invoice being sent", path: "/invoices?invoice=inv-bluebird-2026-11-20", keys: "s" },
   { name: "accounts", path: "/accounts" },
   { name: "vendors", path: "/vendors" },
+  { name: "new vendor", path: "/vendors?vendor=new" },
+  { name: "1099", path: "/reports/1099" },
   { name: "vendor", path: "/vendors/tidewater" },
   { name: "vendor with a bill", path: "/vendors/tidewater?credit=vc-tidewater" },
   { name: "missing vendor", path: "/vendors/nobody" },

@@ -60,7 +60,7 @@ module Northstar
   end
 
   COLUMN_TYPES = %w[String Int32 Int64 Bool Time]
-  ENUMS        = %w[AccountPurpose SourceType PeriodStatus ProposalStatus ProposalKind InvoiceState DocumentStatus AccessLevel LinkKind PayoutStatus MovementKind ConnectionStatus CheckoutStatus ExportStatus SalesDocumentStatus AccountKind VendorAccountStatus PaymentWay PaymentRunStatus PaymentItemStatus]
+  ENUMS        = %w[AccountPurpose SourceType PeriodStatus ProposalStatus ProposalKind InvoiceState DocumentStatus AccessLevel LinkKind PayoutStatus MovementKind ConnectionStatus CheckoutStatus ExportStatus SalesDocumentStatus AccountKind VendorAccountStatus PaymentWay PaymentRunStatus PaymentItemStatus TaxForm TaxNumberKind]
 
   # Defines an immutable struct with one spelling per place: `vendor_id` here and in the database, `vendorId` in JSON.
   # Cents are kept in `<name>_cents`, dates are written `2026-12-24`, and any other type is a JSONB column, or comes
@@ -86,7 +86,7 @@ module Northstar
           @[JSON::Field(key: {{ key }}, converter: Northstar::EnumColumn(Northstar::{{ type.id }}))]
           @[DB::Field(converter: Northstar::{{ (optional ? "OptionalEnumColumn" : "EnumColumn").id }}(Northstar::{{ type.id }}))]
         {% elsif COLUMN_TYPES.includes?(type) %}
-          @[JSON::Field(key: {{ key }}{% if optional && type == "Int32" %}, emit_null: true{% end %})]
+          @[JSON::Field(key: {{ key }}{% if optional && type == "Int32" && field.value.is_a?(Nop) %}, emit_null: true{% end %})]
         {% else %}
           # An alias, because the annotation is read where the type's own names are not known.
           alias {{ field.var.stringify.camelcase.id }}Column = Northstar::JsonColumn({{ field.type }})

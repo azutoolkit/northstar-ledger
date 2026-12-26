@@ -16,7 +16,7 @@ module Northstar
       DATABASE.transaction do
         org_id = add_organization(snapshot)
         books = Books.view(org_id, &.itself)
-        add_parties(org_id, snapshot)
+        add_parties(books, snapshot)
         # The history was posted while its months were open.
         snapshot.periods.each { |period| add_period(org_id, period) }
         snapshot.journal.each { |entry| books.add_entry(entry) }
@@ -39,13 +39,14 @@ module Northstar
       ).last_insert_id
     end
 
-    private def add_parties(org_id : Int64, snapshot : Snapshot) : Nil
+    private def add_parties(books : Books, snapshot : Snapshot) : Nil
+      org_id = books.org_id
       Companies.add_chart(org_id, snapshot.accounts)
       snapshot.people.each do |person|
         DATABASE.insert.into(:people).values(org_id: org_id, id: person.id, name: person.name, role: person.role, kind: person.kind, access: person.access.try(&.to_s)).commit
       end
       snapshot.vendors.each do |vendor|
-        DATABASE.insert.into(:vendors).values(org_id: org_id, id: vendor.id, name: vendor.name, bank_last4: vendor.bank_last4).commit
+        books.add_vendor(vendor)
       end
       snapshot.customers.each do |customer|
         DATABASE.insert.into(:customers).values(org_id: org_id, id: customer.id, name: customer.name, terms_days: customer.terms_days, address: customer.address).commit

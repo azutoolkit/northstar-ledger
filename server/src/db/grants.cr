@@ -7,11 +7,11 @@ module Northstar
     extend self
 
     # What was posted, what was done, and what the triggers keep.
-    NEVER_CHANGED = %w[payment_releases journal_entries journal_lines commands account_balances cql_schema_migrations]
+    NEVER_CHANGED = %w[payment_releases journal_entries journal_lines commands vendor_tax_changes vendor_tax_files account_balances cql_schema_migrations]
     # `account_balances` belongs to its trigger, and the list of migrations to `northstar migrate`.
     NEVER_ADDED = %w[account_balances cql_schema_migrations]
-    # An account nothing was ever booked to goes. Sessions, links, codes, counts and attempts end. An approval is taken back. Keys go once they are given back, and certificates once they are in use. Books that begin earlier lose their empty months.
-    REMOVED = %w[accounts access_tokens links recovery_codes attempts connection_attempts proposal_approvals accounting_periods accesses_ending certificates]
+    # An account nothing was ever booked to goes. Sessions, links, codes, counts and attempts end. An approval is taken back. Keys go once they are given back, and certificates once they are in use. A tax number is replaced, or not needed any more. Books that begin earlier lose their empty months.
+    REMOVED = %w[accounts access_tokens links recovery_codes attempts connection_attempts proposal_approvals accounting_periods accesses_ending certificates vendor_tax_numbers]
 
     # The whole list again after every migration, so nothing granted before stays by accident.
     def give(role : String) : Nil

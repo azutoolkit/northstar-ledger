@@ -18,6 +18,11 @@ Without a bill behind it, only an owner may go above the limit: a credit note, a
 that was typed in, voiding an invoice, a bank fee or a bank line put straight on an account. A write-off counts what
 was credited before.
 
+## Tax numbers of vendors
+
+Owners and bookkeepers enter them, and nobody sees more than the last four digits. Only an owner can take out the
+[file with full numbers](reports.md#1099), after their password.
+
 ## Above the limit for bills
 
 See [Bills](bills.md#who-approves) and [Paying bills](paying-bills.md#paid-from-here).

@@ -186,8 +186,8 @@ module Northstar::Specs
         next if method.in?("HEAD", "OPTIONS") || path == "/v1/session"
         next if path.starts_with?("/v1/two-step") || path.in?("/v1/password", "/v1/me") # Their own account.
         status, _ = method == "GET" ? visitor.get(path) : visitor.send(path, method: method)
-        # Opening balances and the bank file are an owner's to see, and what is in a payment's file a bookkeeper's.
-        kept = path.in?("/v1/opening", "/v1/bank-file", "/v1/payment-runs/x/file")
+        # Opening balances, the bank file and who took out tax numbers are an owner's to see, and what is in a payment's file a bookkeeper's.
+        kept = path.in?("/v1/opening", "/v1/bank-file", "/v1/vendor-tax-files", "/v1/payment-runs/x/file")
         {route.path, status == 403}.should eq({route.path, (method != "GET" || kept) && path != "/v1/search"})
       end
     end

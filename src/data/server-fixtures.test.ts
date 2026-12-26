@@ -6,6 +6,7 @@ import { cents } from "@/ledger/money";
 import { readSpan } from "@/ledger/spans";
 import { agingOf, unexplained } from "@/ledger/aging";
 import { totalsOf } from "@/ledger/statements";
+import { vendorPaymentsOf, vendorTotalsOf } from "@/ledger/vendor-tax";
 import { activityOf } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import { applyCommand } from "@/ledger/commands";
@@ -27,7 +28,7 @@ import { BankWalker } from "./bank-walker";
 import { paymentBooks } from "./payment-books";
 import { PaymentWalker } from "./payment-walker";
 import { takenBackBooks } from "./taken-back-books";
-import { AccountWalker, Walker } from "./walker";
+import { AccountWalker, VendorWalker, Walker } from "./walker";
 
 /**
  * The server has the same rules, written in Crystal. These files hold it to them: the sample company it hands out, and
@@ -68,6 +69,7 @@ const bankFile = (count: number, balanced: boolean): BankFile => ({
 
 const WALK_COUNT = 24;
 const ACCOUNT_WALK_COUNT = 8;
+const VENDOR_WALK_COUNT = 8;
 const SERVICE_WALK_COUNT = 12;
 const BANK_WALK_COUNT = 6;
 const PAYMENT_WALK_COUNT = 15;
@@ -146,6 +148,8 @@ function reading(books: Books, rows: readonly Row[]) {
       const { documents, ...aging } = agingOf(books, side, on);
       return { ...aging, ...(unexplained({ ...aging, documents }) === 0 ? { documents } : {}) };
     })),
+    vendorTotals: [2025, 2026, 2027].map((year) => vendorTotalsOf(books, year)),
+    vendorPayments: books.vendors.map(({ id }) => ({ vendorId: id, payments: vendorPaymentsOf(books, id, 2026) })),
     searches: SEARCHES.map((text) => ({ text, rows: idsIn(searchBooks(books, text), rows) })),
   };
 }
@@ -180,11 +184,12 @@ describe("what the server is held to", () => {
 
   it("walks that reach every command, done and refused", async () => {
     const walks = Array.from({ length: WALK_COUNT }, (_, index) => walk(index + 1, sampleBooks(), new Walker(index + 1), PLAIN))
-      .concat(Array.from({ length: ACCOUNT_WALK_COUNT }, (_, index) => walk(WALK_COUNT + index + 1, sampleBooks(), new AccountWalker(index + 1), PLAIN)));
+      .concat(Array.from({ length: ACCOUNT_WALK_COUNT }, (_, index) => walk(WALK_COUNT + index + 1, sampleBooks(), new AccountWalker(index + 1), PLAIN)))
+      .concat(Array.from({ length: VENDOR_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + index + 1, sampleBooks(), new VendorWalker(index + 1), PLAIN)));
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
-      "add_account", "add_customer", "approve", "change_account", "change_customer", "change_letterhead", "change_policy", "credit_invoice", "finalize_invoice", "match_bank_line", "record_bill_payment", "record_payment", "record_vendor_credit", "reject", "remove_account", "reverse", "reverse_bill_payment", "reverse_payment",
+      "add_account", "add_customer", "add_vendor", "approve", "change_account", "change_customer", "change_letterhead", "change_policy", "change_vendor", "change_vendor_tax", "credit_invoice", "finalize_invoice", "mark_card_payment", "match_bank_line", "record_bill_payment", "record_payment", "record_vendor_credit", "reject", "remove_account", "reverse", "reverse_bill_payment", "reverse_payment",
       "save_invoice", "take_back_credit_use", "undo", "unmatch_bank_line", "use_vendor_credit", "void_invoice", "write_off_invoice",
     ]);
     const codes = new Set(steps.flatMap((step) => ("error" in step ? [step.error.code] : [])));
@@ -210,8 +215,11 @@ describe("what the server is held to", () => {
       "0 is Software already.", "0 is called Software already.", "0 is kept free for an account Northstar will need. Choose another number.", "An account number has 0 to 0 digits and does not start with 0.",
       "Only an asset can be kept for years, and only a liability can be a loan.", "Accounts that came with Northstar can be retired, but not removed.",
       "An invoice cannot be for Sales Returns.",
+      "Bills are due after 0 to 0 days.", "This is not a phone number.", "This is not an email address.", "This vendor cannot be added again.", "This vendor is not in these books.",
+      "This payment is not on the bill.", "Give the vendor a name, without a link.", "A legal name has up to 0 characters.",
     ];
     expect(wanted.filter((told) => ![...refusals].some((refusal) => refusal === told))).toEqual([]);
+    expect([...refusals].some((told) => told.endsWith(" is a vendor already."))).toBe(true);
     expect([...refusals].some((told) => told.endsWith(" is retired. Choose another account."))).toBe(true);
     expect([...refusals].some((told) => told.startsWith("A draft invoice uses ") || told.startsWith("A bill that waits in the queue uses "))).toBe(true);
     expect(judged.some(({ bankLines }) => bankLines.some((line) => "exact" in line))).toBe(true);
@@ -261,12 +269,14 @@ describe("what the server is held to", () => {
       "Choose the bills to pay.", "There is no file for this payment.", "The same bill is chosen twice.", "This payment was prepared already.",
       "This bill is in payment 0, which was not sent yet. Cancel that first.", "This payment does not wait to be released.", "You already released this. It needs a second person.",
       "This was sent already.", "This was cancelled already.", "Only a released file can have been sent.", "A payment cannot be dated in the future.", "This is before the payment was released.",
-      "This payment came back already.", "Match the line that took this payment first.", "A payment on this line came back. Undo the match of its return first.",
+      "This payment was sent to a bank account, so it was not by card.", "This payment came back already.", "Match the line that took this payment first.", "A payment on this line came back. Undo the match of its return first.",
     ];
     expect(wanted.filter((told) => !refusals.includes(told))).toEqual([]);
     expect(refusals.some((told) => told.startsWith("Nobody has confirmed where "))).toBe(true);
     const returned = steps.filter((step) => "outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "returned");
     expect(returned.length).toBeGreaterThan(3);
+    const judged = steps.flatMap((step) => ("judged" in step && step.judged ? step.judged.proposals : []));
+    expect(judged.some(({ id, tier, doubts, passed }) => id === "p-tidewater" && tier === 2 && doubts.join() === "typed" && !passed.includes("document"))).toBe(true);
     const sweeps = new Set(start.sweeps.map(({ id }) => id));
     const settled = steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "clearing" ? step.outcome.line.match.how.itemIds.filter((id) => sweeps.has(id)) : []));
     expect(new Set(settled)).toEqual(sweeps);

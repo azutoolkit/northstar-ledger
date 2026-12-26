@@ -71,6 +71,8 @@ export interface BillPayment {
   readonly returnedOn?: IsoDate;
   /** The bank line that brought it back. */
   readonly returnedLineId?: string;
+  /** It was made by card or PayPal, who report it themselves. */
+  readonly byCard?: true;
 }
 
 /**

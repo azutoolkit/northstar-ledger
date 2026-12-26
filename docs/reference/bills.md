@@ -1,11 +1,21 @@
 ---
-description: "How a bill gets from a file to an entry, and what stops it."
+description: "How a bill gets from a file or from typing to an entry, and what stops it."
 ---
 
 # Bills
 
 A bill is read, checked against what the books already know, and proposed as an entry. It waits in the **Queue** until
 a person decides, unless everything about it is as usual and the company allows it to post by itself.
+
+## Typing one in
+
+**Type in a bill**, in the queue, under **Bills** and on a vendor's page, is for a bill without a file. Each line has an
+account and an amount, and the bill comes to their sum. Without another due date it follows the vendor's days to pay, or
+30 days.
+
+It takes the same way as an uploaded one, with the same checks and a second person above the limit. It never posts by
+itself, the queue says that no document is behind it, and the point for a document that adds up is missing. The accounts
+that were typed in win over the vendor's usual one. Typing in needs the server.
 
 ## What stops a bill
 
