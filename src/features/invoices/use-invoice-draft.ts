@@ -2,23 +2,14 @@
 
 import { useState } from "react";
 import { today } from "@/data/clock";
-import { type AccountCode, revenueAccounts } from "@/ledger/accounts";
 import { type Books, findById } from "@/ledger/books";
 import { addDays, isIsoDate, isPeriodOpen } from "@/ledger/calendar";
-import type { Invoice, InvoiceItem, InvoiceTerms } from "@/ledger/invoices";
-import { MAX_QUANTITY, MAX_UNIT_PRICE, checkTerms } from "@/ledger/invoicing";
-import { type Cents, ZERO, cents, formatMoney, parseMoney } from "@/ledger/money";
+import type { Invoice, InvoiceTerms } from "@/ledger/invoices";
+import { checkTerms } from "@/ledger/invoicing";
+import { type ItemErrors, type TypedItem, blankItem, contentOfItems, readItems, typedItems } from "./typed-items";
 
 /** The address of an invoice that does not exist yet. */
 export const NEW_INVOICE = "new";
-
-interface TypedItem {
-  readonly key: string;
-  readonly description: string;
-  readonly quantity: string;
-  readonly unitPrice: string;
-  readonly account: AccountCode;
-}
 
 /** What is typed, which may not make sense yet. */
 interface Typed {
@@ -29,8 +20,6 @@ interface Typed {
   readonly taxed: boolean;
   readonly items: readonly TypedItem[];
 }
-
-type ItemErrors = Partial<Record<"description" | "quantity" | "unitPrice" | "account", string>>;
 
 interface DraftErrors {
   readonly customerId?: string;
@@ -46,11 +35,6 @@ interface DraftErrors {
  */
 const unsaved = new Map<string, Typed>();
 
-/** What an item is for when it does not say. */
-const USUAL: AccountCode = "4010";
-
-const blankItem = (): TypedItem => ({ key: crypto.randomUUID(), description: "", quantity: "1", unitPrice: "", account: USUAL });
-
 const USUAL_TERMS = 30;
 
 const termsOf = (books: Books, customerId: string): number => findById(books.customers, customerId)?.termsDays ?? USUAL_TERMS;
@@ -65,39 +49,8 @@ const typedFrom = (invoice: Invoice): Typed => ({
   issueDate: invoice.issueDate,
   dueDate: invoice.dueDate,
   taxed: invoice.taxBps > 0,
-  items: invoice.items.map((item, index) => ({
-    key: String(index), description: item.description, quantity: String(item.quantity), unitPrice: formatMoney(item.unitPrice), account: item.account ?? USUAL,
-  })),
+  items: typedItems(invoice.items),
 });
-
-const readQuantity = (text: string): number | null => {
-  const value = /^\d{1,4}$/.test(text.trim()) ? Number(text) : 0;
-  return value >= 1 && value <= MAX_QUANTITY ? value : null;
-};
-
-const readPrice = (text: string): Cents | null => {
-  const value = parseMoney(text);
-  return value && value <= MAX_UNIT_PRICE ? value : null;
-};
-
-/** What the item comes to so far, or nothing while it cannot be told. */
-export const typedItemTotal = (item: TypedItem): Cents => cents((readQuantity(item.quantity) ?? 0) * (readPrice(item.unitPrice) ?? ZERO));
-
-function readItem(books: Books, item: TypedItem): { errors: ItemErrors; item: InvoiceItem | null } {
-  const description = item.description.trim();
-  const quantity = readQuantity(item.quantity);
-  const unitPrice = readPrice(item.unitPrice);
-  const isInUse = revenueAccounts(books.accounts).some(({ code }) => code === item.account);
-  return {
-    errors: {
-      ...(description ? {} : { description: "Say what this is" }),
-      ...(quantity ? {} : { quantity: "A whole number" }),
-      ...(unitPrice ? {} : { unitPrice: "Like 1,250.00" }),
-      ...(isInUse ? {} : { account: "Choose an account that is in use" }),
-    },
-    item: description && quantity && unitPrice && isInUse ? { description, quantity, unitPrice, ...(item.account === USUAL ? {} : { account: item.account }) } : null,
-  };
-}
 
 function issueDateError(books: Books, date: string): string | undefined {
   if (!isIsoDate(date)) return "Enter a date";
@@ -112,23 +65,22 @@ function dueDateError(date: string, issueDate: string): string | undefined {
 
 function read(books: Books, typed: Typed): { terms: InvoiceTerms | null; errors: DraftErrors } {
   const { customerId, issueDate, dueDate } = typed;
-  const rows = typed.items.map((item) => readItem(books, item));
+  const { items, errors: itemErrors } = readItems(books, typed.items);
   const issueError = issueDateError(books, issueDate);
   const dueError = dueDateError(dueDate, issueDate);
   const errors: DraftErrors = {
     ...(customerId ? {} : { customerId: "Choose a customer" }),
     ...(issueError ? { issueDate: issueError } : {}),
     ...(dueError ? { dueDate: dueError } : {}),
-    items: rows.map((row) => row.errors),
+    items: itemErrors,
   };
-  const items = rows.flatMap((row) => (row.item ? [row.item] : []));
-  if (issueError || dueError || !isIsoDate(issueDate) || !isIsoDate(dueDate) || items.length !== rows.length) return { terms: null, errors };
+  if (issueError || dueError || !isIsoDate(issueDate) || !isIsoDate(dueDate) || !items) return { terms: null, errors };
   const checked = checkTerms(books, { customerId, issueDate, dueDate, items, taxBps: typed.taxed ? books.policy.salesTaxBps : 0 });
   return { terms: checked.ok ? checked.value : null, errors };
 }
 
 const contentOf = ({ customerId, issueDate, dueDate, taxed, items }: Typed): string =>
-  JSON.stringify([customerId, issueDate, dueDate, taxed, items.map(({ description, quantity, unitPrice, account }) => [description, quantity, unitPrice, account])]);
+  JSON.stringify([customerId, issueDate, dueDate, taxed, contentOfItems(items)]);
 
 /** A new invoice may be started for one customer. What is typed for them is kept apart from one for anybody. */
 export function useInvoiceDraft(books: Books, invoice: Invoice | undefined, startWith?: string) {
@@ -159,10 +111,7 @@ export function useInvoiceDraft(books: Books, invoice: Invoice | undefined, star
     /** Somebody added a moment ago is not in the books yet, so their terms are given. */
     setCustomer: (customerId: string, termsDays = termsOf(books, customerId)) =>
       change({ ...typed, customerId, ...(isIsoDate(typed.issueDate) ? { dueDate: addDays(typed.issueDate, termsDays) } : {}) }),
-    setItem: (key: string, fields: Partial<Omit<TypedItem, "key">>) =>
-      change({ ...typed, items: typed.items.map((item) => (item.key === key ? { ...item, ...fields } : item)) }),
-    addItem: () => change({ ...typed, items: [...typed.items, blankItem()] }),
-    removeItem: (key: string) => change({ ...typed, items: typed.items.filter((item) => item.key !== key) }),
+    setItems: (items: readonly TypedItem[]) => change({ ...typed, items }),
     discard: () => {
       unsaved.delete(slot);
       const fresh = invoice ? original : blank(books, startWith);

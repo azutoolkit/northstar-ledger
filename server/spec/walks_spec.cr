@@ -54,7 +54,7 @@ module Northstar::Specs
     end
   end
 
-  LISTS  = %w[journal bills proposals invoices bankLines cardBatches billPayments vendorCredits]
+  LISTS  = %w[journal bills proposals invoices bankLines cardBatches billPayments vendorCredits deposits depositRequests]
   ONLINE = LISTS + %w[payouts movements]
   PAYING = LISTS + %w[sweeps]
 
@@ -94,6 +94,10 @@ module Northstar::Specs
       # The server knows about matches that were undone, so nothing is ever left over here.
       {path, answer["documents"].as_a.sum(&.["left"].as_i64)}.should eq({path, answer["balance"]})
       {path, answer["balance"], aging["documents"]? && answer["documents"]}.should eq({path, aging["balance"], aging["documents"]?})
+    end
+    reading["statements"].as_a.each do |statement|
+      path = "/v1/customers/#{statement["customerId"]}/statement?from=#{statement["from"]}&to=#{statement["to"]}"
+      {path, JSON.parse(company.get(path).body)}.should eq({path, statement})
     end
     reading["vendorTotals"].as_a.each do |totals|
       path = "/v1/vendor-totals?year=#{totals["year"]}"

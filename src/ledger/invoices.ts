@@ -61,10 +61,15 @@ export interface Invoice extends InvoiceTerms {
   readonly reference?: string;
   readonly state: "DRAFT" | "ISSUED" | "VOID" | "WRITTEN_OFF";
   readonly preparedBy: string;
-  /** Why an agent drafted it. */
+  /** Why an agent drafted it, or why it did not go out by itself. */
   readonly note?: string;
+  /** The repeating invoice it came from, and for which of its days. */
+  readonly repeatingId?: string;
+  readonly repeatedOn?: IsoDate;
   readonly payments: readonly InvoicePayment[];
   readonly credits: readonly CreditNote[];
+  /** What deposits of the customer cover. Missing for none. */
+  readonly deposited?: Cents;
   readonly entryId?: string;
   readonly revision: number;
 }
@@ -81,16 +86,19 @@ export const invoiceTotal = (invoice: Priced): Cents => add(subtotal(invoice), s
 export const amountPaid = (invoice: Invoice): Cents => sumBy(invoice.payments, (payment) => payment.amount);
 export const amountCredited = (invoice: Invoice): Cents => sumBy(invoice.credits, (note) => note.amount);
 
+export const amountDeposited = ({ deposited }: Invoice): Cents => deposited ?? ZERO;
+
 export const invoiceDue = (invoice: Invoice): Cents =>
-  invoice.state === "ISSUED" ? subtract(subtract(invoiceTotal(invoice), amountPaid(invoice)), amountCredited(invoice)) : ZERO;
+  invoice.state === "ISSUED" ? subtract(invoiceTotal(invoice), add(add(amountPaid(invoice), amountDeposited(invoice)), amountCredited(invoice))) : ZERO;
 
 export function invoiceStatus(invoice: Invoice, today: IsoDate): InvoiceStatus {
   if (invoice.state === "DRAFT") return "Draft";
   if (invoice.state === "VOID") return "Void";
   if (invoice.state === "WRITTEN_OFF") return "Written off";
-  if (invoiceDue(invoice) === 0) return invoice.payments.length > 0 ? "Paid" : "Credited";
+  const isPaidAtAll = invoice.payments.length > 0 || amountDeposited(invoice) > 0;
+  if (invoiceDue(invoice) === 0) return isPaidAtAll ? "Paid" : "Credited";
   if (daysBetween(invoice.dueDate, today) > 0) return "Overdue";
-  return invoice.payments.length > 0 ? "Partly paid" : "Open";
+  return isPaidAtAll ? "Partly paid" : "Open";
 }
 
 const withoutZeros = (lines: readonly JournalLine[]): readonly JournalLine[] => lines.filter((line) => line.debit > 0 || line.credit > 0);

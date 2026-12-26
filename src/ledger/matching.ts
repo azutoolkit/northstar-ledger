@@ -2,6 +2,7 @@ import { directAccounts, findAccount } from "./accounts";
 import { type BankLine, type BankMatch, type BillPayment, type ClearingItem, counterpartOf, itemLabel, netOf, sideOf, sizeOf, waitingItems } from "./bank";
 import { type Books, amountDue, customerName, findById, vendorName } from "./books";
 import { type IsoDate, daysBetween } from "./calendar";
+import { depositLeft, openDeposits } from "./deposits";
 import { invoiceDue, invoiceNumber } from "./invoices";
 import { type Cents, cents, formatMoney, subtract, sumBy } from "./money";
 import { type PaymentRun, reservedIn } from "./payment-runs";
@@ -15,6 +16,8 @@ export interface Suggestion {
   /** One possible answer and nothing left over: safe to post without a person. */
   readonly isExact: boolean;
 }
+
+type KeptDeposit = NonNullable<Extract<BankMatch, { kind: "invoices" }>["deposit"]>;
 
 /** The most a deposit may fall short and still be called a fee. Beyond it, something else is wrong. */
 export const MAX_FEE_PERCENT = 10;
@@ -151,6 +154,15 @@ export const openCreditsFor = (books: Books, line: BankLine): readonly OpenDocum
         .map((credit) => ({ id: credit.id, party: vendorName(books, credit.vendorId), number: credit.number, on: credit.on, dueDate: credit.on, due: creditLeft(credit) }))
         .toSorted((a, b) => a.on.localeCompare(b.on));
 
+/** Deposits that customers may have got back with this line, the oldest first. */
+export const openDepositsFor = (books: Books, line: BankLine): readonly OpenDocument[] =>
+  sideOf(line) === "in"
+    ? []
+    : openDeposits(books)
+        .filter(({ cameOn }) => cameOn <= line.on)
+        .map((deposit) => ({ id: deposit.id, party: customerName(books, deposit.customerId), number: "", on: deposit.on, dueDate: deposit.on, due: depositLeft(deposit) }))
+        .toSorted((a, b) => a.on.localeCompare(b.on));
+
 /** Spreads a bank line over documents in the order given. What is left over stays owed. */
 export function allocate(documents: readonly OpenDocument[], total: Cents): readonly { readonly document: OpenDocument; readonly amount: Cents }[] {
   let left: number = total;
@@ -161,10 +173,13 @@ export function allocate(documents: readonly OpenDocument[], total: Cents): read
   });
 }
 
-export const paying = (line: BankLine, paid: ReturnType<typeof allocate>): BankMatch =>
+/** What is for no invoice can be kept as a deposit. */
+export const paying = (line: BankLine, paid: ReturnType<typeof allocate>, deposit?: KeptDeposit): BankMatch =>
   sideOf(line) === "in"
-    ? { kind: "invoices", allocations: paid.map(({ document, amount }) => ({ invoiceId: document.id, amount })) }
+    ? { kind: "invoices", allocations: paid.map(({ document, amount }) => ({ invoiceId: document.id, amount })), ...(deposit ? { deposit } : {}) }
     : { kind: "bills", allocations: paid.map(({ document, amount }) => ({ billId: document.id, amount })) };
+
+export const payingBack = (paid: ReturnType<typeof allocate>): BankMatch => ({ kind: "paid_back", allocations: paid.map(({ document, amount }) => ({ depositId: document.id, amount })) });
 
 export const refunding = (paid: ReturnType<typeof allocate>): BankMatch => ({ kind: "refunded", allocations: paid.map(({ document, amount }) => ({ creditId: document.id, amount })) });
 

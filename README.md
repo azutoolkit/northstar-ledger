@@ -84,8 +84,10 @@ Features marked *server* need the server. The rest also works in the browser alo
 |---|---|---|
 | Bills | A queue with the reasons, two-person approval, split bills, duplicate and bank account checks. Reading files (*server*) | [Bills](docs/reference/bills.md) |
 | Paying | Up to 100 bills at once with a bank file (NACHA), or through Plaid (*server*) | [Paying bills](docs/reference/paying-bills.md) |
-| Vendors and customers | What is open and late with each, all their documents, credits from vendors | [Vendors, customers and credits](docs/reference/vendors-and-credits.md) |
+| Vendors and customers | What is open and late with each, all their documents, credits from vendors, statements for customers | [Vendors, customers and credits](docs/reference/vendors-and-credits.md) |
 | Invoices | Drafts, numbers, sales tax, credit notes, write-offs. Mail, PDF, private links and contracts (*server*) | [Invoices](docs/reference/invoices.md) |
+| Repeating invoices | Every week, month, quarter or year, as a draft or sent by itself (*server*) | [Repeating invoices](docs/reference/repeating-invoices.md) |
+| Deposits | Money paid ahead, kept until it is used or paid back. Requests by mail and online payment (*server*) | [Deposits](docs/reference/deposits.md) |
 | Bank | Matching, fees, lines that cancel each other out. Statement import, or live lines from Plaid or Mercury (*server*) | [Bank](docs/reference/bank.md) |
 | Being paid online | Square and PayPal, with fees, refunds and payouts (*server*) | [Connections](docs/reference/connections.md) |
 | Accounts | A list of accounts of your own | [Accounts and entries](docs/reference/accounts.md) |
@@ -140,7 +142,7 @@ flowchart LR
 ```
 
 - **PostgreSQL is the truth.** Redis only carries numbers of rows, so an empty Redis delays work and loses none.
-- **The rules exist twice**, in TypeScript so the screen answers at once, and in Crystal, which decides. 3,900 recorded commands hold both to
+- **The rules exist twice**, in TypeScript so the screen answers at once, and in Crystal, which decides. 6,000 recorded commands hold both to
   the same answers. [How it is built](docs/explanation/how-it-is-built.md) says more.
 
 ## Run it for real
@@ -160,7 +162,7 @@ start when something unsafe is set, such as a database role that could switch th
 
 Northstar is young. Read this before you put real books in it:
 
-- **Not here yet:** repeating invoices, customer statements and deposits.
+- **Not here yet:** deposits from older books, charging a card by itself for a repeating invoice, sales tax on deposits, and a second bank account.
 - **Not done at all:** filing with the IRS (there are 1099 totals to file from), running payroll, and booking the cost of stock when it is sold or the wear of equipment. A company with
   stock or equipment therefore earns less than the income statement says, and the reports say so.
 - **Connections are tested against stand-ins** that answer like Square, PayPal, Plaid, Mercury, QuickBooks, Xero and NetSuite, not

@@ -15,12 +15,15 @@ module Northstar
       Payouts
       Movements
       VendorCredits
+      Deposits
+      DepositRequests
     end
 
     TABLES = {
       List::Journal => "journal_entries", List::Bills => "bills", List::Proposals => "proposals", List::Invoices => "invoices",
       List::BankLines => "bank_lines", List::CardBatches => "card_batches", List::BillPayments => "bill_payments", List::Sweeps => "sweeps",
-      List::Payouts => "payouts", List::Movements => "movements", List::VendorCredits => "vendor_credits",
+      List::Payouts => "payouts", List::Movements => "movements", List::VendorCredits => "vendor_credits", List::Deposits => "deposits",
+      List::DepositRequests => "deposit_requests",
     }
 
     # How long what was posted without a person stays at hand.
@@ -44,8 +47,10 @@ module Northstar
       add_proposals found(List::Proposals, "status = 'PENDING' OR (status = 'AUTO_APPLIED' AND decided_at >= $2)", now - AT_HAND)
       add_bills found(List::Bills, "NOT voided AND paid_cents + COALESCE(credited_cents, 0) < amount_cents")
       add_credits found(List::VendorCredits, "NOT voided AND settled_cents < amount_cents")
+      add_deposits found(List::Deposits, "NOT voided AND settled_cents < amount_cents")
+      add_requests found(List::DepositRequests, "NOT withdrawn AND deposit_id IS NULL")
       add_invoices found(List::Invoices, <<-SQL)
-        state = 'DRAFT' OR (state = 'ISSUED' AND paid_cents + credited_cents < total_cents) OR
+        state = 'DRAFT' OR (state = 'ISSUED' AND paid_cents + credited_cents + COALESCE(deposited_cents, 0) < total_cents) OR
           id IN (SELECT invoice_id FROM invoice_payments WHERE org_id = $1 AND #{WAITING} AND #{STANDS})
         SQL
       add_bank_lines lines
@@ -64,13 +69,15 @@ module Northstar
     # Documents, with everything their drawers show and everything a command on them needs.
     def add_in_full(list : List, ids : Array(String)) : Nil
       case list
-      when .journal?        then add_entries(ids)
-      when .bills?          then add_bills(ids)
-      when .invoices?       then add_invoices(ids)
-      when .bank_lines?     then add_bank_lines(ids)
-      when .proposals?      then add_proposals(ids)
-      when .vendor_credits? then add_credits(ids)
-      else                       raise ArgumentError.new("#{list} have no drawer")
+      when .journal?          then add_entries(ids)
+      when .bills?            then add_bills(ids)
+      when .invoices?         then add_invoices(ids)
+      when .bank_lines?       then add_bank_lines(ids)
+      when .proposals?        then add_proposals(ids)
+      when .vendor_credits?   then add_credits(ids)
+      when .deposits?         then add_deposits(ids)
+      when .deposit_requests? then add_requests(ids)
+      else                         raise ArgumentError.new("#{list} have no drawer")
       end
     end
 
@@ -95,13 +102,18 @@ module Northstar
       add_movements found(List::Movements, sources, ids)
     end
 
-    # With what they posted, their invoices, and what was given back on those before.
+    # With what they posted, their invoices, what was given back on those before, and what gives them back.
     private def add_movements(ids : Array(String)) : Nil
       add List::Movements, "id = ANY($2)", ids
       add_posted ids
       about = "(SELECT invoice_id FROM movements WHERE org_id = $1 AND id = ANY($2))"
       add List::Invoices, "id IN #{about}", ids
       add List::Movements, "invoice_id IN #{about}", ids
+      deposited = found(List::Deposits, "id IN (SELECT deposit_id FROM movements WHERE org_id = $1 AND id = ANY($2))", ids)
+      chosen[List::Deposits].concat deposited
+      add_requests_paid_by deposited
+      add List::Movements, "payment_id = ANY($2)", ids
+      add List::DepositRequests, "id IN (SELECT request_id FROM movements WHERE org_id = $1 AND id = ANY($2))", ids
     end
 
     # With all they contain, and the payout before each.
@@ -127,12 +139,38 @@ module Northstar
       add List::Bills, "id IN (SELECT bill_id FROM vendor_credit_uses WHERE org_id = $1 AND credit_id = ANY($2) AND taken_back_on IS NULL)", ids
     end
 
+    # With the deposits that paid them, and money that was meant for them.
+    private def add_requests(ids : Array(String)) : Nil
+      add List::DepositRequests, "id = ANY($2)", ids
+      add List::Deposits, "id IN (SELECT deposit_id FROM deposit_requests WHERE org_id = $1 AND id = ANY($2))", ids
+      add List::Movements, "request_id = ANY($2)", ids
+    end
+
+    private def add_requests_paid_by(deposits : Array(String)) : Nil
+      add List::DepositRequests, "deposit_id = ANY($2)", deposits
+    end
+
+    # With what they posted, the invoices they are used on, and the requests they paid.
+    private def add_deposits(ids : Array(String)) : Nil
+      add List::Deposits, "id = ANY($2)", ids
+      add List::Journal, <<-SQL, ids
+        id IN (
+          SELECT entry_id FROM deposits WHERE org_id = $1 AND id = ANY($2)
+          UNION ALL SELECT entry_id FROM deposit_uses WHERE org_id = $1 AND deposit_id = ANY($2) AND reversal_id IS NULL
+          UNION ALL SELECT entry_id FROM deposit_refunds WHERE org_id = $1 AND deposit_id = ANY($2) AND reversal_id IS NULL
+        )
+        SQL
+      add List::Invoices, "id IN (SELECT invoice_id FROM deposit_uses WHERE org_id = $1 AND deposit_id = ANY($2) AND reversal_id IS NULL)", ids
+      add_requests_paid_by ids
+    end
+
     private def add_invoices(ids : Array(String)) : Nil
       add List::Invoices, "id = ANY($2)", ids
       add_posted ids
       add List::Journal, "id IN (SELECT entry_id FROM invoices WHERE org_id = $1 AND id = ANY($2))", ids
       add List::Payouts, "id IN (SELECT payout_id FROM invoice_payments WHERE org_id = $1 AND invoice_id = ANY($2))", ids
       add List::Movements, "invoice_id = ANY($2)", ids
+      add List::Deposits, "id IN (SELECT deposit_id FROM deposit_uses WHERE org_id = $1 AND invoice_id = ANY($2) AND reversal_id IS NULL)", ids
     end
 
     # With what they settled, and the lines that take them back or that they take back.
@@ -149,6 +187,9 @@ module Northstar
       add_paid_bills "(bank_line_id = ANY($2) OR returned_line_id = ANY($2)) AND #{STANDS}", ids
       add_payouts found(List::Payouts, "bank_line_id = ANY($2)", ids)
       add List::VendorCredits, "id IN (SELECT credit_id FROM vendor_credit_refunds WHERE org_id = $1 AND line_id = ANY($2) AND reversal_id IS NULL)", ids
+      deposits = found(List::Deposits, "line_id = ANY($2) OR id IN (SELECT deposit_id FROM deposit_refunds WHERE org_id = $1 AND line_id = ANY($2) AND reversal_id IS NULL)", ids)
+      chosen[List::Deposits].concat deposits
+      add_requests_paid_by deposits
     end
 
     # With the bills they are judged by, and what they became.

@@ -65,6 +65,19 @@ export function serviceBooks(): Books {
 
   moved("mv-dispute", -135_00, 15_00, { kind: "DISPUTE", invoiceId: "s-2", on: "2026-11-30" });
   moved("mv-twice", 86_40, 2_81, { kind: "PAYMENT", invoiceId: "s-4" });
+  moved("mv-ahead", 90_00, 2_91, { kind: "PAYMENT" });
+  run({ type: "post_movement", movementId: "mv-ahead", revision: 1, how: { kind: "deposit", customerId: "parallel" } });
+  moved("mv-ahead-back", -40_00, 0, { kind: "REFUND", depositId: "deposit-mv-ahead-r1" });
+  const ask = (requestId: string, customerId: string, amount: number): void =>
+    run({ type: "request_deposit", requestId, customerId, amount: cents(amount), description: "Reserve the spring harvest", dueDate: "2027-01-15" });
+  ask("ask-paid", "parallel", 150_00);
+  moved("mv-asked", 150_00, 4_65, { kind: "PAYMENT", requestId: "ask-paid" });
+  run({ type: "post_movement", movementId: "mv-asked", revision: 1, how: { kind: "deposit", customerId: "parallel" } });
+  // Paid at two services at once, and the second one was given back there.
+  moved("mv-asked-twice", 150_00, 5_73, { kind: "PAYMENT", service: "paypal", requestId: "ask-paid" });
+  moved("mv-asked-back", -150_00, 0, { kind: "REFUND", service: "paypal", requestId: "ask-paid", paymentId: "mv-asked-twice" });
+  ask("ask-open", "oakline", 75_00);
+  moved("mv-asked-open", 75_00, 2_48, { kind: "PAYMENT", requestId: "ask-open" });
   moved("mv-above", -60_00, 0, { kind: "REFUND", invoiceId: "s-3" });
   moved("mv-large", 12_500_00, 0, { kind: "OTHER" });
   return books;

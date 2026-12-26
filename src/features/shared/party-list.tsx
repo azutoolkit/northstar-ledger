@@ -57,7 +57,7 @@ export function PartyList({ of, href, parties, owing, none }: PartyListProps) {
       <ul>
         {found.slice(0, shown).map((party) => (
           <li key={party.id} className="border-b last:border-b-0">
-            <Row href={`${href}/${encodeURIComponent(party.id)}`} party={party} owing={owing} />
+            <Row href={`${href}/${encodeURIComponent(party.id)}`} of={of} party={party} owing={owing} />
           </li>
         ))}
       </ul>
@@ -70,7 +70,7 @@ export function PartyList({ of, href, parties, owing, none }: PartyListProps) {
   );
 }
 
-function Row({ href, party: { id, name, detail }, owing }: { readonly href: string; readonly party: Party; readonly owing: OwingBy }) {
+function Row({ of, href, party: { id, name, detail }, owing }: { readonly of: PartyListProps["of"]; readonly href: string; readonly party: Party; readonly owing: OwingBy }) {
   const { owed, late, credit } = owingOf(owing, id);
   return (
     <Link href={href} className="grid min-h-16 grid-cols-[1fr_auto] items-center gap-x-6 rounded-lg px-3 py-3 transition -outline-offset-2 hover:bg-hover focus-visible:bg-hover active:bg-selected">
@@ -81,7 +81,7 @@ function Row({ href, party: { id, name, detail }, owing }: { readonly href: stri
       <span className="text-right">
         {owed > 0 ? <Money amount={owed} className="block text-base font-medium" /> : credit === 0 && <span className="text-muted">Nothing open</span>}
         {late > 0 && <span className="mt-0.5 block text-stop"><Money amount={late} /> late</span>}
-        {credit > 0 && <span className="mt-0.5 block text-muted"><Money amount={credit} /> in credits</span>}
+        {credit > 0 && <span className="mt-0.5 block text-muted"><Money amount={credit} /> in {of === "customer" ? "deposits" : "credits"}</span>}
       </span>
     </Link>
   );

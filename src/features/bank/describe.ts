@@ -7,7 +7,7 @@ import { longDate } from "@/features/shared/format";
 export const lineSubtitle = (line: BankLine): string => `${line.amount > 0 ? "Came in" : "Went out"} on ${longDate(line.on)}`;
 
 /** What a person should know before saying what it was. */
-export function movementStory({ kind, amount, service, invoiceId }: Movement): string {
+export function movementStory({ kind, amount, service, invoiceId, requestId }: Movement): string {
   const at = SERVICE_NAMES[service];
   switch (kind) {
     case "REFUND":
@@ -15,7 +15,7 @@ export function movementStory({ kind, amount, service, invoiceId }: Movement): s
     case "DISPUTE":
       return amount < 0 ? "The customer disputed this payment, and the money was taken back." : "This dispute was won, and the money is back.";
     case "PAYMENT":
-      return `Paid at ${at} when ${invoiceId === undefined ? "no invoice was open for it" : "the invoice was no longer open"}. If you give it back, do that at ${at}. The refund then appears here too.`;
+      return `Paid at ${at} when ${requestId !== undefined ? "the deposit request was not open" : invoiceId === undefined ? "no invoice was open for it" : "the invoice was no longer open"}. If you give it back, do that at ${at}. The refund then appears here too.`;
     case "FEE":
       return `A fee of ${at}.`;
     case "OTHER":

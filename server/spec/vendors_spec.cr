@@ -34,7 +34,7 @@ module Northstar::Specs
     Books.view(company.org_id) { |books| IncomingDocuments.new(books).find!(id).proposal_id.try { |found| books.proposal(found) } } || raise "No proposal"
   end
 
-  describe "A bill that was typed in" do
+  describe "A bill that was typed in", tags: "part6" do
     # The same bill as data posts by itself, so nothing but its being typed stops this one.
     it "never posts by itself" do
       facts = {vendor: "Quill Office Supply", number: "Q-NEW", billDate: "2026-12-20", amount: 140_00, summary: "Paper", bankLast4: "3725",
@@ -151,7 +151,7 @@ module Northstar::Specs
     end
   end
 
-  describe "What a vendor was paid in a year" do
+  describe "What a vendor was paid in a year", tags: "part6" do
     it "goes by the day of the payment, without what came back" do
       year = Year.new
       year.paid("ada", "2025-12-31", 1)
@@ -186,7 +186,7 @@ module Northstar::Specs
     end
   end
 
-  describe "A vendor's tax number" do
+  describe "A vendor's tax number", tags: "part6" do
     it "is accepted only as one that can exist, for a vendor who gets a form" do
       year = Year.new
       year.vendor("bo", "Bo Fern", form: nil)
@@ -259,7 +259,7 @@ module Northstar::Specs
     end
   end
 
-  describe "The file with full tax numbers" do
+  describe "The file with full tax numbers", tags: "part6" do
     it "holds those who reach the limit, and is written down" do
       year = Year.new
       %w[less card none].each { |id| year.vendor(id, "Vendor #{id}", id == "none" ? "NONE" : "SERVICES") }

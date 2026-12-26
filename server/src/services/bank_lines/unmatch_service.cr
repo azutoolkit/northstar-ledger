@@ -1,6 +1,7 @@
 require "./changing"
 require "./returning"
 require "./refunding"
+require "../deposits/keeping"
 
 module Northstar
   # Takes a match back.
@@ -9,6 +10,7 @@ module Northstar
     include BankLines::Changing
     include BankLines::Returning
     include BankLines::Refunding
+    include Deposits::Keeping
 
     # Reverses what the match posted, last step first.
     def call(id : String, revision : Int32) : BankLines::ChangeResponse
@@ -19,12 +21,16 @@ module Northstar
       payout = @books.payout_at(line)
       Northstar.refuse("wrong_state", "Undo the match of the payout after this one first.") if payout.try(&.passed_on)
       Northstar.refuse("wrong_state", "A payment on this line came back. Undo the match of its return first.") if @books.returned_since?(line)
+      kept = @books.deposit_on(line)
+      kept.try { |deposit| check_removable(deposit) }
       entry = made.entry_ids.last?.try { |entry_id| @books.entry(entry_id) }
       Northstar.refuse("not_found", "The entry behind this match is missing.") unless entry
       entries = [journal.reverse(entry, line.id)]
       payout ? @books.settle(payout, nil) : @books.settle(@books.settled_by(line), nil)
       @books.credits_refunded_by(line).each { |credit| owe_again(credit, line) }
       @books.take_back_refunds(line, entries.first)
+      owe_deposits_again(entry, entries.first)
+      kept.try { |deposit| remove(deposit) }
       @books.take_back_return(entry, entries.first)
       @books.payment_returned_by(line).try { |payment| send_again(payment) }
       made.created_payments.each do |created|

@@ -13,6 +13,15 @@ GET /v1/bills viewer forbidden
 GET /v1/bills/:id viewer forbidden
 GET /v1/books viewer forbidden
 GET /v1/connections viewer forbidden
+GET /v1/customers/:id/statement viewer forbidden
+GET /v1/customers/:id/statement/delivery viewer forbidden
+GET /v1/customers/:id/statement/pdf viewer forbidden
+GET /v1/deposit-requests viewer forbidden
+GET /v1/deposit-requests/:id viewer forbidden
+GET /v1/deposit-requests/:id/delivery viewer forbidden
+GET /v1/deposit-requests/:id/pdf viewer forbidden
+GET /v1/deposits viewer forbidden
+GET /v1/deposits/:id viewer forbidden
 GET /v1/documents/:id/file viewer forbidden
 GET /v1/door public
 GET /v1/entries viewer forbidden
@@ -53,6 +62,12 @@ POST /v1/connections/netsuite owner forbidden 16384
 POST /v1/connections/netsuite/certificate owner forbidden 16384
 POST /v1/connections/paypal owner forbidden 16384
 POST /v1/customers bookkeeper forbidden 65536
+POST /v1/customers/:id/statement/send bookkeeper forbidden 65536
+POST /v1/deposit-requests/:id/link bookkeeper forbidden 65536
+POST /v1/deposit-requests/:id/send bookkeeper forbidden 65536
+POST /v1/deposit-requests/:id/withdraw bookkeeper forbidden 65536
+POST /v1/deposits/:id/uses bookkeeper forbidden 65536
+POST /v1/deposits/:id/uses/:use_id/take-back bookkeeper forbidden 65536
 POST /v1/documents bookkeeper forbidden 14680064
 POST /v1/documents/:id/dismiss bookkeeper forbidden 65536
 POST /v1/documents/:id/retry bookkeeper forbidden 65536
@@ -90,6 +105,9 @@ POST /v1/plaid-money/explain owner forbidden 65536
 POST /v1/proposals/:id/approve bookkeeper forbidden 65536
 POST /v1/proposals/:id/reject bookkeeper forbidden 65536
 POST /v1/proposals/:id/undo bookkeeper forbidden 65536
+POST /v1/repeating-invoices/:id/pause bookkeeper forbidden 65536
+POST /v1/repeating-invoices/:id/resume bookkeeper forbidden 65536
+POST /v1/repeating-invoices/:id/stop bookkeeper forbidden 65536
 POST /v1/sales-documents bookkeeper forbidden 14680064
 POST /v1/sales-documents/:id/bill bookkeeper forbidden 65536
 POST /v1/sales-documents/:id/dismiss bookkeeper forbidden 65536
@@ -116,12 +134,14 @@ PUT /v1/bank-file owner forbidden 16384
 PUT /v1/bills/:id/payments/:payment_id/card bookkeeper forbidden 65536
 PUT /v1/company owner forbidden 65536
 PUT /v1/customers/:id bookkeeper forbidden 65536
+PUT /v1/deposit-requests/:id bookkeeper forbidden 65536
 PUT /v1/invoices/:id bookkeeper forbidden 65536
 PUT /v1/letterhead bookkeeper forbidden 65536
 PUT /v1/logo bookkeeper forbidden 262144
 PUT /v1/me viewer forbidden 16384
 PUT /v1/people/:id owner forbidden 65536
 PUT /v1/policy bookkeeper forbidden 65536
+PUT /v1/repeating-invoices/:id bookkeeper forbidden 65536
 PUT /v1/vendors/:id bookkeeper forbidden 65536
 PUT /v1/vendors/:id/tax bookkeeper forbidden 65536
 PUT /v1/vendors/:id/tax-number bookkeeper forbidden 16384

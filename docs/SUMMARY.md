@@ -12,6 +12,8 @@
 * [Paying bills](reference/paying-bills.md)
 * [Vendors, customers and credits](reference/vendors-and-credits.md)
 * [Invoices](reference/invoices.md)
+* [Repeating invoices](reference/repeating-invoices.md)
+* [Deposits](reference/deposits.md)
 * [Bank](reference/bank.md)
 * [Connections](reference/connections.md)
 * [Accounts and entries](reference/accounts.md)

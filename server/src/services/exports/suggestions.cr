@@ -14,6 +14,7 @@ module Northstar
       "2030" => ["credit card", "credit card payable"],
       "2100" => ["sales tax", "sales tax to pay"],
       "2200" => ["payroll liability", "wages payable", "payroll clearing"],
+      "2300" => ["customer deposit", "customer prepayments", "unearned revenue", "deferred revenue"],
       "2500" => ["loan", "loans payable", "long term debt", "notes payable"],
       "3010" => ["owner equity", "owners capital", "owner s equity", "owner investments", "owners contribution", "opening balance equity"],
       "4010" => ["sales", "revenue", "sales of product income", "income"],

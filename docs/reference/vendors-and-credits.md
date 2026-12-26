@@ -10,7 +10,8 @@ them and the company.
 ## Vendors and customers
 
 **Customers** and **Vendors** list what is open with each, and how much of it is late. A customer's page has their
-address, email and days to pay, which count for new invoices, and all their invoices. A vendor's page has their contact
+address, email and days to pay, which count for new invoices, and all their invoices, [repeating
+invoices](repeating-invoices.md), [deposits](deposits.md) and requests for one. A vendor's page has their contact
 and bank details, their 1099, and all their bills and credits. A vendor's name never changes, because bills are
 recognized by it.
 
@@ -31,6 +32,17 @@ forms are often for.
 A credit from a vendor is uploaded like a bill and waits in the queue, or is typed in under **Bills**. It is never
 posted automatically. Northstar suggests where to use it, and a person decides: on bills of the same vendor, whole or
 in part. If the vendor sends the money instead, the bank line is matched to the credit. Using it can be taken back.
+
+## Statements for customers
+
+**Statement**, on a customer's page, shows their account for any days, a year at most: what they owed before, each
+invoice, payment and credit, and what they owe after, with how late that is. What they owe after is always what
+[aging](reports.md#aging) says for that day.
+
+- Something taken back within the same days is left out, together with what took it back.
+- Deposits not used yet are shown below it, and are not taken off what is owed.
+- It can be printed or downloaded as CSV. With the server it is also a PDF, and **Send** mails it with a message of your
+  own. No statement goes out by itself, and there is no link to one.
 
 ## See also
 

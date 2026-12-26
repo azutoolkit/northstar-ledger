@@ -19,8 +19,10 @@ checked against what the books already know. What is unusual stops and says why.
 |---|---|
 | [Bills](reference/bills.md) | How a bill gets from a file to an entry, and what stops it. |
 | [Paying bills](reference/paying-bills.md) | Paying vendors from here, with a bank file or through Plaid, and who has to agree. |
-| [Vendors, customers and credits](reference/vendors-and-credits.md) | The page of a vendor or customer, who gets a 1099, and what to do with a credit from a vendor. |
+| [Vendors, customers and credits](reference/vendors-and-credits.md) | The page of a vendor or customer, statements for customers, who gets a 1099, and what to do with a credit from a vendor. |
 | [Invoices](reference/invoices.md) | From a draft to the last payment, and how to correct what was sent. |
+| [Repeating invoices](reference/repeating-invoices.md) | Invoices that come back, as drafts or sent by themselves. |
+| [Deposits](reference/deposits.md) | Money a customer pays ahead: asking for it, using it, and paying it back. |
 | [Bank](reference/bank.md) | Matching what the bank says with what the books say. |
 | [Connections](reference/connections.md) | Square, PayPal, your bank, QuickBooks Online, Xero and NetSuite. |
 | [Accounts and entries](reference/accounts.md) | The company's own list of accounts, and what holds for every entry. |

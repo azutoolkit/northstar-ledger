@@ -15,7 +15,8 @@ There are owners, bookkeepers and viewers. Large amounts take a second person or
 ## Above the limit without a bill
 
 Without a bill behind it, only an owner may go above the limit: a credit note, a write-off, a credit from a vendor
-that was typed in, voiding an invoice, a bank fee or a bank line put straight on an account. A write-off counts what
+that was typed in, voiding an invoice, paying back a deposit, letting a repeating
+invoice go out by itself, a bank fee or a bank line put straight on an account. A write-off counts what
 was credited before.
 
 ## Tax numbers of vendors

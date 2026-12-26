@@ -26,7 +26,7 @@ describe("closing a month", () => {
 
   it("names money at a service that is in no account, up to the end of the month", () => {
     const [november, all] = (["2026-11-30", "2026-12-31"] as const).map((end) => openWork(serviceBooks(), { start: "2026-11-01", end, status: "OPEN" }, TODAY).unexplained.length);
-    expect([november, all]).toEqual([1, 7]);
+    expect([november, all]).toEqual([1, 11]);
   });
 
   it("locks a month that is over, and nothing can be posted in it afterwards", () => {

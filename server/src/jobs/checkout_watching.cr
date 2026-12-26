@@ -11,11 +11,11 @@ module Northstar
       Outbox.add(books.org_id, KIND, "watch-#{checkout.id}", {checkoutId: checkout.id})
     end
 
-    # Looks at once when an invoice is owed another amount than somebody is about to pay.
-    def look_again(books : Books, invoice : Invoice) : Nil
-      books.open_checkouts(invoice.id).each do |checkout|
-        next if checkout.amount == invoice.due || checkout.status.starting?
-        Outbox.add(books.org_id, KIND, "look-#{checkout.id}-r#{invoice.revision}", {checkoutId: checkout.id, once: "yes"})
+    # Looks at once when a document is owed another amount than somebody is about to pay.
+    def look_again(books : Books, document : Invoice | DepositRequest) : Nil
+      books.open_checkouts(SentDocument.of(document)).each do |checkout|
+        next if checkout.amount == document.due || checkout.status.starting?
+        Outbox.add(books.org_id, KIND, "look-#{checkout.id}-r#{document.revision}", {checkoutId: checkout.id, once: "yes"})
       end
     end
 

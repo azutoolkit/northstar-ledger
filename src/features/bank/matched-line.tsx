@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useLedger } from "@/data/use-ledger";
 import { accountName } from "@/ledger/accounts";
 import { type BankLine, clearingItems, counterpartOf, itemLabel } from "@/ledger/bank";
-import { type Books, findById, personName, vendorName } from "@/ledger/books";
+import { type Books, customerName, findById, personName, vendorName } from "@/ledger/books";
 import { SERVICE_NAMES, payoutDetail } from "@/ledger/payouts";
+import { DepositLink } from "@/features/deposits/deposit-link";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { Facts } from "@/features/shared/facts";
 import { dateTime } from "@/features/shared/format";
@@ -30,6 +31,8 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
   const payout = books.payouts.find((candidate) => candidate.bankLineId === line.id);
   const returned = books.billPayments.find(({ returnedLineId }) => returnedLineId === line.id);
   const refunds = match.how.kind === "refunded" ? match.how.allocations : [];
+  const kept = books.deposits.find((deposit) => deposit.lineId === line.id && !deposit.voided);
+  const paidBack = match.how.kind === "paid_back" ? match.how.allocations.flatMap(({ depositId }) => findById(books.deposits, depositId) ?? []) : [];
   const cancelled = match.how.kind === "cancel";
   const other = match.how.kind === "cancel" ? findById(books.bankLines, match.how.lineId) : counterpartOf(books, line);
   return (
@@ -56,7 +59,9 @@ export function MatchedLine({ books, line, match }: MatchedLineProps) {
             const credit = findById(books.vendorCredits, creditId);
             return ["Pays out", <Link key={creditId} href={`/bills?credit=${creditId}`} className={linkStyle}>{credit ? `Credit ${credit.number} of ${vendorName(books, credit.vendorId)}` : "A credit"}</Link>] as const;
           }),
-          ...(payout || cancelled || returned || refunds.length > 0 ? [] : [match.how.kind === "account"
+          ...(kept ? [["Deposit", <DepositLink key="kept" deposit={kept}><Money amount={kept.amount} /> of {customerName(books, kept.customerId)}</DepositLink>] as const] : []),
+          ...(paidBack.length > 0 ? [["Pays back", <ul key="paid-back" className="space-y-1">{paidBack.map((deposit) => <li key={deposit.id}><DepositLink deposit={deposit}>Deposit of {customerName(books, deposit.customerId)}</DepositLink></li>)}</ul>] as const] : []),
+          ...(payout || cancelled || returned || refunds.length + paidBack.length > 0 || (kept && settled.length === 0) ? [] : [match.how.kind === "account"
             ? ["Account", accountName(books.accounts, match.how.account)] as const
             : [
                 "Explained by",

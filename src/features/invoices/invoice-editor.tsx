@@ -1,27 +1,25 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
 import { useSalesDocuments } from "@/data/use-sales-documents";
-import { isAccountCode, revenueAccounts } from "@/ledger/accounts";
 import { type Books, customerName, personName } from "@/ledger/books";
 import { type Invoice, invoiceTotal, issueLines, salesTax, subtotal } from "@/ledger/invoices";
-import { MAX_ITEMS } from "@/ledger/invoicing";
-import { formatMoney } from "@/ledger/money";
-import { AccountOptions } from "@/features/shared/account-options";
 import { Section } from "@/features/shared/facts";
 import { longDate, shortDate } from "@/features/shared/format";
 import { linkStyle } from "@/features/shared/link-style";
 import { JournalPreview } from "@/features/shared/journal-preview";
 import { Money } from "@/features/shared/money";
-import { Button, IconButton } from "@/ui/button";
+import { Button } from "@/ui/button";
 import { Field, Switch } from "@/ui/field";
 import { DrawerLayout } from "@/ui/sheet";
 import { percent } from "./describe";
+import { ItemFields } from "./item-fields";
 import { NewCustomer } from "./new-customer";
+import { RepeatingLink } from "./repeating-link";
 import { useInvoiceCommands } from "./use-invoice-commands";
-import { type InvoiceDraft, typedItemTotal, useInvoiceDraft } from "./use-invoice-draft";
+import { type InvoiceDraft, useInvoiceDraft } from "./use-invoice-draft";
 
 interface InvoiceEditorProps {
   readonly books: Books;
@@ -90,6 +88,9 @@ export function InvoiceEditor({ books, invoice, customerId, onDone, onOpenFile }
       subtitle={invoice ? `Draft by ${personName(books, invoice.preparedBy)}` : "It gets its number when you finalize it"}
       footer={mayChange ? footer : undefined}
     >
+      {invoice?.repeatingId && (
+        <p className="mt-1 mb-6"><RepeatingLink books={books} invoice={invoice} /></p>
+      )}
       {invoice?.note && <p className="mt-1 mb-6 text-pretty">{invoice.note}</p>}
       {file && (
         <p className="-mt-3 mb-6">
@@ -106,7 +107,7 @@ export function InvoiceEditor({ books, invoice, customerId, onDone, onOpenFile }
       )}
       <form id="invoice-form" ref={form} noValidate onSubmit={onSubmit}>
         <Terms books={books} draft={draft} showErrors={tried} />
-        <Items books={books} draft={draft} showErrors={tried} />
+        <ItemFields books={books} items={typed.items} errors={draft.errors.items} showErrors={tried} onChange={draft.setItems} />
         {books.policy.salesTaxBps > 0 && (
           <Switch
             label={`Charge ${percent(books.policy.salesTaxBps)} sales tax`}
@@ -186,74 +187,5 @@ function Terms({ books, draft, showErrors }: PartProps & { readonly books: Books
       </Field>
       {notBefore && <p className="col-span-2 text-pretty text-muted">It can be finalized from {longDate(notBefore)} on. Until then it stays a draft.</p>}
     </div>
-  );
-}
-
-function Items({ books, draft, showErrors }: PartProps & { readonly books: Books }) {
-  const accounts = revenueAccounts(books.accounts);
-  const { typed, errors, setItem, addItem, removeItem } = draft;
-  return (
-    <Section title="Items">
-      <ol className="space-y-5">
-        {typed.items.map((item, index) => {
-          const wrong = showErrors ? errors.items[index] : undefined;
-          return (
-            <li key={item.key}>
-              <fieldset>
-                <legend className="sr-only">Item {index + 1}</legend>
-                <div className="flex items-start gap-1">
-                  <div className="min-w-0 flex-1">
-                    <Field label="Description" error={wrong?.description}>
-                      {(control) => (
-                        <input {...control} autoComplete="off" maxLength={120} value={item.description} onChange={(event) => setItem(item.key, { description: event.target.value })} />
-                      )}
-                    </Field>
-                  </div>
-                  {typed.items.length > 1 && (
-                    <IconButton label={`Remove item ${index + 1}`} className="mt-6.5 -mr-2" onClick={() => removeItem(item.key)}>
-                      <X className="size-4" />
-                    </IconButton>
-                  )}
-                </div>
-                <div className="mt-3 grid grid-cols-[5.5rem_1fr_1fr] gap-x-3">
-                  <Field label="Quantity" error={wrong?.quantity}>
-                    {({ className, ...control }) => (
-                      <input {...control} inputMode="numeric" autoComplete="off" value={item.quantity} onChange={(event) => setItem(item.key, { quantity: event.target.value })} className={`${className} figures text-right`} />
-                    )}
-                  </Field>
-                  <Field label="Price each" error={wrong?.unitPrice}>
-                    {({ className, ...control }) => (
-                      <input {...control} inputMode="decimal" autoComplete="off" placeholder="0.00" value={item.unitPrice} onChange={(event) => setItem(item.key, { unitPrice: event.target.value })} className={`${className} figures text-right`} />
-                    )}
-                  </Field>
-                  <div className="min-w-0 text-right">
-                    <p className="mb-1.5 text-muted">Amount</p>
-                    <p className="figures truncate leading-9">{formatMoney(typedItemTotal(item))}</p>
-                  </div>
-                </div>
-                {/* Most companies sell one kind of thing, and are not asked. */}
-                {(accounts.length > 1 || wrong?.account) && (
-                  <div className="mt-3">
-                    <Field label="Account" error={wrong?.account}>
-                      {(control) => (
-                        <select {...control} value={item.account} onChange={(event) => { const chosen = event.target.value; if (isAccountCode(chosen)) setItem(item.key, { account: chosen }); }}>
-                          <AccountOptions accounts={accounts} all={books.accounts} chosen={item.account} />
-                        </select>
-                      )}
-                    </Field>
-                  </div>
-                )}
-              </fieldset>
-            </li>
-          );
-        })}
-      </ol>
-      {typed.items.length < MAX_ITEMS && (
-        <Button variant="ghost" className="mt-3 -ml-3" onClick={addItem}>
-          <Plus aria-hidden className="size-4" />
-          Add item
-        </Button>
-      )}
-    </Section>
   );
 }

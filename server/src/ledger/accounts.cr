@@ -19,6 +19,7 @@ module Northstar
       Account.new(code: "2030", name: "Credit Cards"),
       Account.new(code: "2100", name: "Sales Tax Payable"),
       Account.new(code: "2200", name: "Payroll Liabilities"),
+      Account.new(code: "2300", name: "Customer Deposits"),
       Account.new(code: "2500", name: "Loans", purpose: AccountPurpose::LOAN),
       Account.new(code: "3010", name: "Owner's Equity"),
       Account.new(code: "3020", name: "Retained Earnings"),
@@ -40,9 +41,9 @@ module Northstar
     # They count against their category, so their normal side is the other one.
     CONTRA = {"1025", "1520", "4020"}
     # The rules post to these by themselves, so a company cannot do without them.
-    NEEDED = {"1010", "1015", "1020", "1025", "1030", "2010", "2020", "2100", "4010", "4020", "5030", "5050"}
+    NEEDED = {"1010", "1015", "1020", "1025", "1030", "2010", "2020", "2100", "2300", "4010", "4020", "5030", "5050"}
     # What only its documents may move.
-    CONTROL = {"1010", "1015", "1020", "1030", "2010", "2020"}
+    CONTROL = {"1010", "1015", "1020", "1030", "2010", "2020", "2300"}
     CODE    = /\A[1-9][0-9]{3,5}\z/
 
     # The number says what an account is, so no statement of the past can change when a chart does.

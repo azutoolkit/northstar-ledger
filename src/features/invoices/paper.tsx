@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { itemTotal } from "@/ledger/invoices";
 import { type Cents, cents, formatMoney } from "@/ledger/money";
-import { type Paper, standing } from "@/ledger/paper";
+import { type Paper, REQUEST_NOTE, paperTitle, standing } from "@/ledger/paper";
 import { longDate } from "@/features/shared/format";
 import { cx } from "@/ui/cx";
 import { percent } from "./describe";
@@ -11,11 +11,11 @@ interface InvoicePaperProps {
   readonly logo?: string | undefined;
 }
 
-/** An invoice as its customer sees it, always on white paper. The PDF shows the same (`server/src/pdfs/invoice_pdf.cr`). */
+/** An invoice or a deposit request as its customer sees it, always on white paper. The PDF shows the same (`server/src/pdfs/invoice_pdf.cr`). */
 export function InvoicePaper({ paper, logo }: InvoicePaperProps) {
   return (
     <article
-      aria-label={`Invoice ${paper.number}`}
+      aria-label={paperTitle(paper)}
       style={{ borderTopColor: paper.color }}
       className="paper @container w-full overflow-hidden rounded-xl border border-t-6 bg-surface text-ink print:rounded-none print:border-x-0 print:border-b-0"
     >
@@ -28,18 +28,18 @@ export function InvoicePaper({ paper, logo }: InvoicePaperProps) {
             <p className={cx("font-semibold wrap-anywhere", !logo && "text-lg tracking-tight")}>{paper.company}</p>
             {paper.address && <p className="whitespace-pre-line wrap-anywhere text-muted">{paper.address}</p>}
           </div>
-          <h2 style={{ color: paper.color }} className="text-title font-semibold wrap-anywhere @lg:text-right">Invoice {paper.number}</h2>
+          <h2 style={{ color: paper.color }} className="text-title font-semibold wrap-anywhere @lg:text-right">{paperTitle(paper)}</h2>
         </header>
 
         <div className="mt-8 grid gap-6 @lg:grid-cols-2">
           <div className="min-w-0">
-            <p className="text-muted">Billed to</p>
+            <p className="text-muted">{paper.request ? "For" : "Billed to"}</p>
             <p className="mt-1 font-semibold wrap-anywhere">{paper.customer}</p>
             {paper.customerAddress && <p className="whitespace-pre-line wrap-anywhere text-muted">{paper.customerAddress}</p>}
           </div>
           <dl>
-            <Pair name="Invoice date">{longDate(paper.issueDate)}</Pair>
-            <Pair name="Due date">{longDate(paper.dueDate)}</Pair>
+            <Pair name={paper.request ? "Date" : "Invoice date"}>{longDate(paper.issueDate)}</Pair>
+            <Pair name={paper.request ? "Pay by" : "Due date"}>{longDate(paper.dueDate)}</Pair>
             {paper.due > 0 ? (
               <div className="mt-3 flex items-baseline justify-between gap-4 font-semibold">
                 <dt>{standing(paper)}</dt>
@@ -55,7 +55,7 @@ export function InvoicePaper({ paper, logo }: InvoicePaperProps) {
         </div>
 
         <table className="mt-8 w-full tabular-nums">
-          <caption className="sr-only">What was billed</caption>
+          <caption className="sr-only">{paper.request ? "What it is for" : "What was billed"}</caption>
           <thead className="text-xs text-muted">
             <tr className="border-b">
               <th scope="col" className="py-2 pr-4 text-left font-normal">Item</th>
@@ -80,6 +80,8 @@ export function InvoicePaper({ paper, logo }: InvoicePaperProps) {
         </table>
 
         <Totals paper={paper} />
+
+        {paper.request && paper.due > 0 && <p className="mt-8 text-pretty text-muted">{REQUEST_NOTE}</p>}
 
         {paper.instructions && paper.due > 0 && (
           <section style={{ borderLeftColor: paper.color }} className="mt-10 break-inside-avoid border-l-3 pl-4">
@@ -111,6 +113,7 @@ function Totals({ paper }: { readonly paper: Paper }) {
       : []),
     { name: "Total in US dollars", amount: paper.total, isStrong: true },
     ...(paper.paid > 0 ? [{ name: "Paid", amount: cents(-paper.paid) }] : []),
+    ...(paper.deposited ? [{ name: "Deposit", amount: cents(-paper.deposited) }] : []),
     ...(paper.credited > 0 ? [{ name: "Credited", amount: cents(-paper.credited) }] : []),
     ...(paper.due > 0 && paper.due < paper.total ? [{ name: "Amount due", amount: paper.due, isStrong: true }] : []),
   ];

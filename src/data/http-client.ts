@@ -1,4 +1,5 @@
 import type { Aging, AgingSide } from "@/ledger/aging";
+import type { CustomerStatement } from "@/ledger/customer-statement";
 import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
@@ -11,7 +12,7 @@ import type { SpanTotals } from "@/ledger/statements";
 import type { VendorPayment, VendorTotals } from "@/ledger/vendor-tax";
 import { EMPTY, type Ref } from "@/ledger/working-set";
 import { OURS, SignedOut, errorIn } from "./server";
-import { type Delivery, type LedgerClient, Refused, type Request, type SalesDocument, type SalesDocumentRead, type SalesDocuments, type StatementImported, Unreachable, type WorkClient } from "./client";
+import { type Delivery, type LedgerClient, Refused, type Request, type SalesDocument, type SalesDocumentRead, type SalesDocuments, type SentDocument, type StatementImported, type StatementOf, Unreachable, type WorkClient } from "./client";
 
 export interface Call {
   readonly method: "POST" | "PUT" | "DELETE";
@@ -76,6 +77,22 @@ export function callFor(command: Command): Call {
     }
     case "mark_card_payment":
       return { method: "PUT", path: `/v1/bills/${segment(command.billId)}/payments/${segment(command.paymentId)}/card`, body: { byCard: command.byCard } };
+    case "save_repeating":
+      return { method: "PUT", path: `/v1/repeating-invoices/${segment(command.repeatingId)}`, body: { revision: command.revision, terms: command.terms } };
+    case "pause_repeating":
+      return { method: "POST", path: `/v1/repeating-invoices/${segment(command.repeatingId)}/pause`, body: { revision: command.revision } };
+    case "resume_repeating":
+      return { method: "POST", path: `/v1/repeating-invoices/${segment(command.repeatingId)}/resume`, body: { revision: command.revision } };
+    case "stop_repeating":
+      return { method: "POST", path: `/v1/repeating-invoices/${segment(command.repeatingId)}/stop`, body: { revision: command.revision } };
+    case "request_deposit":
+      return { method: "PUT", path: `/v1/deposit-requests/${segment(command.requestId)}`, body: { customerId: command.customerId, amount: command.amount, description: command.description, dueDate: command.dueDate } };
+    case "withdraw_deposit_request":
+      return { method: "POST", path: `/v1/deposit-requests/${segment(command.requestId)}/withdraw`, body: { revision: command.revision } };
+    case "use_deposit":
+      return { method: "POST", path: `/v1/deposits/${segment(command.depositId)}/uses`, body: { revision: command.revision, invoiceId: command.invoiceId, amount: command.amount } };
+    case "take_back_deposit_use":
+      return { method: "POST", path: `/v1/deposits/${segment(command.depositId)}/uses/${segment(command.useId)}/take-back`, body: { revision: command.revision } };
     case "record_vendor_credit": {
       const { creditId: id, vendorId, number, on, amount, account, reason } = command;
       return { method: "POST", path: "/v1/vendor-credits", body: { id, vendorId, number, on, amount, account, reason } };
@@ -106,7 +123,7 @@ const termsOf = ({ amount, account, split, postingDate, dueDate }: NonNullable<E
   dueDate,
 });
 
-type InvoiceCommand = Extract<Command, { readonly invoiceId: string }>;
+type InvoiceCommand = Exclude<Extract<Command, { readonly invoiceId: string }>, { readonly depositId: string }>;
 
 function invoiceCall(command: InvoiceCommand): Call {
   const path = `/v1/invoices/${segment(command.invoiceId)}`;
@@ -129,7 +146,10 @@ function invoiceCall(command: InvoiceCommand): Call {
   }
 }
 
-const PATHS = { journal: "entries", bills: "bills", invoices: "invoices", bankLines: "bank-lines", proposals: "proposals", vendorCredits: "vendor-credits" } as const satisfies Record<Ref["list"], string>;
+const accountOf = ({ customerId, from, to }: StatementOf, part = ""): string => `/v1/customers/${segment(customerId)}/statement${part}?${new URLSearchParams({ from, to })}`;
+const placeOf = ({ kind, id }: SentDocument): string => `/v1/${kind === "invoice" ? "invoices" : "deposit-requests"}/${segment(id)}`;
+
+const PATHS = { journal: "entries", bills: "bills", invoices: "invoices", bankLines: "bank-lines", proposals: "proposals", vendorCredits: "vendor-credits", deposits: "deposits", depositRequests: "deposit-requests" } as const satisfies Record<Ref["list"], string>;
 
 export const pathTo = ({ list, id }: Ref): string => `/v1/${PATHS[list]}/${segment(id)}`;
 
@@ -138,7 +158,7 @@ export function pathOf(history: History, after?: string): string {
     ...(history.list === "entries" && history.account ? { account: history.account } : {}),
     ...(history.list === "bills" ? { show: history.show } : {}),
     ...("vendorId" in history && history.vendorId !== undefined ? { vendor: history.vendorId } : {}),
-    ...(history.list === "invoices" && history.customerId !== undefined ? { customer: history.customerId } : {}),
+    ...("customerId" in history && history.customerId !== undefined ? { customer: history.customerId } : {}),
     ...(after === undefined ? {} : { after }),
   });
   const path = `/v1/${history.list === "entries" ? "entries" : PATHS[history.list]}`;
@@ -218,15 +238,15 @@ export class HttpLedgerClient implements LedgerClient {
     takeBackOpening: async ({ key, actorId }) => (await (await this.command(actorId, key, "POST", "/v1/opening/take-back", {})).json()) as OpeningState,
     readDocumentList: async ({ key, actorId, content }) =>
       (await (await this.command(actorId, key, "POST", "/v1/opening/list", { content })).json()) as readonly ListedDocument[],
-    delivery: async (readerId, invoiceId) => (await this.read(readerId, `/v1/invoices/${segment(invoiceId)}/delivery`)) as Delivery,
-    sendInvoice: async ({ key, actorId, invoiceId, email, message }) =>
-      (await (await this.command(actorId, key, "POST", `/v1/invoices/${segment(invoiceId)}/send`, { email, message })).json()) as Delivery,
-    renewLink: async ({ key, actorId, invoiceId }) => (await (await this.command(actorId, key, "POST", `/v1/invoices/${segment(invoiceId)}/link`, {})).json()) as Delivery,
-    invoicePdf: async (readerId, invoiceId) => {
-      const response = await this.send(readerId, "GET", `/v1/invoices/${segment(invoiceId)}/pdf`);
-      if (!response.ok) throw await refusalIn(response);
-      return response.blob();
-    },
+    delivery: async (readerId, document) => (await this.read(readerId, `${placeOf(document)}/delivery`)) as Delivery,
+    sendDocument: async ({ key, actorId, document, email, message }) =>
+      (await (await this.command(actorId, key, "POST", `${placeOf(document)}/send`, { email, message })).json()) as Delivery,
+    renewLink: async ({ key, actorId, document }) => (await (await this.command(actorId, key, "POST", `${placeOf(document)}/link`, {})).json()) as Delivery,
+    documentPdf: (readerId, document) => this.pdf(readerId, `${placeOf(document)}/pdf`),
+    statementDelivery: async (readerId, customerId) => (await this.read(readerId, `/v1/customers/${segment(customerId)}/statement/delivery`)) as Delivery,
+    sendStatement: async ({ key, actorId, customerId, from, to, email, message }) =>
+      (await (await this.command(actorId, key, "POST", `/v1/customers/${segment(customerId)}/statement/send`, { from, to, email, message })).json()) as Delivery,
+    statementPdf: (readerId, statement) => this.pdf(readerId, accountOf(statement, "/pdf")),
     explainPlaid: async ({ key, actorId, amount, account }) => void (await this.command(actorId, key, "POST", "/v1/plaid-money/explain", { amount, account })),
     enterAccount: async ({ key, actorId, vendorId, details }) => void (await this.command(actorId, key, "POST", `/v1/vendors/${segment(vendorId)}/account`, details)),
     confirmAccount: async ({ key, actorId, vendorId, accountId, routing, number }) =>
@@ -262,6 +282,16 @@ export class HttpLedgerClient implements LedgerClient {
 
   async totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals> {
     return (await this.read(readerId, `/v1/totals?${new URLSearchParams({ from, to })}`)) as SpanTotals;
+  }
+
+  private async pdf(readerId: string, path: string): Promise<Blob> {
+    const response = await this.send(readerId, "GET", path);
+    if (!response.ok) throw await refusalIn(response);
+    return response.blob();
+  }
+
+  async customerStatement(readerId: string, statement: StatementOf): Promise<CustomerStatement> {
+    return (await this.read(readerId, accountOf(statement))) as CustomerStatement;
   }
 
   async aging(readerId: string, side: AgingSide, on: IsoDate): Promise<Aging> {

@@ -2,6 +2,7 @@ import { type AccountCode, accountName } from "./accounts";
 import { type ClearingItem, unmatchedLines, waitingItems } from "./bank";
 import { type Books, type Proposal, type Vendor, amountDue, findById, isCredit } from "./books";
 import { type IsoDate, type Period, addDays, dateOf, daysBetween, monthName } from "./calendar";
+import { depositLeft } from "./deposits";
 import { type Invoice, invoiceDue } from "./invoices";
 import { balanceOf } from "./journal";
 import { type Cents, add, subtract, sumBy } from "./money";
@@ -36,6 +37,7 @@ export function disagreements(books: Books): readonly Disagreement[] {
     ["1030", add(onTheWay("in"), heldAtServices(books))],
     ["2010", subtract(sumBy(books.bills, amountDue), sumBy(books.vendorCredits, creditLeft))],
     ["2020", onTheWay("out")],
+    ["2300", sumBy(books.deposits, depositLeft)],
   ];
   return expected.flatMap(([code, documents]) => {
     const ledger = balanceOf(books, code);

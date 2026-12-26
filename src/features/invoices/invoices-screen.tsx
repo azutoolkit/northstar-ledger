@@ -9,7 +9,10 @@ import { type Invoice, invoiceDue, invoiceLabel, invoiceTotal } from "@/ledger/i
 import { type History, rowsOf } from "@/ledger/history";
 import { sumBy } from "@/ledger/money";
 import { newestFirst, placeOfInvoice } from "@/ledger/order";
+import { standing } from "@/ledger/repeating";
 import { useActions } from "@/features/command/actions";
+import { NEW_REPEATING, RepeatingDetails } from "@/features/repeating/repeating-details";
+import { RepeatingRows } from "@/features/repeating/repeating-rows";
 import { DropFiles } from "@/features/shared/drop-files";
 import { DocumentRow } from "@/features/shared/document-row";
 import { Money } from "@/features/shared/money";
@@ -28,18 +31,20 @@ import { InvoiceStatusText } from "./invoice-status";
 import { type IncomingContractsState, useIncomingContracts } from "./use-incoming-contracts";
 import { NEW_INVOICE } from "./use-invoice-draft";
 
-type Filter = "unpaid" | "drafts" | "all";
+type Filter = "unpaid" | "drafts" | "all" | "repeating";
 
 const FILTERS = [
   { value: "unpaid", label: "Unpaid" },
   { value: "drafts", label: "Drafts" },
   { value: "all", label: "All" },
+  { value: "repeating", label: "Repeating" },
 ] as const satisfies readonly { value: Filter; label: string }[];
 
 const EMPTY: Readonly<Record<Filter, readonly [title: string, text: string]>> = {
   unpaid: ["Nothing is owed", "Every finalized invoice has been paid."],
   drafts: ["No drafts", "A draft waits here until you finalize it."],
   all: ["No invoices yet", "Create one to bill a customer."],
+  repeating: ["Nothing repeats yet", "What a customer is billed again and again is written by itself."],
 };
 
 /** Only this list goes back further than the work that is open. */
@@ -53,13 +58,15 @@ function rowsFor(books: Books, filter: Filter, past: HistoryState): readonly Inv
       return newestFirst(books.invoices.filter((invoice) => invoice.state === "DRAFT"), placeOfInvoice);
     case "all":
       return past.hasArrived ? rowsOf(books, { list: "invoices" }, past.end) : [];
+    case "repeating":
+      return [];
   }
 }
 
 export function InvoicesScreen() {
   const [filter, setFilter] = useState<Filter>("unpaid");
   const { mayChange } = useLedger();
-  const { name, id, open, close } = useOpenItem<OpenKind>("invoice", "contract");
+  const { name, id, open, close } = useOpenItem<OpenKind>("invoice", "contract", "repeating");
   const incoming = useIncomingContracts(useCallback((documentId: string) => open(documentId, "contract"), [open]));
   return (
     <Page
@@ -68,9 +75,9 @@ export function InvoicesScreen() {
         <div className="flex flex-wrap items-center gap-2">
           <Segmented label="Show invoices" value={filter} options={FILTERS} onChange={setFilter} />
           {mayChange && (
-            <Button shortcut="N" onClick={() => open(NEW_INVOICE)}>
+            <Button shortcut="N" onClick={() => (filter === "repeating" ? open(NEW_REPEATING, "repeating") : open(NEW_INVOICE))}>
               <Plus aria-hidden className="size-4" />
-              New invoice
+              {filter === "repeating" ? "New repeating invoice" : "New invoice"}
             </Button>
           )}
           {incoming.add && <UploadContract onAdd={incoming.add} />}
@@ -88,7 +95,7 @@ export function InvoicesScreen() {
 }
 
 /** What the drawer can show. */
-type OpenKind = "invoice" | "contract";
+type OpenKind = "invoice" | "contract" | "repeating";
 
 interface InvoicesProps {
   readonly books: Books;
@@ -103,9 +110,10 @@ interface InvoicesProps {
 function Invoices({ books, filter, incoming, openKind, openId, onOpen, onClose }: InvoicesProps) {
   const past = useHistory(filter === "all" ? ALL : null);
   const invoices = useMemo(() => rowsFor(books, filter, past), [books, filter, past]);
+  const repeating = useMemo(() => (filter === "repeating" ? standing(books.repeating) : []), [books, filter]);
   const ready = incoming.ready;
-  const ids = useMemo(() => [...ready, ...invoices].map(({ id }) => id), [ready, invoices]);
-  const openRow = useCallback((id: string) => onOpen(id, ready.some((file) => file.id === id) ? "contract" : "invoice"), [onOpen, ready]);
+  const ids = useMemo(() => [...ready, ...invoices, ...repeating].map(({ id }) => id), [ready, invoices, repeating]);
+  const openRow = useCallback((id: string) => onOpen(id, ready.some((file) => file.id === id) ? "contract" : repeating.some((one) => one.id === id) ? "repeating" : "invoice"), [onOpen, ready, repeating]);
   const { register, remember, restore, actions } = useRowFocus(ids, openId ? openRow : undefined);
   useActions(actions);
   const overdue = invoices.filter((invoice) => invoiceDue(invoice) > 0 && invoice.dueDate < today());
@@ -123,7 +131,7 @@ function Invoices({ books, filter, incoming, openKind, openId, onOpen, onClose }
           </p>
         </div>
       )}
-      {!past.hasArrived ? null : invoices.length === 0 ? (
+      {!past.hasArrived ? null : invoices.length + repeating.length === 0 ? (
         <EmptyState title={emptyTitle}>{emptyText}</EmptyState>
       ) : (
         <ul>
@@ -142,11 +150,13 @@ function Invoices({ books, filter, incoming, openKind, openId, onOpen, onClose }
               />
             </li>
           ))}
+          <RepeatingRows books={books} repeating={repeating} openId={openId} register={register} remember={remember} onOpen={openRow} />
         </ul>
       )}
       <More past={past} />
       <Drawer open={openId !== null} onClose={onClose} onClosed={restore}>
         {openId && openKind === "contract" && <ContractDetails key={openId} books={books} id={openId} onOpenInvoice={onOpen} onDone={onClose} />}
+        {openId && openKind === "repeating" && <RepeatingDetails books={books} id={openId} onDone={onClose} />}
         {openId && openKind === "invoice" && <InvoiceDetails books={books} id={openId} onDone={onClose} onOpenFile={(documentId) => onOpen(documentId, "contract")} />}
       </Drawer>
     </>

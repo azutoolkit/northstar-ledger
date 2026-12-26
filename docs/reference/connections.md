@@ -10,12 +10,12 @@ the server.
 ## Being paid online
 
 - Under **Settings**, **Connections**, an owner connects the company's own Square or PayPal account. The page of an
-  invoice then has a button to pay what is due at that service, and the payment comes into the books by itself. Its
+  invoice or a deposit request then has a button to pay what is due at that service, and the payment comes into the books by itself. Its
   fee and the payout to the bank follow. Nothing is given back from here: a refund is made at the service, and appears
   here. This needs the server.
 - A payout is matched to one bank line with everything in it: payments, refunds and fees. Refunds, disputes, payments
   no invoice was waiting for and sales from the company's own shop are in no account until a person says what they
-  were. The overview, **Close** and **Bank** list them.
+  were. Accounting software needs a counterpart for 2300 Customer Deposits before the first entry with it can go there. The overview, **Close** and **Bank** list them.
 
 ## The bank
 

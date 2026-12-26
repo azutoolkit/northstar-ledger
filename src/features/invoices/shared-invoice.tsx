@@ -5,6 +5,7 @@ import { AccountRefused, type SharedInvoice, sharedInvoices } from "@/data/accou
 import { Button } from "@/ui/button";
 import { saveFile } from "@/ui/save-file";
 import { formatMoney } from "@/ledger/money";
+import { paperFile, paperTitle } from "@/ledger/paper";
 import { SERVICE_NAMES } from "@/ledger/payouts";
 import { InvoicePaper } from "./paper";
 import { type Arrival, type Paying, arrive, usePaying } from "./paying";
@@ -14,7 +15,7 @@ type Looking =
   | { readonly state: "gone" | "unreachable"; readonly arrival: Arrival }
   | { readonly state: "good"; readonly arrival: Arrival; readonly shared: SharedInvoice };
 
-/** What somebody with an invoice's link sees. The token is in the part of the address that browsers never send. */
+/** What somebody with the link of an invoice or a deposit request sees. The token is in the part of the address that browsers never send. */
 export function SharedInvoicePage() {
   const [looking, setLooking] = useState<Looking>({ state: "looking" });
   const [problem, setProblem] = useState<string | null>(null);
@@ -27,7 +28,7 @@ export function SharedInvoicePage() {
     const seen = arrival.token ? sharedInvoices.look(arrival.token) : Promise.reject(new AccountRefused("link_gone", ""));
     seen.then(
       (shared) => {
-        document.title = `Invoice ${shared.paper.number} from ${shared.paper.company}`;
+        document.title = `${paperTitle(shared.paper)} from ${shared.paper.company}`;
         setLooking({ state: "good", arrival, shared });
       },
       (error: unknown) => setLooking({ state: error instanceof AccountRefused && error.code !== "too_many_attempts" ? "gone" : "unreachable", arrival }),
@@ -38,14 +39,14 @@ export function SharedInvoicePage() {
     return () => removeEventListener("hashchange", reload);
   }, []);
 
-  if (looking.state === "looking") return <Note><p role="status" className="text-muted">Opening the invoice</p></Note>;
+  if (looking.state === "looking") return <Note><p role="status" className="text-muted">Opening the page</p></Note>;
   if (looking.state !== "good") {
     // Whoever comes back in another browser than they left has no link there.
     if (looking.arrival.hasPaid && !looking.arrival.token) {
       return (
         <Note>
           <h1 className="text-title font-semibold">Thank you</h1>
-          <p className="mt-2 text-pretty text-muted">Your payment is being confirmed. To see the invoice, open its link again.</p>
+          <p className="mt-2 text-pretty text-muted">Your payment is being confirmed. To see it here, open the link again.</p>
         </Note>
       );
     }
@@ -53,7 +54,7 @@ export function SharedInvoicePage() {
     return (
       <Note>
         <h1 className="text-title font-semibold">{isGone ? "This link does not work any more" : "This did not load"}</h1>
-        <p className="mt-2 text-pretty text-muted">{isGone ? "Ask whoever sent you the invoice for a new one." : "Check your connection, then open the link again."}</p>
+        <p className="mt-2 text-pretty text-muted">{isGone ? "Ask whoever sent it to you for a new one." : "Check your connection, then open the link again."}</p>
       </Note>
     );
   }
@@ -63,13 +64,13 @@ export function SharedInvoicePage() {
   const download = async () => {
     setProblem(null);
     await sharedInvoices.pdf(token).then(
-      (file) => saveFile(file, `invoice-${paper.number}.pdf`),
+      (file) => saveFile(file, `${paperFile(paper)}.pdf`),
       () => setProblem("The PDF did not load. Try again."),
     );
   };
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-6 sm:py-12 print:max-w-none print:p-0">
-      <h1 className="sr-only">Invoice {paper.number} from {paper.company}</h1>
+      <h1 className="sr-only">{paperTitle(paper)} from {paper.company}</h1>
       <div className="mb-4 flex flex-wrap items-center justify-end gap-2 print:hidden">
         <p role="status" className="flex-1 font-medium empty:hidden">{SAYS[paying.state === "no" && confirming ? "late" : paying.state]}</p>
         <p role="alert" className="flex-1 text-stop empty:hidden">{problem ?? paying.problem}</p>

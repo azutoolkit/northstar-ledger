@@ -108,6 +108,18 @@ function fileConcerns(files: readonly SalesDocument[]): readonly Concern[] {
   ];
 }
 
+/** Repeating invoices that could not go out by themselves, or not as they were set up. Each draft says why. */
+function leftAsDrafts(books: Books): readonly Concern[] {
+  const left = books.invoices.filter(({ state, repeatingId, note }) => state === "DRAFT" && repeatingId && note);
+  const [first] = left;
+  if (!first) return [];
+  return [{
+    title: plural(left.length, "repeating invoice was left as a draft", "repeating invoices were left as drafts"),
+    names: left.length === 1 ? [customerName(books, first.customerId), first.note ?? ""] : unique(left.map(({ customerId }) => customerName(books, customerId))),
+    href: left.length === 1 ? `/invoices?invoice=${first.id}` : "/invoices",
+  }];
+}
+
 /** What should not wait, the most serious first. Empty when all is well. */
 export function concernsOf(books: Books, ahead: CashAhead, actorId: string, today: IsoDate, files: readonly SalesDocument[] = []): readonly Concern[] {
   const wrong = disagreements(books);
@@ -138,6 +150,7 @@ export function concernsOf(books: Books, ahead: CashAhead, actorId: string, toda
     ...payments.filter(({ isStop }) => !isStop),
     ...fileConcerns(files),
     ...movedConcerns(books),
+    ...leftAsDrafts(books),
     lateInvoices.length > 0 && {
       title: `${plural(lateInvoices.length, "invoice is", "invoices are")} late, ${formatMoney(sumBy(lateInvoices, invoiceDue))}`,
       names: unique(lateInvoices.map(({ customerId }) => customerName(books, customerId))), href: "/invoices",

@@ -8,14 +8,17 @@ import { useLedger } from "@/data/use-ledger";
 import { type Books, customerName, findById, personName } from "@/ledger/books";
 import { isIsoDate } from "@/ledger/calendar";
 import {
-  type Invoice, amountCredited, amountPaid, creditLines, invoiceDue, invoiceLabel, invoiceStatus, invoiceTotal, itemTotal, paymentLines, salesTax, subtotal, writeOffLines,
+  type Invoice, amountCredited, amountPaid, creditLines, invoiceDue, invoiceLabel, invoiceNumber, invoiceStatus, invoiceTotal, itemTotal, paymentLines, salesTax, subtotal, writeOffLines,
 } from "@/ledger/invoices";
 import { voidable } from "@/ledger/invoicing";
 import { type JournalLine, entriesOf, reversedLines } from "@/ledger/journal";
 import { checkOwnersLimit } from "@/ledger/limits";
 import { type Cents, ZERO, add, formatMoney, sumBy } from "@/ledger/money";
+import { paperOf } from "@/ledger/paper";
 import { SERVICE_NAMES } from "@/ledger/payouts";
 import { type Action, useActions } from "@/features/command/actions";
+import { DepositsOnInvoice } from "@/features/deposits/use-deposit";
+import { Confirm } from "@/features/shared/confirm";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { Facts, Section } from "@/features/shared/facts";
 import { longDate } from "@/features/shared/format";
@@ -27,9 +30,10 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { DrawerLayout } from "@/ui/sheet";
 import { percent } from "./describe";
-import { InvoiceDelivery } from "./invoice-delivery";
+import { DeliverySection } from "./delivery";
 import { InvoiceStatusText } from "./invoice-status";
-import { SendInvoice } from "./send-invoice";
+import { RepeatingLink } from "./repeating-link";
+import { SendDocument } from "./send-document";
 import { useInvoiceCommands } from "./use-invoice-commands";
 
 type Mode = "read" | "payment" | "credit" | "void" | "write_off" | "send";
@@ -95,7 +99,7 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
     write_off: <Confirm text="You stop expecting this money. This cannot be undone here." problem={tooMuch(due)} label="Write off" onCancel={back} onConfirm={() => send({ type: "write_off_invoice", ...on })} />,
   }[mode];
 
-  if (mode === "send") return <SendInvoice books={books} invoice={invoice} onDone={back} />;
+  if (mode === "send") return <SendDocument books={books} document={{ kind: "invoice", id: invoice.id }} customerId={invoice.customerId} paperFor={(company) => paperOf(books, company, invoice)} onDone={back} />;
   return (
     <DrawerLayout title={customerName(books, invoice.customerId)} subtitle={invoiceLabel(invoice)} footer={footer}>
       <div className="mt-2 mb-6">
@@ -112,15 +116,17 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
           ["Customer", <Link key="customer" href={`/customers/${encodeURIComponent(invoice.customerId)}`} className={linkStyle}>{customerName(books, invoice.customerId)}</Link>],
           ["Invoice date", longDate(invoice.issueDate)],
           ["Due date", longDate(invoice.dueDate)],
-          ["Prepared by", personName(books, invoice.preparedBy)],
+          invoice.repeatingId ? ["Written by", <RepeatingLink key="repeating" books={books} invoice={invoice} />] : ["Prepared by", personName(books, invoice.preparedBy)],
           ...(amountPaid(invoice) > 0 ? ([["Paid", <Money key="paid" amount={amountPaid(invoice)} />]] as const) : []),
+          ...(invoice.deposited ? ([["From deposits", <Money key="deposited" amount={invoice.deposited} />]] as const) : []),
           ...onlinePayments(invoice),
           ...(amountCredited(invoice) > 0 ? ([["Credited", <Money key="credited" amount={amountCredited(invoice)} />]] as const) : []),
           ...(invoice.credits.length > 0 ? ([["Credited for", invoice.credits.map((note) => note.reason).join("; ")]] as const) : []),
         ]}
       />
       <Items invoice={invoice} />
-      <InvoiceDelivery books={books} invoice={invoice} />
+      <DepositsOnInvoice books={books} invoice={invoice} />
+      <DeliverySection books={books} document={{ kind: "invoice", id: invoice.id }} fileName={`invoice-${invoiceNumber(invoice)}`} />
       <EntryHistory
         books={books}
         entries={entriesOf(books.journal, invoice)}
@@ -248,26 +254,5 @@ function CreditForm({ reason, onReason, onCancel, onSubmit, ...amount }: CreditF
         <Button type="submit" variant="primary" disabled={Boolean(amount.amountError) || !reason.trim()}>Post credit note</Button>
       </div>
     </form>
-  );
-}
-
-interface ConfirmProps {
-  readonly text: string;
-  /** Why it cannot be done, if it cannot. */
-  readonly problem?: string | undefined;
-  readonly label: string;
-  readonly onCancel: () => void;
-  readonly onConfirm: () => void;
-}
-
-function Confirm({ text, problem, label, onCancel, onConfirm }: ConfirmProps) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="min-w-40 flex-1 text-pretty text-muted">{problem ?? text}</p>
-      <div className="flex gap-2">
-        <Button variant="ghost" autoFocus={problem !== undefined} onClick={onCancel}>Keep it</Button>
-        <Button variant="danger" autoFocus={problem === undefined} disabled={problem !== undefined} onClick={onConfirm}>{label}</Button>
-      </div>
-    </div>
   );
 }

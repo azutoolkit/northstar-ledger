@@ -5,12 +5,13 @@ module Northstar
     include CommandService
 
     # A payment that arrives when nothing, or less, is owed is not lost: a person says what it was.
-    def take(payment : OnlinePayment, invoice_id : String) : Nil
+    def take(payment : OnlinePayment, document : SentDocument) : Nil
       return if @books.payment_known?(payment.service, payment.outside_id)
-      invoice = @books.invoice(invoice_id)
+      invoice = document.invoice_id.try { |id| @books.invoice(id) }
       paid = pay(payment, invoice) if invoice && payment.amount <= invoice.due
-      return remember(payment, paid) if paid
-      add_movement(payment.service, ServiceNews::Move.new(payment.outside_id, MovementKind::PAYMENT, day(payment.on), payment.amount, payment.fee || 0_i64, payment.outside_id), invoice_id)
+      return remember(payment, document, paid) if paid
+      add_movement(payment.service, ServiceNews::Move.new(payment.outside_id, MovementKind::PAYMENT, day(payment.on), payment.amount, payment.fee || 0_i64, payment.outside_id), document)
+      keep(payment) if document.request_id
     end
 
     # `account_id` is whose news it is. Another account that was connected before has a balance of its own.
@@ -33,10 +34,21 @@ module Northstar
     end
 
     # Nobody sent a command, and the books still say what was done and why.
-    private def remember(payment : OnlinePayment, made : Invoices::ChangeResponse) : Nil
-      command = {do: "record an online payment", with: {service: payment.service, paymentId: payment.outside_id, invoiceId: made.invoice.id}}
+    private def remember(payment : OnlinePayment, document : SentDocument, made : Invoices::ChangeResponse | Movements::ChangeResponse) : Nil
+      command = {do: "record an online payment", with: {service: payment.service, paymentId: payment.outside_id, invoiceId: document.invoice_id, requestId: document.request_id}.to_h.compact}
       key = "#{Commands::OnceService::AUTOMATIC}#{payment.service}-#{payment.outside_id}"
       @books.add_receipt(key, Receipt.new(actor_id: @actor_id, command: JSON.parse(command.to_json), outcome: JSON.parse(made.to_json)))
+    end
+
+    # What pays a deposit request is that customer's deposit, unless it was withdrawn or paid already.
+    private def keep(payment : OnlinePayment) : Nil
+      movement = @books.movement_called(payment.service, payment.outside_id) || return
+      request = movement.request_id.try { |id| @books.deposit_request(id) }
+      return unless request && request.due == movement.amount
+      reason = DepositReason.new(customer_id: request.customer_id)
+      remember(payment, SentDocument.of(request), Movements::PostService.new(@books, @actor_id, @now).call(movement.id, movement.revision, reason))
+    rescue ex : Refusal
+      Outbox::Log.warn { "A payment for a deposit request was left for a person: #{ex.message}" }
     end
 
     # A refund is known before the payout it lowers. Only those of our own payments matter here.
@@ -49,12 +61,15 @@ module Northstar
       move.payment_id.try { |id| @books.payment_known?(service, id) } || false
     end
 
-    private def add_movement(service : String, move : ServiceNews::Move, invoice_id : String? = nil, payout : Payout? = nil) : Nil
+    private def add_movement(service : String, move : ServiceNews::Move, document : SentDocument? = nil, payout : Payout? = nil) : Nil
       # Giving back a payment that never counted for its invoice is no return of what was sold.
-      invoice_id ||= move.payment_id.try { |id| @books.invoice_settled_by(service, id) }
+      invoice_id = document.try(&.invoice_id) || move.payment_id.try { |id| @books.invoice_settled_by(service, id) }
+      # What goes back may have been kept as a deposit, now or later.
+      paid = move.payment_id.try { |id| @books.movement_called(service, id) } if move.amount < 0
       movement = Movement.new(
         id: UUID.random.to_s, service: service, kind: move.kind, on: day(move.on), amount: move.amount, fee: move.fee,
-        invoice_id: invoice_id, payout_id: payout.try(&.id), revision: 1,
+        invoice_id: invoice_id, deposit_id: paid.try(&.deposit_id), request_id: document.try(&.request_id) || paid.try(&.request_id),
+        payment_id: paid.try(&.id), payout_id: payout.try(&.id), revision: 1,
       )
       @books.add_movement(movement, outside_id: move.outside_id)
     end

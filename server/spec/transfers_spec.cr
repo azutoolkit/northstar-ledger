@@ -106,7 +106,7 @@ module Northstar::Specs
     end
   end
 
-  describe "Paying through Plaid" do
+  describe "Paying through Plaid", tags: "part6" do
     it "moves the money there first, and pays each bill once when it has arrived" do
       transferring do |company|
         company.pay

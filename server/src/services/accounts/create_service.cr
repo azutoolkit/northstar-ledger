@@ -6,9 +6,6 @@ module Northstar
     include CommandService
     include Accounts::Naming
 
-    # Northstar will need these itself.
-    KEPT_FREE = {"2300"}
-
     def call(code : String, name : String, purpose : AccountPurpose?) : Accounts::ChangeResponse
       check_owner
       check_code(code)
@@ -20,7 +17,6 @@ module Northstar
 
     private def check_code(code : String) : Nil
       Northstar.refuse("invalid_input", "An account number has 4 to 6 digits and does not start with 0.") unless Chart::CODE.matches?(code)
-      Northstar.refuse("invalid_input", "#{code} is kept free for an account Northstar will need. Choose another number.") if code.in?(KEPT_FREE)
       @books.chart.find?(code).try { |taken| Northstar.refuse("invalid_input", "#{code} is #{taken.name} already.") }
     end
 

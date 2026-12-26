@@ -10,8 +10,8 @@ module Northstar
     end
 
     # For the customer who comes back. When a service does not answer, the worker asks it again later.
-    def ask_about(invoice_id : String) : Nil
-      Books.view(@org_id, &.open_checkouts(invoice_id)).each do |checkout|
+    def ask_about(document : SentDocument) : Nil
+      Books.view(@org_id, &.open_checkouts(document)).each do |checkout|
         call(checkout.id)
       rescue ex : Connections::Provider::Silent | Connections::Provider::Locked
         Outbox::Log.warn { ex.message }
@@ -32,7 +32,7 @@ module Northstar
 
     private def read(books : Books, id : String) : {Checkout, Connection?, Bool}
       checkout = books.checkout(id) || raise "There is no checkout #{id}"
-      {checkout, books.connection(checkout.service), books.invoice(checkout.invoice_id).try(&.due) == checkout.amount}
+      {checkout, books.connection(checkout.service), books.sent(checkout.document).try(&.due) == checkout.amount}
     end
 
     private def settled(checkout : Checkout) : Standing
@@ -47,7 +47,7 @@ module Northstar
     # Asked just before money is taken. Somebody may have paid at another service, and nobody has asked there since.
     private def still_owed?(checkout : Checkout) : Bool
       others = Books.view(@org_id) do |books|
-        books.open_checkouts(checkout.invoice_id).reject(&.id.==(checkout.id)).map { |other| {other, books.connection(other.service)} }
+        books.open_checkouts(checkout.document).reject(&.id.==(checkout.id)).map { |other| {other, books.connection(other.service)} }
       end
       return false if others.any? { |other, connection| paid_there?(other, connection) }
       Books.view(@org_id) { |books| read(books, checkout.id)[2] }
@@ -77,7 +77,7 @@ module Northstar
       # Somebody else may have asked at the same time.
       checkout = books.checkout(id)
       return if checkout.nil? || checkout.status.paid?
-      look.payments.each { |payment| Payouts::RecordService.new(books, AGENT, books.now).take(payment, checkout.invoice_id) }
+      look.payments.each { |payment| Payouts::RecordService.new(books, AGENT, books.now).take(payment, checkout.document) }
       status = status(look.standing)
       # One that was given up may have a successor by now, so it does not come back.
       return if checkout.status.ended? && !status.paid?

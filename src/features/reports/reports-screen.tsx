@@ -15,7 +15,7 @@ import { statementsOf, type SpanTotals, statementsCsv, unusedUp } from "@/ledger
 import { Button, IconButton } from "@/ui/button";
 import { saveFile } from "@/ui/save-file";
 import { EmptyState, SkeletonRows } from "@/ui/states";
-import { SpanPicker } from "./span-picker";
+import { SpanPicker } from "@/features/shared/span-picker";
 import { StatementTable } from "./statement-table";
 
 /** Which days it is about is in the address, so a link or a bookmark opens the same report. */
@@ -41,7 +41,7 @@ function Reports({ books, span }: { readonly books: Books; readonly span: Span }
 
   return (
     <>
-      <SpanPicker span={span} />
+      <SpanPicker page="/reports" span={span} />
       {isReady && now.totals ? (
         <Statements books={books} span={span} earlier={comparable} now={now.totals} before={before.totals} />
       ) : now.isFailed || before.isFailed ? (

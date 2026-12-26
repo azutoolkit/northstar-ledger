@@ -69,6 +69,10 @@ module Northstar
       consistently { AgingReport.read(org_id, side, on) }
     end
 
+    def customer_statement(org_id : Int64, customer_id : String, from : Day, to : Day) : CustomerStatement
+      consistently { CustomerAccount.read(Books.view(org_id, &.itself), customer_id, from, to) }
+    end
+
     def vendor_totals(org_id : Int64, year : Int32) : VendorTotals
       consistently { VendorPaid.totals(org_id, year) }
     end
@@ -98,6 +102,7 @@ module Northstar
         bills: slice.bills,
         proposals: slice.proposals,
         customers: books.customers,
+        repeating: books.repeating_invoices,
         invoices: slice.invoices,
         last_invoice: books.last_invoice_number || 0,
         bank_balance: books.organization.bank_balance,
@@ -112,6 +117,9 @@ module Northstar
         payouts: slice.payouts,
         movements: slice.movements,
         vendor_credits: slice.vendor_credits,
+        deposits: slice.deposits,
+        deposit_requests: slice.deposit_requests,
+        last_request: books.last_request_number,
         documents: unfinished_documents(org_id),
         matching: matching?(org_id),
         export_trouble: Exports::Trouble.of(books),
@@ -142,6 +150,8 @@ module Northstar
         payouts: in_order(among(org_id, :payouts, ids[Selection::List::Payouts])).all(as: Payout),
         movements: in_order(among(org_id, :movements, ids[Selection::List::Movements])).all(as: Movement),
         vendor_credits: vendor_credits(org_id, ids[Selection::List::VendorCredits]),
+        deposits: deposits(org_id, ids[Selection::List::Deposits]),
+        deposit_requests: in_order(among(org_id, :deposit_requests, ids[Selection::List::DepositRequests])).all(as: DepositRequest),
       )
     end
 
@@ -184,6 +194,16 @@ module Northstar
       in_order(among(org_id, :vendor_credits, ids)).all(as: VendorCredit).map do |credit|
         credit.copy_with(
           uses: (uses[credit.id]? || [] of CreditUseRow).map(&.use), refunds: (refunds[credit.id]? || [] of CreditRefundRow).map(&.refund),
+        )
+      end
+    end
+
+    private def deposits(org_id : Int64, ids : Set(String)) : Array(Deposit)
+      uses = in_order(among(org_id, :deposit_uses, ids, "deposit_id")).where(reversal_id: nil).all(as: DepositUseRow).group_by(&.deposit_id)
+      refunds = in_order(among(org_id, :deposit_refunds, ids, "deposit_id")).where(reversal_id: nil).all(as: DepositRefundRow).group_by(&.deposit_id)
+      in_order(among(org_id, :deposits, ids)).all(as: Deposit).map do |deposit|
+        deposit.copy_with(
+          uses: (uses[deposit.id]? || [] of DepositUseRow).map(&.use), refunds: (refunds[deposit.id]? || [] of DepositRefundRow).map(&.refund),
         )
       end
     end

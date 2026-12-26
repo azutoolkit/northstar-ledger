@@ -21,7 +21,8 @@ renamed.
 
 ## What always agrees
 
-Open invoices always add up to Accounts Receivable, and open bills less unused credits to Accounts Payable.
+Open invoices always add up to Accounts Receivable, open bills less unused credits to
+Accounts Payable, and unused [deposits](deposits.md) to 2300 Customer Deposits.
 
 ## See also
 

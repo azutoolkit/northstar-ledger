@@ -11,7 +11,7 @@ module Northstar
 
     # Every invoice with something left to pay, the first due first.
     def open_invoices : Array(Invoice)
-      open = ordered(:invoices).where(state: InvoiceState::ISSUED.to_s).where("paid_cents + credited_cents < total_cents").all(as: Invoice)
+      open = ordered(:invoices).where(state: InvoiceState::ISSUED.to_s).where("paid_cents + credited_cents + COALESCE(deposited_cents, 0) < total_cents").all(as: Invoice)
       open.compact_map { |row| invoice(row.id) }.sort_by!(&.due_date)
     end
 
@@ -27,7 +27,8 @@ module Northstar
         customer_id: invoice.customer_id, issue_date: invoice.issue_date, due_date: invoice.due_date,
         items: json(invoice.items), tax_bps: invoice.tax_bps, prepared_by: invoice.prepared_by, note: invoice.note,
         entry_id: invoice.entry_id, total_cents: invoice.total, paid_cents: invoice.paid,
-        credited_cents: invoice.credited, revision: invoice.revision,
+        credited_cents: invoice.credited, deposited_cents: invoice.deposited, revision: invoice.revision,
+        repeating_id: invoice.repeating_id, repeated_on: invoice.repeated_on,
       ).commit
     end
 
@@ -36,7 +37,7 @@ module Northstar
         number: invoice.number, state: invoice.state.to_s, customer_id: invoice.customer_id,
         issue_date: invoice.issue_date, due_date: invoice.due_date, items: json(invoice.items),
         tax_bps: invoice.tax_bps, entry_id: invoice.entry_id, total_cents: invoice.total, paid_cents: invoice.paid,
-        credited_cents: invoice.credited, revision: invoice.revision,
+        credited_cents: invoice.credited, deposited_cents: invoice.deposited, revision: invoice.revision,
       ).commit
     end
 
@@ -56,14 +57,6 @@ module Northstar
 
     def take_back_payment(id : String, reversal : JournalEntry) : Nil
       update(:invoice_payments, id).set(reversal_id: reversal.id).commit
-    end
-
-    def invoice_mail(id : String) : InvoiceMail?
-      rows(:invoice_mails).where(id: id).first(as: InvoiceMail)
-    end
-
-    def invoice_mails(invoice_id : String) : Array(InvoiceMail)
-      rows(:invoice_mails).where(invoice_id: invoice_id).order(position: :desc).all(as: InvoiceMail)
     end
 
     def add_credit_note(invoice_id : String, note : CreditNote) : Nil

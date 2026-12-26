@@ -15,7 +15,8 @@ module Northstar
       case letter = input["letter"].as_s
       when "overdue"      then overdue(input["invoiceId"].as_s, input["step"].as_i)
       when "waiting"      then waiting(input["personId"].as_s)
-      when "invoice"      then invoice(input["mailId"].as_s)
+      when "invoice"      then sent(input["mailId"].as_s)
+      when "statement"    then statement(input["mailId"].as_s)
       when "link"         then link(input["personId"].as_s)
       when "reconnect"    then reconnect(input["personId"].as_s, input["service"].as_s)
       when "unpaid"       then unpaid(input["personId"].as_s, input["runId"].as_s, input["billId"].as_s)
@@ -38,7 +39,7 @@ module Northstar
       return unless customer && (email = customer.email)
       late = (Dates.of(@books.now) - invoice.due_date).days
       reply_to = answers_for(invoice).try(&.email)
-      link = Invoices::PrivateLinks.new(@books).link(invoice.id)
+      link = PrivateLinks.new(@books).link(SentDocument.of(invoice))
       message email, "Invoice #{invoice.called} from #{company} is #{late} days late", <<-TEXT, reply_to
         Hello #{customer.name},
 
@@ -51,13 +52,22 @@ module Northstar
         TEXT
     end
 
-    # Somebody chose to send it, so it goes out also when it was paid meanwhile. A void one asks for nothing any more.
-    private def invoice(mail_id : String) : Azu::Mail::Message?
-      mail = @books.invoice_mail(mail_id) || return
-      invoice = @books.invoice(mail.invoice_id)
-      return if invoice.nil? || invoice.state.void?
-      sender = person(mail.sent_by)
-      InvoiceLetter.new(Paper.of(@books, invoice), Invoices::PrivateLinks.new(@books).link(invoice.id), mail, @books.logo).message(reply_to: sender.try(&.email))
+    # Somebody chose to send it, so it goes out also when it was paid meanwhile. A void invoice and a withdrawn request ask
+    # for nothing any more.
+    private def sent(mail_id : String) : Azu::Mail::Message?
+      mail = @books.customer_mail(mail_id) || return
+      document = @books.sent(mail.document) || return
+      paper = Paper.of(@books, document)
+      return if paper.state.void?
+      InvoiceLetter.new(paper, PrivateLinks.new(@books).link(mail.document), mail, @books.logo).message(reply_to: person(mail.sent_by).try(&.email))
+    end
+
+    private def statement(mail_id : String) : Azu::Mail::Message?
+      mail = @books.customer_mail(mail_id) || return
+      customer_id, from, to = mail.customer_id, mail.from_date, mail.to_date
+      return unless customer_id && from && to
+      paper = StatementPaper.of(@books, Books::CustomerAccount.read(@books, customer_id, from, to))
+      StatementLetter.new(paper, mail, @books.logo).message(reply_to: person(mail.sent_by).try(&.email))
     end
 
     # Whoever prepared the invoice, or an owner once they have left.

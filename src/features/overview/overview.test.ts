@@ -9,7 +9,7 @@ import { concernsOf } from "@/features/overview/attention";
 import { scaleFor } from "@/features/overview/scale";
 import { activityOf, resultOf, revenueOf, spendingOf } from "@/ledger/activity";
 import { cashBalance, netOf, waitingItems } from "@/ledger/bank";
-import { type Books, amountDue } from "@/ledger/books";
+import { type Books, amountDue, customerName } from "@/ledger/books";
 import { monthStart } from "@/ledger/calendar";
 import { cashAhead } from "@/ledger/forecast";
 import { invoiceDue } from "@/ledger/invoices";
@@ -80,8 +80,8 @@ describe("what needs attention", () => {
     const found = concerns(serviceBooks()).filter(({ title }) => title.endsWith("an explanation"));
     expect(found.map(({ title, href }) => [title, href])).toEqual([
       ["1 disputed payment needs an explanation", "/bank?movement=mv-dispute"],
-      ["3 refunds need an explanation", "/bank"],
-      ["1 payment came without an open invoice and needs an explanation", "/bank?movement=mv-twice"],
+      ["5 refunds need an explanation", "/bank"],
+      ["3 payments came without an open invoice and need an explanation", "/bank"],
       ["2 other amounts at a payment service need an explanation", "/bank"],
     ]);
     expect(found.at(-1)?.names).toEqual(["Square"]);
@@ -124,6 +124,19 @@ describe("what needs attention", () => {
     ]);
     expect(found(file("a", "READY"), file("b", "READY"))).toEqual([["2 files are ready to be billed", ["a.pdf", "b.pdf"], "/invoices"]]);
     expect(found(file("c", "RECEIVED"))).toEqual([]);
+  });
+
+  it("says which repeating invoices were left as drafts, until somebody acts on them", () => {
+    const [draft] = books.invoices.filter(({ state }) => state === "DRAFT");
+    if (!draft) throw new Error("The sample has no draft");
+    const found = (...invoices: Books["invoices"]) => concerns({ ...books, invoices }).filter(({ title }) => title.includes("repeating"));
+    const left = { ...draft, repeatingId: "r1", repeatedOn: TODAY, note: "This was not sent by itself. This customer has no email address." };
+    expect(found(left)).toEqual([{ title: "1 repeating invoice was left as a draft", names: [customerName(books, draft.customerId), left.note], href: `/invoices?invoice=${draft.id}` }]);
+    expect(found(left, { ...left, id: "another" })).toMatchObject([{ title: "2 repeating invoices were left as drafts", href: "/invoices" }]);
+    const [plain] = books.invoices.filter(({ note }) => note === undefined);
+    if (!plain) throw new Error("Every invoice of the sample has a note");
+    const meant = { ...plain, state: "DRAFT", repeatingId: "r1", repeatedOn: TODAY } as const;
+    expect(found(meant, { ...left, state: "ISSUED" })).toEqual([]);
   });
 
   it("is nothing when nothing waits", () => {

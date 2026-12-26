@@ -39,12 +39,12 @@ interface ChoiceProps<T extends string> {
 export function Segmented<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
   const name = useId();
   return (
-    <fieldset className="flex rounded-lg border p-0.5">
+    <fieldset className="flex flex-wrap rounded-lg border p-0.5">
       <legend className="sr-only">{label}</legend>
       {options.map((option) => (
         <label
           key={option.value}
-          className="flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 whitespace-nowrap text-muted transition hover:text-ink has-checked:bg-selected has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-accent"
+          className="flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 sm:px-3 whitespace-nowrap text-muted transition hover:text-ink has-checked:bg-selected has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-accent"
         >
           <input
             type="radio"

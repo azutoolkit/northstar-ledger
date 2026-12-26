@@ -16,8 +16,6 @@ export interface AccountOutcome {
 }
 
 export const LONGEST_ACCOUNT_NAME = 60;
-/** Northstar will need these itself. */
-const KEPT_FREE: readonly string[] = ["2300"];
 
 type Applied = Result<{ books: Books; outcome: AccountOutcome }>;
 
@@ -37,7 +35,6 @@ export function applyAccountCommand(books: Books, command: AccountCommand, { act
 
 function add(books: Books, { code, name: typed, purpose }: Extract<AccountCommand, { type: "add_account" }>): Applied {
   if (!isAccountCode(code)) return fail("invalid_input", "An account number has 4 to 6 digits and does not start with 0.");
-  if (KEPT_FREE.includes(code)) return fail("invalid_input", `${code} is kept free for an account Northstar will need. Choose another number.`);
   const taken = findAccount(books.accounts, code);
   if (taken) return fail("invalid_input", `${code} is ${taken.name} already.`);
   if ((purpose === "LASTING" && categoryOf(code) !== "Asset") || (purpose === "LOAN" && categoryOf(code) !== "Liability")) {
@@ -79,8 +76,8 @@ function remove(books: Books, code: AccountCode): Applied {
 const missing = (code: string): Result<never> => fail("not_found", `There is no account ${code}.`);
 
 /** An account has a balance from its first entry on, also when that is zero again. A bill that was refused names one too. */
-const isNamed = ({ balances, proposals, invoices }: Books, code: AccountCode): boolean =>
-  balances[code] !== undefined || proposals.some((proposal) => names(proposal, code)) || invoices.some(({ items }) => items.some(({ account }) => account === code));
+const isNamed = ({ balances, proposals, invoices, repeating }: Books, code: AccountCode): boolean =>
+  balances[code] !== undefined || proposals.some((proposal) => names(proposal, code)) || [...invoices, ...repeating].some(({ items }) => items.some(({ account }) => account === code));
 
 const names = (charge: Charge, code: AccountCode): boolean => charge.account === code || partsOf(charge).some(({ account }) => account === code);
 

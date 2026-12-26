@@ -4,9 +4,11 @@ import Link from "next/link";
 import { type ReactNode, useMemo } from "react";
 import { useLedger } from "@/data/use-ledger";
 import { AccountOptions } from "@/features/shared/account-options";
+import { CustomerField } from "@/features/shared/customer-field";
 import { directAccounts } from "@/ledger/accounts";
 import { type BankLine, netOf, sideOf } from "@/ledger/bank";
 import { type Books, findById, vendorName } from "@/ledger/books";
+import { requestLabel } from "@/ledger/deposit-requests";
 import { type Cents, formatMoney } from "@/ledger/money";
 import { SERVICE_NAMES, payoutDetail } from "@/ledger/payouts";
 import { type Action, useActions } from "@/features/command/actions";
@@ -48,6 +50,7 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
     ...(draft.payouts.length > 0 ? [{ value: "payout", label: "Payouts" } as const] : []),
     ...(draft.returns.length > 0 ? [{ value: "returned", label: "Came back" } as const] : []),
     ...(draft.credits.length > 0 ? [{ value: "refunded", label: "Credits" } as const] : []),
+    ...(draft.deposits.length > 0 ? [{ value: "paid_back", label: "Deposits" } as const] : []),
     { value: "documents", label: isIn ? "Invoices" : "Bills" },
     { value: "account", label: "Other" },
   ];
@@ -138,6 +141,41 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
             })}
           </Choices>
         )}
+        {draft.kind === "documents" && draft.rest > 0 && (
+          <div className="mt-4 space-y-3 px-3">
+            <CustomerField
+              label={`Keep ${draft.rest === line.amount ? "all of it" : `the other ${formatMoney(draft.rest)}`} as a deposit of`}
+              none="Nobody" customers={books.customers} value={draft.depositor} onChange={draft.setDepositor}
+            />
+            {draft.requests.length > 0 && (
+              <Field label="Pays">
+                {(control) => (
+                  <select {...control} value={draft.requestId} onChange={(event) => draft.setRequestId(event.target.value)}>
+                    {draft.requests.map((request) => <option key={request.id} value={request.id}>{requestLabel(request)}, {request.description}</option>)}
+                    <option value="">No request</option>
+                  </select>
+                )}
+              </Field>
+            )}
+          </div>
+        )}
+        {draft.kind === "paid_back" && (
+          <Choices label="Deposits of customers" empty="No customer had a deposit on this date.">
+            {draft.deposits.map(({ id, party, due, on }) => {
+              const paid = draft.paidBack.find((refund) => refund.document.id === id)?.amount;
+              return (
+                <Choice
+                  key={id}
+                  title={party}
+                  detail={`Deposit of ${shortDate(on)}${paid !== undefined && paid < due ? `, pays back ${formatMoney(paid)} of it` : ""}`}
+                  amount={due}
+                  checked={draft.depositIds.includes(id)}
+                  onToggle={() => draft.toggleDeposit(id)}
+                />
+              );
+            })}
+          </Choices>
+        )}
         {draft.kind === "refunded" && (
           <Choices label="Credits of vendors" empty="No vendor owed anything on this date.">
             {draft.credits.map(({ id, party, number, due, on }) => {
@@ -180,7 +218,7 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
           <JournalPreview caption="What this will post" lines={draft.lines} />
           {draft.entryCount > 1 && (
             <p className="mt-3 text-pretty text-muted">
-              Posted as {draft.entryCount} entries: {draft.entryCount === 2 ? "the payment" : `a payment for each ${isIn ? "invoice" : "bill"}`}, then {isIn ? "the deposit" : "the bank line"}.
+              Posted as {draft.entryCount} entries: {draft.entryCount === 2 ? "the payment" : `a payment for each ${isIn ? "invoice" : "bill"}`}, then {isIn ? "the money at the bank" : "the bank line"}.
             </p>
           )}
         </div>

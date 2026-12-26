@@ -3,7 +3,7 @@ import { type Books, customerName, findById } from "./books";
 import { type IsoDate, dateOf } from "./calendar";
 import type { Applied, Context } from "./commands";
 import {
-  type Invoice, type InvoiceTerms, amountCredited, creditLines, invoiceDue, invoiceNumber, invoiceStatus, invoiceTotal, issueLines, paymentLines, writeOffLines,
+  type Invoice, type InvoiceItem, type InvoiceTerms, amountCredited, creditLines, invoiceDue, invoiceNumber, invoiceStatus, invoiceTotal, issueLines, paymentLines, writeOffLines,
 } from "./invoices";
 import { checkOwnersLimit } from "./limits";
 import { type EntryDraft, type JournalEntry, post, reversedLines } from "./journal";
@@ -56,6 +56,11 @@ export function checkTerms(books: Books, terms: InvoiceTerms): Result<InvoiceTer
   return ok(terms);
 }
 
+export const tidyItems = (items: readonly InvoiceItem[]): readonly InvoiceItem[] =>
+  items.map(({ description, quantity, unitPrice, account }) => ({
+    description: description.trim(), quantity, unitPrice, ...(account && account !== "4010" ? { account } : {}),
+  }));
+
 function save(books: Books, invoice: Invoice): Books {
   const exists = books.invoices.some((candidate) => candidate.id === invoice.id);
   return {
@@ -82,10 +87,7 @@ function draftWith(books: Books, command: OnInvoice & { readonly terms: InvoiceT
   const checked = checkTerms(books, command.terms);
   if (!checked.ok) return checked;
   const { customerId, issueDate, dueDate, taxBps } = command.terms;
-  const items = command.terms.items.map(({ description, quantity, unitPrice, account }) => ({
-    description: description.trim(), quantity, unitPrice, ...(account && account !== "4010" ? { account } : {}),
-  }));
-  const terms: InvoiceTerms = { customerId, issueDate, dueDate, taxBps, items };
+  const terms: InvoiceTerms = { customerId, issueDate, dueDate, taxBps, items: tidyItems(command.terms.items) };
   if (command.revision === 0 && !findById(books.invoices, command.invoiceId)) {
     return ok({
       ...terms, id: command.invoiceId, number: null, state: "DRAFT", preparedBy: context.actorId, payments: [], credits: [], revision: 1,
@@ -213,6 +215,7 @@ export function voidable(invoice: Invoice): Result<Invoice> {
   if (invoice.reference !== undefined) return fail("wrong_state", "This invoice came with the opening balances. Credit it instead.");
   if (invoice.state === "VOID" || invoice.state === "WRITTEN_OFF") return fail("wrong_state", "This invoice is already closed.");
   if (invoice.payments.length > 0) return fail("wrong_state", "An invoice with a payment cannot be voided. Credit what is left.");
+  if (invoice.deposited) return fail("wrong_state", "A deposit is used on this invoice. Take that back first.");
   if (amountCredited(invoice) > 0) return fail("wrong_state", "An invoice with a credit note cannot be voided. Credit what is left.");
   return ok(invoice);
 }

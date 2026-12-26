@@ -18,7 +18,7 @@ An invoice starts as a draft, typed in or taken from a contract. Finalizing it g
 ## Finalizing and correcting
 
 An invoice is a draft until it is finalized: then it gets the next number, posts to receivables and cannot be edited.
-Corrections are credit notes, a reversed payment or, while nothing is paid, voiding it.
+An invoice can be paid from a [deposit](deposits.md) the customer made. Corrections are credit notes, a reversed payment or, while nothing is paid, voiding it.
 
 ## Sending
 
@@ -28,6 +28,9 @@ because they say where money goes. Sending, links and PDFs need the server.
 
 ## See also
 
+- [Repeating invoices](repeating-invoices.md)
+- [Deposits](deposits.md)
+- [Statements for customers](vendors-and-credits.md#statements-for-customers)
 - [Bank](bank.md)
 - [Connections](connections.md)
 - [Vendors, customers and credits](vendors-and-credits.md)
