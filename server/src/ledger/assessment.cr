@@ -29,6 +29,7 @@ module Northstar
       SimilarVendor
       Split
       RetiredAccount
+      Typed
     end
 
     # Why one person is not enough: the amount, a changed bank account, or many bills added by the one who approves.
@@ -149,12 +150,13 @@ module Northstar
       doubts << Assessment::Doubt::Split if proposal.split
       # Where the next one goes is a guess, however usual the bill is.
       doubts << Assessment::Doubt::RetiredAccount if earlier.first?.try { |last| @books.chart.find?(last.account).try(&.retired) }
+      doubts << Assessment::Doubt::Typed if proposal.typed
       doubts
     end
 
     private def doubts_about_bill(proposal : Proposal) : Array(Assessment::Doubt)
       doubts = [] of Assessment::Doubt
-      doubts << Assessment::Doubt::NoAccount if proposal.bank_last4.empty?
+      doubts << Assessment::Doubt::NoAccount if proposal.bank_last4.empty? && !proposal.typed
       doubts << Assessment::Doubt::SimilarBill if duplicate_of(proposal).nil? && @books.similar_bill?(proposal)
       doubts
     end
@@ -181,7 +183,7 @@ module Northstar
         "amount"   => usual,
         "account"  => proposal.split.nil? && earlier.first?.try { |bill| bill.split.nil? && bill.account == proposal.account } || false,
         "expected" => order ? order.amount == proposal.amount : familiar && usual,
-        "document" => proposal.document.lines.sum(&.amount) == proposal.amount,
+        "document" => !proposal.typed && proposal.document.lines.sum(&.amount) == proposal.amount,
       }.select { |signal, passed| passed && !(proposal.credit? && signal.in?(OF_BILLS_ONLY)) }.keys
     end
 

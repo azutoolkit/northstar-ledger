@@ -40,9 +40,13 @@ module Northstar
         bank_last4: bill.bank_last4.try { |digits| digits.matches?(/\A[0-9]{4}\z/) ? digits : refuse("invalid_input", "bankLast4 is four digits.") },
         account: known(bill.account),
       )
-      Documents::BillAnswer.checked(clean)
+      whole = Documents::BillAnswer.checked(clean)
+      return whole.copy_with(vendor_id: nil) unless whole.typed
+      Documents::TypedBill.checked(whole, chart, whole.vendor_id.try { |id| Books.view(principal!.as(Member).org_id, &.vendor(id)) })
     rescue ex : Documents::BillReader::Unusable
       refuse("invalid_input", ex.message.to_s)
+    rescue ex : Refusal
+      raise RefusalResponse.of(ex)
     end
 
     private def chart : Chart

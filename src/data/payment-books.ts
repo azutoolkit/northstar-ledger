@@ -85,6 +85,8 @@ export function paymentBooks(): Books {
   };
 
   books = { ...books, ways: ["FILE", "PLAID"] };
+  // Somebody typed one of the bills that wait.
+  books = { ...books, proposals: books.proposals.map((proposal) => (proposal.id === "p-tidewater" ? { ...proposal, typed: true, bankLast4: "" } : proposal)) };
   // Low enough that a few bills together need two people.
   run({ type: "change_policy", changes: { dualApprovalAbove: cents(1_500_00) } });
   prepare("run-earlier", [["cascadia", 101_00], ["tidewater", 102_00]]);

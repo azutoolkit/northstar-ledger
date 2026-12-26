@@ -28,6 +28,8 @@ export type Doubt =
   | { readonly kind: "similar_proposal"; readonly proposal: Proposal }
   | { readonly kind: "similar_vendor"; readonly vendor: Vendor }
   | { readonly kind: "split" }
+  /** A person typed it in, so there is no document to compare it with. */
+  | { readonly kind: "typed" }
   /** The one the last bill was charged to. */
   | { readonly kind: "retired_account"; readonly name: string };
 
@@ -178,13 +180,14 @@ function findDoubts(books: Books, proposal: Proposal, last: Bill | undefined): r
   const [other] = similarProposals(books, proposal);
   const lookalike = !last && vendor && books.vendors.find((candidate) => candidate.id !== vendor.id && differInForm(candidate.name, vendor.name));
   return [
-    ...(proposal.bankLast4 === "" && !isCredit(proposal) ? [{ kind: "no_account", onFile: vendor?.bankLast4 ?? "" } as const] : []),
+    ...(proposal.bankLast4 === "" && !isCredit(proposal) && !proposal.typed ? [{ kind: "no_account", onFile: vendor?.bankLast4 ?? "" } as const] : []),
     ...(bill ? [{ kind: "similar_bill", bill } as const] : []),
     ...(credit ? [{ kind: "similar_credit", credit } as const] : []),
     ...(other ? [{ kind: "similar_proposal", proposal: other } as const] : []),
     ...(lookalike ? [{ kind: "similar_vendor", vendor: lookalike } as const] : []),
     ...(proposal.split ? [{ kind: "split" } as const] : []),
     ...(usual?.retired ? [{ kind: "retired_account", name: usual.name } as const] : []),
+    ...(proposal.typed ? [{ kind: "typed" } as const] : []),
   ];
 }
 
@@ -244,9 +247,9 @@ function weighEvidence(books: Books, proposal: Proposal, prior: readonly Bill[])
     {
       id: "document",
       label: "Document adds up",
-      detail: `Lines total ${formatMoney(documentTotal)}`,
+      detail: proposal.typed ? "Typed in, without a document" : `Lines total ${formatMoney(documentTotal)}`,
       weight: 15,
-      passed: documentTotal === proposal.amount,
+      passed: !proposal.typed && documentTotal === proposal.amount,
     },
   ];
   // What a credit comes to, and when, has nothing to do with the bills before it.

@@ -69,6 +69,14 @@ module Northstar
       consistently { AgingReport.read(org_id, side, on) }
     end
 
+    def vendor_totals(org_id : Int64, year : Int32) : VendorTotals
+      consistently { VendorPaid.totals(org_id, year) }
+    end
+
+    def vendor_payments(org_id : Int64, vendor_id : String, year : Int32) : VendorPayments
+      VendorPaid.payments(org_id, vendor_id, year)
+    end
+
     private def consistently(& : -> T) : T forall T
       DATABASE.transaction(isolation: :repeatable_read, read_only: true) { yield } || raise "The books could not be read"
     end

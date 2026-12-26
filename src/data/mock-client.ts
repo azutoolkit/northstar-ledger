@@ -14,7 +14,7 @@ import { sampleFile } from "./sample-file";
 import { sampleBooks } from "./seed";
 
 /** The number goes up when the shape of the books changes, so an older save is left alone instead of misread. */
-export const STORAGE_KEY = "northstar:books:12";
+export const STORAGE_KEY = "northstar:books:13";
 
 interface Saved {
   readonly books: Books;

@@ -15,6 +15,7 @@ import { type BankCommand, type BankOutcome, applyBankCommand } from "./reconcil
 import { type Result, fail, ok } from "./result";
 import { billLines, sameCharge, settledCharge } from "./splitting";
 import { type VendorCredit, type VendorCreditCommand, type VendorCreditOutcome, applyVendorCreditCommand, postCredit, removableCredit } from "./vendor-credits";
+import { type VendorCommand, type VendorOutcome, applyVendorCommand } from "./vendors";
 import type { Ref } from "./working-set";
 
 export type Command =
@@ -31,6 +32,7 @@ export type Command =
   | InvoiceCommand
   | BillCommand
   | VendorCreditCommand
+  | VendorCommand
   | PaymentCommand
   | BankCommand
   | MovementCommand
@@ -47,6 +49,7 @@ export type Outcome =
   | InvoiceOutcome
   | BillOutcome
   | VendorCreditOutcome
+  | VendorOutcome
   | PaymentOutcome
   | BankOutcome
   | MovementOutcome
@@ -375,6 +378,11 @@ export function applyCommand(books: Books, command: Command, context: Context): 
     case "record_bill_payment":
     case "reverse_bill_payment":
       return applyBillCommand(books, command, context);
+    case "add_vendor":
+    case "change_vendor":
+    case "change_vendor_tax":
+    case "mark_card_payment":
+      return applyVendorCommand(books, command);
     case "record_vendor_credit":
     case "use_vendor_credit":
     case "take_back_credit_use":

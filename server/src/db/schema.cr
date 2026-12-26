@@ -120,6 +120,14 @@ module Northstar
       text :name
       text :bank_last4
       json :bank_changes, default: "[]"
+      integer :terms_days, null: true
+      text :email, null: true
+      text :phone, null: true
+      text :address, null: true
+      text :tax_form, null: true
+      text :legal_name, null: true
+      text :tax_number_kind, null: true
+      text :tax_number_last4, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end
@@ -141,6 +149,24 @@ module Northstar
       timestamptz :confirmed_at, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
+    end
+
+    table :vendor_tax_numbers do
+      bigint :org_id
+      text :vendor_id
+      text :sealed
+      text :entered_by
+      timestamptz :entered_at
+      primary_key [:org_id, :vendor_id]
+    end
+
+    table :vendor_tax_files do
+      bigint :id, null: true
+      bigint :org_id
+      integer :year
+      integer :vendors
+      text :made_by
+      timestamptz :made_at
     end
 
     table :customers do
@@ -216,6 +242,7 @@ module Northstar
       text :id
       text :kind, null: true
       text :credit_id, null: true
+      boolean :typed, null: true
       text :vendor_id
       text :bill_number
       date :bill_date
@@ -287,6 +314,7 @@ module Northstar
       text :via, null: true
       date :returned_on, null: true
       text :returned_line_id, null: true
+      boolean :by_card, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end

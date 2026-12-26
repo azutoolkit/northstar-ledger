@@ -165,7 +165,15 @@
    "id": "harbor",
    "name": "Harbor Point Properties",
    "bankLast4": "2207",
-   "bankChanges": []
+   "bankChanges": [],
+   "termsDays": 5,
+   "email": "leases@harborpoint.example",
+   "phone": "+1 503 555 0110",
+   "address": "40 Pier Street, Suite 2\nPortland, OR 97209",
+   "taxForm": "RENT",
+   "legalName": "Harbor Point Properties, a partnership",
+   "taxNumberKind": "BUSINESS",
+   "taxNumberLast4": "4417"
   },
   {
    "id": "northline",
@@ -207,7 +215,10 @@
    "id": "saltbox",
    "name": "Saltbox Studio",
    "bankLast4": "7016",
-   "bankChanges": []
+   "bankChanges": [],
+   "email": "hello@saltbox.example",
+   "taxForm": "SERVICES",
+   "legalName": "Ada Quist"
   },
   {
    "id": "vesper",

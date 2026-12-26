@@ -52,7 +52,7 @@ module Northstar
         bank_last4: proposal.bank_last4, purchase_order: json(proposal.purchase_order), status: proposal.status.to_s,
         bank_verified_by: proposal.bank_verified_by, rejection: json(proposal.rejection),
         decided_at: proposal.decided_at, bill_id: proposal.bill_id, revision: proposal.revision, added_by: proposal.added_by, split: json(proposal.split),
-        kind: proposal.kind.try(&.to_s), credit_id: proposal.credit_id,
+        kind: proposal.kind.try(&.to_s), credit_id: proposal.credit_id, typed: proposal.typed,
       ).commit
       add_approvals(proposal)
     end

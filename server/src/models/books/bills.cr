@@ -76,7 +76,7 @@ module Northstar
       DATABASE.insert.into(:bill_payments).values(
         org_id: org_id, id: payment.id, bill_id: payment.bill_id, on_date: payment.on, amount_cents: payment.amount,
         entry_id: payment.entry_id, bank_line_id: payment.bank_line_id, via: payment.via.try(&.to_s),
-        returned_on: payment.returned_on, returned_line_id: payment.returned_line_id,
+        returned_on: payment.returned_on, returned_line_id: payment.returned_line_id, by_card: payment.by_card,
       ).commit
     end
 
@@ -97,6 +97,10 @@ module Northstar
     # Notes that it came back, or that it did not after all.
     def save_return(payment : BillPayment) : Nil
       update(:bill_payments, payment.id).set(returned_on: payment.returned_on, returned_line_id: payment.returned_line_id).commit
+    end
+
+    def mark_payment(payment : BillPayment) : Nil
+      update(:bill_payments, payment.id).set(by_card: payment.by_card).commit
     end
 
     def payment_returned_by(line : BankLine) : BillPayment?

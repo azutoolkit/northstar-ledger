@@ -1,7 +1,7 @@
 import type { AccountCode } from "./accounts";
 import type { Books } from "./books";
 import { type IsoDate, daysBetween } from "./calendar";
-import { quoted } from "./csv";
+import { amountText, quoted } from "./csv";
 import { invoiceTotal } from "./invoices";
 import { ZERO, type Cents, add, subtract, sumBy } from "./money";
 
@@ -124,7 +124,6 @@ export function partiesOf({ documents, on }: Aging, parties: readonly { readonly
 /** What the account holds and no document explains: only a match in the bank that was undone on a later day. */
 export const unexplained = ({ balance, documents }: Aging): Cents => subtract(balance, sumBy(documents, ({ left }) => left));
 
-const amountText = (amount: Cents): string => (amount / 100).toFixed(2);
 
 /** One line for each document. */
 export function agingCsv(aging: Aging, parties: readonly AgedParty[]): string {

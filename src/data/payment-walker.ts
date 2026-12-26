@@ -50,6 +50,10 @@ export class PaymentWalker extends Walker {
     if (this.chance(0.15)) return this.prepare(books);
     if (this.chance(0.3)) return this.onRun(books);
     if (this.chance(0.25)) return this.onTheirLines(books);
+    if (this.chance(0.12)) {
+      const payment = this.pick(books.billPayments.slice(-12));
+      return { type: "mark_card_payment", billId: payment.billId, paymentId: payment.id, byCard: this.chance(0.75) };
+    }
     const other = super.next(books);
     // Another limit would leave few payments that need two people.
     return other.type === "change_policy" ? this.onRun(books) : other;

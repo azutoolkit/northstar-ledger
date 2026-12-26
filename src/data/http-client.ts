@@ -62,6 +62,18 @@ export function callFor(command: Command): Call {
       return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments`, body: { revision: command.revision, amount: command.amount, on: command.on } };
     case "reverse_bill_payment":
       return { method: "POST", path: `/v1/bills/${segment(command.billId)}/payments/${segment(command.paymentId)}/reverse`, body: { revision: command.revision } };
+    case "add_vendor":
+      return { method: "POST", path: "/v1/vendors", body: command.vendor };
+    case "change_vendor": {
+      const { type: _type, vendorId, ...contact } = command;
+      return { method: "PUT", path: `/v1/vendors/${segment(vendorId)}`, body: contact };
+    }
+    case "change_vendor_tax": {
+      const { type: _type, vendorId, ...tax } = command;
+      return { method: "PUT", path: `/v1/vendors/${segment(vendorId)}/tax`, body: tax };
+    }
+    case "mark_card_payment":
+      return { method: "PUT", path: `/v1/bills/${segment(command.billId)}/payments/${segment(command.paymentId)}/card`, body: { byCard: command.byCard } };
     case "record_vendor_credit": {
       const { creditId: id, vendorId, number, on, amount, account, reason } = command;
       return { method: "POST", path: "/v1/vendor-credits", body: { id, vendorId, number, on, amount, account, reason } };

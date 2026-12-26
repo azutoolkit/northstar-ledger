@@ -45,6 +45,17 @@ export function companyName(name: string): CompanyName {
   return { base, form: words.flatMap((word) => (Object.hasOwn(FORMS, word) ? [FORMS[word]] : [])).join(" ") };
 }
 
+/**
+ * A company in a list by name, as the server finds the vendor of a bill. A name without Inc, LLC and the like is the one
+ * company of that name.
+ */
+export function findCompany<T extends { readonly name: string }>(companies: readonly T[], name: string): T | undefined {
+  const wanted = companyName(name);
+  const known = companies.map((company) => ({ company, ...companyName(company.name) })).filter(({ base }) => base === wanted.base);
+  const close = known.filter(({ form }) => form === "" || wanted.form === "");
+  return (known.find(({ form }) => form === wanted.form) ?? (close.length === 1 ? close[0] : undefined))?.company;
+}
+
 /** Two companies whose names differ in nothing but what kind of company they are. */
 export function differInForm(one: string, other: string): boolean {
   const [a, b] = [companyName(one), companyName(other)];
