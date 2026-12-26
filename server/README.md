@@ -353,6 +353,8 @@ The folders and names follow Azu's own projects: `Northstar::Invoices::SendEndpo
 | `src/requests`, `src/responses` | What a route takes and what it answers |
 | `src/services` | What happens to the books, one command per file |
 | `src/models` | The values, and `Books`, which reads and writes them under the company's lock |
+| `src/models/records` | A CQL model for every table |
+| `src/queries` | The SQL that stays SQL |
 | `src/ledger` | Rules that need no database: money, accounts, posting, matching, assessing |
 | `src/jobs`, `src/worker.cr` | The outbox, and what the worker does |
 | `src/mailers`, `src/pdfs` | Mails and invoices on paper |

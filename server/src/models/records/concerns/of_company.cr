@@ -1,0 +1,31 @@
+require "./addable"
+require "./readable"
+
+module Northstar
+  # The tables. What the server answers are the values in `src/models`: a record is where they come from and go to.
+  module Records
+    # A table whose rows belong to a company. Every way in names the company first, so no statement can forget it. Leave
+    # CQL's own ways alone (`where`, `all`, `update_all`, `save!`): they reach every company's rows.
+    module OfCompany
+      macro included
+        include Readable
+        include Addable
+
+        # Adds rows, or gives those that are there already (by the columns *by*) the new values.
+        def self.put(org_id : Int64, rows : Enumerable(NamedTuple), by : Array(Symbol)) : Nil
+          upsert_all(rows.map { |row| {org_id: org_id}.merge(row) }.to_a, on_conflict: [:org_id] + by) unless rows.empty?
+        end
+
+        # One UPDATE. Say what to set, which rows, and `commit`.
+        def self.change(org_id : Int64) : CQL::Update
+          schema.update.table(table).where(org_id: org_id)
+        end
+
+        # One DELETE. Say which rows, and `commit`.
+        def self.remove(org_id : Int64) : CQL::Delete
+          schema.delete.from(table).where(org_id: org_id)
+        end
+      end
+    end
+  end
+end

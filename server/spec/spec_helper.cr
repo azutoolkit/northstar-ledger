@@ -7,11 +7,13 @@ ENV["MAIL_FROM"] = "Northstar <books@northstar.example>"
 ENV["REDIS_URL"] = ENV.fetch("TEST_REDIS_URL", "redis://127.0.0.1:6379/1")
 require "../src/northstar"
 require "azu/testing"
+require "./support/company_guard"
 
 Log.setup(:fatal)
 
 Spec.before_suite do
   Northstar.migrate
+  Northstar::Specs::CompanyGuard.begin
 end
 
 module Northstar::Specs

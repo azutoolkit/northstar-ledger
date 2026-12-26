@@ -1,0 +1,20 @@
+require "./concerns/of_company"
+
+module Northstar
+  # Work written down with what caused it.
+  class Records::OutboxJob
+    include CQL::ActiveRecord::Model(Int64)
+    db_context DATABASE, :job_outbox
+
+    property org_id : Int64
+    property kind : String
+    property key : String
+    property input : JSON::Any
+    property attempts : Int32?
+    property added_at : Time?
+    property hand_over_at : Time?
+    property done_at : Time?
+
+    include OfCompany
+  end
+end
