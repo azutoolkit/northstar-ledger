@@ -1,44 +1,49 @@
 require "cql"
+require "../columns"
 
 # Contracts, quotes, orders and invoices that a company sent its customers, and which of their payments became invoices here.
 class AddSalesDocuments < CQL::Migration(20261225000021)
+  include Northstar::Columns
+
   def up
     # `facts` is what was read from the file. It never changes afterwards, so a payment is known by its place in it.
-    schema.exec <<-SQL
-      CREATE TABLE sales_documents (
-        org_id BIGINT NOT NULL REFERENCES organizations,
-        id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        media_type TEXT NOT NULL CHECK (media_type IN ('application/pdf', 'image/png', 'image/jpeg')),
-        content BYTEA NOT NULL CHECK (octet_length(content) <= 10485760),
-        digest TEXT NOT NULL,
-        status TEXT NOT NULL CHECK (status IN ('RECEIVED', 'READY', 'FAILED', 'DONE')),
-        problem TEXT,
-        facts JSONB,
-        tries INTEGER NOT NULL DEFAULT 0,
-        added_by TEXT NOT NULL,
-        added_at TIMESTAMPTZ NOT NULL,
-        position BIGINT GENERATED ALWAYS AS IDENTITY,
-        PRIMARY KEY (org_id, id),
-        CONSTRAINT sales_document_added_once UNIQUE (org_id, digest),
-        CONSTRAINT failed_sales_document_says_why CHECK (status <> 'FAILED' OR problem IS NOT NULL),
-        CONSTRAINT ready_sales_document_was_read CHECK (status <> 'READY' OR facts IS NOT NULL),
-        FOREIGN KEY (org_id, added_by) REFERENCES people
-      )
-      SQL
+    create_table :sales_documents do
+      bigint :org_id
+      text :id, sql_type: :text
+      text :name, sql_type: :text
+      text :media_type, sql_type: :text
+      blob :content
+      text :digest, sql_type: :text
+      text :status, sql_type: :text
+      text :problem, null: true, sql_type: :text
+      json :facts, null: true
+      integer :tries, default: 0
+      text :added_by, sql_type: :text
+      timestamptz :added_at
+      primary_key [:org_id, :id]
+      unique [:org_id, :digest], name: "sales_document_added_once"
+      check "media_type IN ('application/pdf', 'image/png', 'image/jpeg')", name: "sales_documents_media_type_check"
+      check "octet_length(content) <= 10485760", name: "sales_documents_content_check"
+      check "status IN ('RECEIVED', 'READY', 'FAILED', 'DONE')", name: "sales_documents_status_check"
+      check "status <> 'FAILED' OR problem IS NOT NULL", name: "failed_sales_document_says_why"
+      check "status <> 'READY' OR facts IS NOT NULL", name: "ready_sales_document_was_read"
+      foreign_key [:org_id], references: :organizations, name: "sales_documents_org_id_fkey"
+      foreign_key [:org_id, :added_by], references: :people, name: "sales_documents_org_id_added_by_fkey"
+    end
+    add_position :sales_documents
+
     # The key is what bills a payment once.
-    schema.exec <<-SQL
-      CREATE TABLE sales_document_payments (
-        org_id BIGINT NOT NULL,
-        document_id TEXT NOT NULL,
-        payment INTEGER NOT NULL CHECK (payment >= 0),
-        invoice_id TEXT NOT NULL,
-        PRIMARY KEY (org_id, document_id, payment),
-        CONSTRAINT invoice_bills_one_payment UNIQUE (org_id, invoice_id),
-        FOREIGN KEY (org_id, document_id) REFERENCES sales_documents,
-        FOREIGN KEY (org_id, invoice_id) REFERENCES invoices
-      )
-      SQL
+    create_table :sales_document_payments do
+      bigint :org_id
+      text :document_id, sql_type: :text
+      integer :payment
+      text :invoice_id, sql_type: :text
+      primary_key [:org_id, :document_id, :payment]
+      unique [:org_id, :invoice_id], name: "invoice_bills_one_payment"
+      check "payment >= 0", name: "sales_document_payments_payment_check"
+      foreign_key [:org_id, :document_id], references: :sales_documents, name: "sales_document_payments_org_id_document_id_fkey"
+      foreign_key [:org_id, :invoice_id], references: :invoices, name: "sales_document_payments_org_id_invoice_id_fkey"
+    end
     # Billed again only when nothing is left of the first invoice. One that was discarded or voided asks for no money.
     schema.exec <<-SQL
       CREATE FUNCTION keep_billed() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -55,7 +60,8 @@ class AddSalesDocuments < CQL::Migration(20261225000021)
   end
 
   def down
-    schema.exec "DROP TABLE sales_document_payments, sales_documents"
+    drop_table :sales_document_payments
+    drop_table :sales_documents
     schema.exec "DROP FUNCTION keep_billed"
   end
 end

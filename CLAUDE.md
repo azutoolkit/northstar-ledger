@@ -70,6 +70,10 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
   transaction, it may run twice, and its block answers when to run again, or nil when it is done.
 - **Do not run `azu db:migrate` or `azu generate scaffold`, `model` or `migration` here.** The first rewrites `db/schema.cr`
   and skips `Grants`. Write a migration and its table in `db/schema.cr` by hand, and apply it with `northstar migrate`.
+- **Migrations are in CQL's DSL,** and `spec/schema_spec.cr` holds `db/schema.cr` against what they make. SQL stays for functions,
+  triggers, grants and moved data. Three things to know: `text` needs `sql_type: :text`, checks and keys get a `name:`, and what
+  `add_column` cannot do is in `db/columns.cr`. In specs and commands call `Northstar.migrate`, not the migrator: a migration
+  changes the declarations that queries use.
 - **Every route names the least role it takes, and refuses agents.** A `public!` route counts attempts first (`Attempts.count`).
 - **Secrets** come from `Azu::Env` and are stored with `Sealed`, or only as a digest. They are never logged.
 - Nothing requires `azu/dev`.

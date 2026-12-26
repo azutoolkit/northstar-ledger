@@ -78,7 +78,7 @@ module Northstar::Main
   end
 
   private def self.migrate : Int32
-    Northstar.migrator.up
+    Northstar.migrate
     return 0 unless Azu::Env.fetch?("MIGRATION_DATABASE_URL")
     role = URI.parse(Azu::Env.fetch("DATABASE_URL")).user.to_s
     Grants.give(role)

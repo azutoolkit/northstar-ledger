@@ -4,67 +4,66 @@ require "cql"
 class AddExports < CQL::Migration(20261225000019)
   def up
     # Each renewal ends the keys before it, so two workers must not renew at once.
-    schema.exec <<-SQL
-      ALTER TABLE connections
-        DROP CONSTRAINT connections_service_check,
-        ADD CONSTRAINT connections_service_check CHECK (service IN ('square', 'paypal', 'plaid', 'mercury', 'quickbooks', 'xero', 'netsuite')),
-        ADD COLUMN renewing_until TIMESTAMPTZ
-      SQL
-    schema.exec "CREATE UNIQUE INDEX one_accounting_at_a_time ON connections (org_id) WHERE service IN ('quickbooks', 'xero', 'netsuite') AND status <> 'DISCONNECTED'"
+    change_table :connections do
+      remove_check name: "connections_service_check"
+      add_check "service IN ('square', 'paypal', 'plaid', 'mercury', 'quickbooks', 'xero', 'netsuite')", name: "connections_service_check"
+      add_column :renewing_until, Time, zone: true
+    end
+    add_index :connections, [:org_id], name: "one_accounting_at_a_time", unique: true, where: "service IN ('quickbooks', 'xero', 'netsuite') AND status <> 'DISCONNECTED'"
+
     # One for each company there. It stays when somebody disconnects, so that nothing is ever sent twice.
-    schema.exec <<-SQL
-      CREATE TABLE exports (
-        org_id BIGINT NOT NULL REFERENCES organizations,
-        id TEXT NOT NULL,
-        service TEXT NOT NULL,
-        company_id TEXT NOT NULL,
-        company_name TEXT NOT NULL,
-        choices JSONB NOT NULL,
-        read_at TIMESTAMPTZ NOT NULL,
-        first_day DATE CHECK (first_day = date_trunc('month', first_day)),
-        opening BOOLEAN NOT NULL,
-        started_by TEXT,
-        started_at TIMESTAMPTZ,
-        held_by TEXT,
-        held_until TIMESTAMPTZ,
-        revision INTEGER NOT NULL,
-        PRIMARY KEY (org_id, id),
-        UNIQUE (org_id, service, company_id),
-        FOREIGN KEY (org_id, started_by) REFERENCES people,
-        CHECK ((first_day IS NULL) = (started_at IS NULL) AND (started_at IS NULL) = (started_by IS NULL))
-      )
-      SQL
-    schema.exec <<-SQL
-      CREATE TABLE export_accounts (
-        org_id BIGINT NOT NULL,
-        export_id TEXT NOT NULL,
-        account TEXT NOT NULL,
-        outside_id TEXT,
-        PRIMARY KEY (org_id, export_id, account),
-        FOREIGN KEY (org_id, export_id) REFERENCES exports
-      )
-      SQL
+    create_table :exports do
+      bigint :org_id
+      text :id, sql_type: :text
+      text :service, sql_type: :text
+      text :company_id, sql_type: :text
+      text :company_name, sql_type: :text
+      json :choices
+      timestamptz :read_at
+      date :first_day, null: true
+      boolean :opening
+      text :started_by, null: true, sql_type: :text
+      timestamptz :started_at, null: true
+      text :held_by, null: true, sql_type: :text
+      timestamptz :held_until, null: true
+      integer :revision
+      primary_key [:org_id, :id]
+      unique [:org_id, :service, :company_id], name: "exports_org_id_service_company_id_key"
+      check "first_day = date_trunc('month', first_day)", name: "exports_first_day_check"
+      check "(first_day IS NULL) = (started_at IS NULL) AND (started_at IS NULL) = (started_by IS NULL)", name: "exports_check"
+      foreign_key [:org_id], references: :organizations, name: "exports_org_id_fkey"
+      foreign_key [:org_id, :started_by], references: :people, name: "exports_org_id_started_by_fkey"
+    end
+
+    create_table :export_accounts do
+      bigint :org_id
+      text :export_id, sql_type: :text
+      text :account, sql_type: :text
+      text :outside_id, null: true, sql_type: :text
+      primary_key [:org_id, :export_id, :account]
+      foreign_key [:org_id, :export_id], references: :exports, name: "export_accounts_org_id_export_id_fkey"
+    end
+
     # Written before the service is asked. The key is what lets an entry go once.
-    schema.exec <<-SQL
-      CREATE TABLE exported_entries (
-        org_id BIGINT NOT NULL,
-        export_id TEXT NOT NULL,
-        entry_id TEXT NOT NULL,
-        status TEXT NOT NULL CHECK (status IN ('SENDING', 'SENT', 'REFUSED')),
-        accounts JSONB NOT NULL,
-        outside_id TEXT,
-        reason TEXT,
-        asked_at TIMESTAMPTZ,
-        attempts INTEGER NOT NULL,
-        round INTEGER NOT NULL,
-        PRIMARY KEY (org_id, export_id, entry_id),
-        FOREIGN KEY (org_id, export_id) REFERENCES exports,
-        FOREIGN KEY (org_id, entry_id) REFERENCES journal_entries,
-        CHECK (status <> 'SENT' OR outside_id IS NOT NULL),
-        CHECK (status <> 'REFUSED' OR reason IS NOT NULL)
-      )
-      SQL
-    schema.exec "CREATE INDEX exported_entries_open ON exported_entries (org_id, export_id) WHERE status <> 'SENT'"
+    create_table :exported_entries do
+      bigint :org_id
+      text :export_id, sql_type: :text
+      text :entry_id, sql_type: :text
+      text :status, sql_type: :text
+      json :accounts
+      text :outside_id, null: true, sql_type: :text
+      text :reason, null: true, sql_type: :text
+      timestamptz :asked_at, null: true
+      integer :attempts
+      integer :round
+      primary_key [:org_id, :export_id, :entry_id]
+      check "status IN ('SENDING', 'SENT', 'REFUSED')", name: "exported_entries_status_check"
+      check "status <> 'SENT' OR outside_id IS NOT NULL", name: "exported_entries_check"
+      check "status <> 'REFUSED' OR reason IS NOT NULL", name: "exported_entries_check1"
+      foreign_key [:org_id, :export_id], references: :exports, name: "exported_entries_org_id_export_id_fkey"
+      foreign_key [:org_id, :entry_id], references: :journal_entries, name: "exported_entries_org_id_entry_id_fkey"
+    end
+    add_index :exported_entries, [:org_id, :export_id], name: "exported_entries_open", where: "status <> 'SENT'"
     # A sent entry that counted as unsent again would be there twice.
     schema.exec <<-SQL
       CREATE FUNCTION keep_sent() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -73,27 +72,29 @@ class AddExports < CQL::Migration(20261225000019)
       END $$
       SQL
     schema.exec "CREATE TRIGGER sent_is_permanent BEFORE UPDATE OR DELETE ON exported_entries FOR EACH ROW WHEN (OLD.status = 'SENT') EXECUTE FUNCTION keep_sent()"
+
     # The key and the certificate somebody is taking to NetSuite. They go into the connection once it lets us in.
-    schema.exec <<-SQL
-      CREATE TABLE certificates (
-        org_id BIGINT PRIMARY KEY REFERENCES organizations,
-        sealed_key TEXT NOT NULL,
-        certificate TEXT NOT NULL,
-        ends_at TIMESTAMPTZ NOT NULL
-      )
-      SQL
+    create_table :certificates do
+      primary :org_id, Int64, auto_increment: false
+      text :sealed_key, sql_type: :text
+      text :certificate, sql_type: :text
+      timestamptz :ends_at
+      foreign_key [:org_id], references: :organizations, name: "certificates_org_id_fkey"
+    end
   end
 
   def down
-    schema.exec "DROP TABLE certificates, exported_entries, export_accounts, exports"
+    drop_table :certificates
+    drop_table :exported_entries
+    drop_table :export_accounts
+    drop_table :exports
     schema.exec "DROP FUNCTION keep_sent"
-    schema.exec "DROP INDEX one_accounting_at_a_time"
+    remove_index :connections, name: "one_accounting_at_a_time"
     schema.exec "DELETE FROM connections WHERE service IN ('quickbooks', 'xero', 'netsuite')"
-    schema.exec <<-SQL
-      ALTER TABLE connections
-        DROP CONSTRAINT connections_service_check,
-        ADD CONSTRAINT connections_service_check CHECK (service IN ('square', 'paypal', 'plaid', 'mercury')),
-        DROP COLUMN renewing_until
-      SQL
+    change_table :connections do
+      remove_check name: "connections_service_check"
+      add_check "service IN ('square', 'paypal', 'plaid', 'mercury')", name: "connections_service_check"
+      remove_column :renewing_until
+    end
   end
 end

@@ -11,7 +11,7 @@ require "azu/testing"
 Log.setup(:fatal)
 
 Spec.before_suite do
-  Northstar.migrator.up
+  Northstar.migrate
 end
 
 module Northstar::Specs

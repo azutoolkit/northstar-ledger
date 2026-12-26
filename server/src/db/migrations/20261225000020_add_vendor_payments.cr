@@ -1,39 +1,43 @@
 require "cql"
+require "../columns"
 
 # Paying vendors from here: where their money goes, and what was sent.
 class AddVendorPayments < CQL::Migration(20261225000020)
+  include Northstar::Columns
+
   def up
     # The numbers are sealed, and gone once nobody will be paid there any more.
-    schema.exec <<-SQL
-      CREATE TABLE vendor_accounts (
-        org_id BIGINT NOT NULL,
-        id TEXT NOT NULL,
-        vendor_id TEXT NOT NULL,
-        holder TEXT NOT NULL,
-        last4 TEXT NOT NULL CHECK (last4 ~ '^[0-9]{4}$'),
-        kind TEXT NOT NULL CHECK (kind IN ('CHECKING', 'SAVINGS')),
-        business BOOLEAN NOT NULL,
-        sealed_numbers TEXT,
-        sealed_plaid TEXT,
-        status TEXT NOT NULL CHECK (status IN ('WAITING', 'CONFIRMED', 'REPLACED')),
-        entered_by TEXT NOT NULL,
-        entered_at TIMESTAMPTZ NOT NULL,
-        confirmed_by TEXT,
-        confirmed_at TIMESTAMPTZ,
-        position BIGINT GENERATED ALWAYS AS IDENTITY,
-        PRIMARY KEY (org_id, id),
-        FOREIGN KEY (org_id, vendor_id) REFERENCES vendors,
-        FOREIGN KEY (org_id, entered_by) REFERENCES people,
-        FOREIGN KEY (org_id, confirmed_by) REFERENCES people,
-        CHECK ((sealed_numbers IS NULL) = (status = 'REPLACED')),
-        CONSTRAINT plaid_pays_confirmed_accounts CHECK (sealed_plaid IS NULL OR status = 'CONFIRMED'),
-        CHECK ((confirmed_by IS NULL) = (confirmed_at IS NULL)),
-        CHECK (status <> 'CONFIRMED' OR confirmed_by IS NOT NULL),
-        CHECK (status <> 'WAITING' OR confirmed_by IS NULL)
-      )
-      SQL
-    schema.exec "CREATE UNIQUE INDEX one_account_waits ON vendor_accounts (org_id, vendor_id) WHERE status = 'WAITING'"
-    schema.exec "CREATE UNIQUE INDEX one_account_is_paid ON vendor_accounts (org_id, vendor_id) WHERE status = 'CONFIRMED'"
+    create_table :vendor_accounts do
+      bigint :org_id
+      text :id, sql_type: :text
+      text :vendor_id, sql_type: :text
+      text :holder, sql_type: :text
+      text :last4, sql_type: :text
+      text :kind, sql_type: :text
+      boolean :business
+      text :sealed_numbers, null: true, sql_type: :text
+      text :sealed_plaid, null: true, sql_type: :text
+      text :status, sql_type: :text
+      text :entered_by, sql_type: :text
+      timestamptz :entered_at
+      text :confirmed_by, null: true, sql_type: :text
+      timestamptz :confirmed_at, null: true
+      primary_key [:org_id, :id]
+      check "last4 ~ '^[0-9]{4}$'", name: "vendor_accounts_last4_check"
+      check "kind IN ('CHECKING', 'SAVINGS')", name: "vendor_accounts_kind_check"
+      check "status IN ('WAITING', 'CONFIRMED', 'REPLACED')", name: "vendor_accounts_status_check"
+      check "(sealed_numbers IS NULL) = (status = 'REPLACED')", name: "vendor_accounts_check"
+      check "sealed_plaid IS NULL OR status = 'CONFIRMED'", name: "plaid_pays_confirmed_accounts"
+      check "(confirmed_by IS NULL) = (confirmed_at IS NULL)", name: "vendor_accounts_check1"
+      check "status <> 'CONFIRMED' OR confirmed_by IS NOT NULL", name: "vendor_accounts_check2"
+      check "status <> 'WAITING' OR confirmed_by IS NULL", name: "vendor_accounts_check3"
+      foreign_key [:org_id, :vendor_id], references: :vendors, name: "vendor_accounts_org_id_vendor_id_fkey"
+      foreign_key [:org_id, :entered_by], references: :people, name: "vendor_accounts_org_id_entered_by_fkey"
+      foreign_key [:org_id, :confirmed_by], references: :people, name: "vendor_accounts_org_id_confirmed_by_fkey"
+    end
+    add_position :vendor_accounts
+    add_index :vendor_accounts, [:org_id, :vendor_id], name: "one_account_waits", unique: true, where: "status = 'WAITING'"
+    add_index :vendor_accounts, [:org_id, :vendor_id], name: "one_account_is_paid", unique: true, where: "status = 'CONFIRMED'"
     # Other details are another row, which somebody has to confirm again.
     schema.exec <<-SQL
       CREATE FUNCTION keep_vendor_account() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -50,27 +54,29 @@ class AddVendorPayments < CQL::Migration(20261225000020)
       SQL
     schema.exec "CREATE TRIGGER vendor_account_is_fixed BEFORE UPDATE ON vendor_accounts FOR EACH ROW EXECUTE FUNCTION keep_vendor_account()"
     add_payment_runs
+
     # What the company's bank tells it to write into its files, with its own account number, so all of it is sealed.
-    schema.exec <<-SQL
-      CREATE TABLE bank_file_settings (
-        org_id BIGINT PRIMARY KEY REFERENCES organizations,
-        sealed TEXT NOT NULL,
-        saved_by TEXT NOT NULL,
-        saved_at TIMESTAMPTZ NOT NULL,
-        FOREIGN KEY (org_id, saved_by) REFERENCES people
-      )
-      SQL
-    schema.exec <<-SQL
-      ALTER TABLE bill_payments
-        ADD COLUMN via TEXT CHECK (via IN ('FILE', 'PLAID')),
-        ADD COLUMN returned_on DATE,
-        ADD COLUMN returned_line_id TEXT,
-        ADD CONSTRAINT return_has_a_day CHECK (returned_line_id IS NULL OR returned_on IS NOT NULL),
-        ADD CONSTRAINT return_or_reversal CHECK (returned_on IS NULL OR reversal_id IS NULL),
-        ADD CONSTRAINT return_is_one_line UNIQUE (org_id, returned_line_id),
-        ADD FOREIGN KEY (org_id, returned_line_id) REFERENCES bank_lines
-      SQL
-    schema.exec "CREATE INDEX bill_payments_amount ON bill_payments (org_id, amount_cents) WHERE bank_line_id IS NOT NULL AND returned_on IS NULL AND reversal_id IS NULL"
+    create_table :bank_file_settings do
+      primary :org_id, Int64, auto_increment: false
+      text :sealed, sql_type: :text
+      text :saved_by, sql_type: :text
+      timestamptz :saved_at
+      foreign_key [:org_id], references: :organizations, name: "bank_file_settings_org_id_fkey"
+      foreign_key [:org_id, :saved_by], references: :people, name: "bank_file_settings_org_id_saved_by_fkey"
+    end
+    change_table :bill_payments do
+      add_column :via, String, sql_type: :text
+      add_check "via IN ('FILE', 'PLAID')", name: "bill_payments_via_check"
+    end
+    add_date :bill_payments, :returned_on
+    change_table :bill_payments do
+      add_column :returned_line_id, String, sql_type: :text
+      add_check "returned_line_id IS NULL OR returned_on IS NOT NULL", name: "return_has_a_day"
+      add_check "returned_on IS NULL OR reversal_id IS NULL", name: "return_or_reversal"
+      add_unique [:org_id, :returned_line_id], name: "return_is_one_line"
+      add_foreign_key [:org_id, :returned_line_id], references: :bank_lines, name: "bill_payments_org_id_returned_line_id_fkey"
+    end
+    add_index :bill_payments, [:org_id, :amount_cents], name: "bill_payments_amount", where: "bank_line_id IS NOT NULL AND returned_on IS NULL AND reversal_id IS NULL"
     add_plaid
   end
 
@@ -79,77 +85,77 @@ class AddVendorPayments < CQL::Migration(20261225000020)
       INSERT INTO accounts (org_id, code, name, category, normal_side)
       SELECT id, '1015', 'Money at Plaid', 'Asset', 'debit' FROM organizations ON CONFLICT DO NOTHING
       SQL
+
     # Money that moves between the bank and Plaid, by the id it has there.
-    schema.exec <<-SQL
-      CREATE TABLE sweeps (
-        org_id BIGINT NOT NULL REFERENCES organizations,
-        id TEXT NOT NULL,
-        on_date DATE NOT NULL,
-        amount_cents BIGINT NOT NULL CHECK (amount_cents <> 0),
-        entry_id TEXT NOT NULL,
-        bank_line_id TEXT,
-        failed_on DATE,
-        arrived BOOLEAN NOT NULL DEFAULT FALSE,
-        position BIGINT GENERATED ALWAYS AS IDENTITY,
-        PRIMARY KEY (org_id, id),
-        FOREIGN KEY (org_id, entry_id) REFERENCES journal_entries,
-        FOREIGN KEY (org_id, bank_line_id) REFERENCES bank_lines,
-        CONSTRAINT failed_sweep_is_at_no_bank CHECK (failed_on IS NULL OR bank_line_id IS NULL)
-      )
-      SQL
-    schema.exec "CREATE INDEX sweeps_waiting ON sweeps (org_id) WHERE bank_line_id IS NULL AND failed_on IS NULL"
-    schema.exec "CREATE INDEX sweeps_of_lines ON sweeps (org_id, bank_line_id)"
+    create_table :sweeps do
+      bigint :org_id
+      text :id, sql_type: :text
+      date :on_date
+      bigint :amount_cents
+      text :entry_id, sql_type: :text
+      text :bank_line_id, null: true, sql_type: :text
+      date :failed_on, null: true
+      boolean :arrived, default: false
+      primary_key [:org_id, :id]
+      check "amount_cents <> 0", name: "sweeps_amount_cents_check"
+      check "failed_on IS NULL OR bank_line_id IS NULL", name: "failed_sweep_is_at_no_bank"
+      foreign_key [:org_id], references: :organizations, name: "sweeps_org_id_fkey"
+      foreign_key [:org_id, :entry_id], references: :journal_entries, name: "sweeps_org_id_entry_id_fkey"
+      foreign_key [:org_id, :bank_line_id], references: :bank_lines, name: "sweeps_org_id_bank_line_id_fkey"
+    end
+    add_position :sweeps
+    add_index :sweeps, [:org_id], name: "sweeps_waiting", where: "bank_line_id IS NULL AND failed_on IS NULL"
+    add_index :sweeps, [:org_id, :bank_line_id], name: "sweeps_of_lines"
+
     # What Plaid was asked for, written down before it was asked. A row that is there already is looked for at Plaid first.
-    schema.exec <<-SQL
-      CREATE TABLE plaid_transfers (
-        org_id BIGINT NOT NULL,
-        run_id TEXT NOT NULL,
-        bill_id TEXT NOT NULL,
-        key TEXT NOT NULL,
-        asked_at TIMESTAMPTZ,
-        authorization_id TEXT,
-        authorized_at TIMESTAMPTZ,
-        transfer_id TEXT,
-        PRIMARY KEY (org_id, run_id, bill_id),
-        CONSTRAINT transfer_has_one_key UNIQUE (key),
-        CONSTRAINT authorization_is_one_transfer UNIQUE (authorization_id),
-        CONSTRAINT transfer_is_one_payment UNIQUE (transfer_id),
-        FOREIGN KEY (org_id, run_id, bill_id) REFERENCES payment_run_items,
-        CHECK ((authorization_id IS NULL) = (authorized_at IS NULL)),
-        CHECK (transfer_id IS NULL OR authorization_id IS NOT NULL)
-      )
-      SQL
+    create_table :plaid_transfers do
+      bigint :org_id
+      text :run_id, sql_type: :text
+      text :bill_id, sql_type: :text
+      text :key, sql_type: :text
+      timestamptz :asked_at, null: true
+      text :authorization_id, null: true, sql_type: :text
+      timestamptz :authorized_at, null: true
+      text :transfer_id, null: true, sql_type: :text
+      primary_key [:org_id, :run_id, :bill_id]
+      unique [:key], name: "transfer_has_one_key"
+      unique [:authorization_id], name: "authorization_is_one_transfer"
+      unique [:transfer_id], name: "transfer_is_one_payment"
+      check "(authorization_id IS NULL) = (authorized_at IS NULL)", name: "plaid_transfers_check"
+      check "transfer_id IS NULL OR authorization_id IS NOT NULL", name: "plaid_transfers_check1"
+      foreign_key [:org_id, :run_id, :bill_id], references: :payment_run_items, name: "plaid_transfers_org_id_run_id_bill_id_fkey"
+    end
+
     # Money that was asked to come from the bank, at most once for each payment.
-    schema.exec <<-SQL
-      CREATE TABLE plaid_deposits (
-        org_id BIGINT NOT NULL,
-        run_id TEXT NOT NULL,
-        amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
-        first_asked_at TIMESTAMPTZ NOT NULL,
-        sweep_id TEXT,
-        refused BOOLEAN NOT NULL DEFAULT FALSE,
-        PRIMARY KEY (org_id, run_id),
-        FOREIGN KEY (org_id, run_id) REFERENCES payment_runs,
-        FOREIGN KEY (org_id, sweep_id) REFERENCES sweeps,
-        CHECK (sweep_id IS NULL OR NOT refused)
-      )
-      SQL
+    create_table :plaid_deposits do
+      bigint :org_id
+      text :run_id, sql_type: :text
+      bigint :amount_cents
+      timestamptz :first_asked_at
+      text :sweep_id, null: true, sql_type: :text
+      boolean :refused, default: false
+      primary_key [:org_id, :run_id]
+      check "amount_cents > 0", name: "plaid_deposits_amount_cents_check"
+      check "sweep_id IS NULL OR NOT refused", name: "plaid_deposits_check"
+      foreign_key [:org_id, :run_id], references: :payment_runs, name: "plaid_deposits_org_id_run_id_fkey"
+      foreign_key [:org_id, :sweep_id], references: :sweeps, name: "plaid_deposits_org_id_sweep_id_fkey"
+    end
+
     # How far Plaid's news were read, what lies there, and what somebody said that a difference was.
-    schema.exec <<-SQL
-      CREATE TABLE plaid_money (
-        org_id BIGINT PRIMARY KEY REFERENCES organizations,
-        last_event BIGINT NOT NULL,
-        explained_cents BIGINT NOT NULL DEFAULT 0,
-        available_cents BIGINT NOT NULL,
-        arriving_cents BIGINT NOT NULL,
-        checked_at TIMESTAMPTZ NOT NULL,
-        difference_cents BIGINT NOT NULL DEFAULT 0,
-        differs_since TIMESTAMPTZ,
-        held_by TEXT,
-        held_until TIMESTAMPTZ,
-        CHECK ((difference_cents = 0) = (differs_since IS NULL))
-      )
-      SQL
+    create_table :plaid_money do
+      primary :org_id, Int64, auto_increment: false
+      bigint :last_event
+      bigint :explained_cents, default: 0
+      bigint :available_cents
+      bigint :arriving_cents
+      timestamptz :checked_at
+      bigint :difference_cents, default: 0
+      timestamptz :differs_since, null: true
+      text :held_by, null: true, sql_type: :text
+      timestamptz :held_until, null: true
+      check "(difference_cents = 0) = (differs_since IS NULL)", name: "plaid_money_check"
+      foreign_key [:org_id], references: :organizations, name: "plaid_money_org_id_fkey"
+    end
     # An authorization stands for one transfer, so it is never exchanged for another, and what was sent stays what it was.
     schema.exec <<-SQL
       CREATE FUNCTION keep_plaid_transfer() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -166,68 +172,71 @@ class AddVendorPayments < CQL::Migration(20261225000020)
   end
 
   private def add_payment_runs
-    schema.exec <<-SQL
-      CREATE TABLE payment_runs (
-        org_id BIGINT NOT NULL REFERENCES organizations,
-        id TEXT NOT NULL,
-        number INTEGER NOT NULL CHECK (number > 0),
-        way TEXT NOT NULL CHECK (way IN ('FILE', 'PLAID')),
-        status TEXT NOT NULL CHECK (status IN ('PREPARED', 'RELEASED', 'SENT', 'CANCELLED')),
-        prepared_by TEXT NOT NULL,
-        prepared_at TIMESTAMPTZ NOT NULL,
-        released_at TIMESTAMPTZ,
-        pay_on DATE,
-        sent_on DATE,
-        sealed_file TEXT,
-        trouble TEXT,
-        revision INTEGER NOT NULL CHECK (revision > 0),
-        position BIGINT GENERATED ALWAYS AS IDENTITY,
-        PRIMARY KEY (org_id, id),
-        CONSTRAINT payment_run_number UNIQUE (org_id, number),
-        FOREIGN KEY (org_id, prepared_by) REFERENCES people,
-        CHECK (status NOT IN ('RELEASED', 'SENT') OR released_at IS NOT NULL),
-        CHECK (status <> 'PREPARED' OR released_at IS NULL),
-        CHECK ((status = 'SENT') = (sent_on IS NOT NULL)),
-        CONSTRAINT released_file_is_kept CHECK (sealed_file IS NULL OR (way = 'FILE' AND status = 'RELEASED'))
-      )
-      SQL
-    schema.exec "CREATE INDEX payment_runs_open ON payment_runs (org_id) WHERE status IN ('PREPARED', 'RELEASED')"
-    schema.exec "CREATE INDEX payment_runs_of_late ON payment_runs (org_id, prepared_at)"
-    schema.exec <<-SQL
-      CREATE TABLE payment_run_items (
-        org_id BIGINT NOT NULL,
-        run_id TEXT NOT NULL,
-        bill_id TEXT NOT NULL,
-        account_id TEXT NOT NULL,
-        amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
-        status TEXT NOT NULL CHECK (status IN ('OPEN', 'PAID', 'RETURNED', 'REFUSED', 'DROPPED')),
-        payment_id TEXT,
-        reason TEXT,
-        position BIGINT GENERATED ALWAYS AS IDENTITY,
-        PRIMARY KEY (org_id, run_id, bill_id),
-        CONSTRAINT payment_is_one_item UNIQUE (org_id, payment_id),
-        FOREIGN KEY (org_id, run_id) REFERENCES payment_runs,
-        FOREIGN KEY (org_id, bill_id) REFERENCES bills,
-        FOREIGN KEY (org_id, account_id) REFERENCES vendor_accounts,
-        FOREIGN KEY (org_id, payment_id) REFERENCES bill_payments,
-        -- One that somebody took back here is called off, and still says which payment it was.
-        CHECK (status = 'DROPPED' OR (payment_id IS NOT NULL) = (status IN ('PAID', 'RETURNED')))
-      )
-      SQL
+    create_table :payment_runs do
+      bigint :org_id
+      text :id, sql_type: :text
+      integer :number
+      text :way, sql_type: :text
+      text :status, sql_type: :text
+      text :prepared_by, sql_type: :text
+      timestamptz :prepared_at
+      timestamptz :released_at, null: true
+      date :pay_on, null: true
+      date :sent_on, null: true
+      text :sealed_file, null: true, sql_type: :text
+      text :trouble, null: true, sql_type: :text
+      integer :revision
+      primary_key [:org_id, :id]
+      unique [:org_id, :number], name: "payment_run_number"
+      check "number > 0", name: "payment_runs_number_check"
+      check "way IN ('FILE', 'PLAID')", name: "payment_runs_way_check"
+      check "status IN ('PREPARED', 'RELEASED', 'SENT', 'CANCELLED')", name: "payment_runs_status_check"
+      check "revision > 0", name: "payment_runs_revision_check"
+      check "status NOT IN ('RELEASED', 'SENT') OR released_at IS NOT NULL", name: "payment_runs_check"
+      check "status <> 'PREPARED' OR released_at IS NULL", name: "payment_runs_check1"
+      check "(status = 'SENT') = (sent_on IS NOT NULL)", name: "payment_runs_check2"
+      check "sealed_file IS NULL OR (way = 'FILE' AND status = 'RELEASED')", name: "released_file_is_kept"
+      foreign_key [:org_id], references: :organizations, name: "payment_runs_org_id_fkey"
+      foreign_key [:org_id, :prepared_by], references: :people, name: "payment_runs_org_id_prepared_by_fkey"
+    end
+    add_position :payment_runs
+    add_index :payment_runs, [:org_id], name: "payment_runs_open", where: "status IN ('PREPARED', 'RELEASED')"
+    add_index :payment_runs, [:org_id, :prepared_at], name: "payment_runs_of_late"
+
+    create_table :payment_run_items do
+      bigint :org_id
+      text :run_id, sql_type: :text
+      text :bill_id, sql_type: :text
+      text :account_id, sql_type: :text
+      bigint :amount_cents
+      text :status, sql_type: :text
+      text :payment_id, null: true, sql_type: :text
+      text :reason, null: true, sql_type: :text
+      primary_key [:org_id, :run_id, :bill_id]
+      unique [:org_id, :payment_id], name: "payment_is_one_item"
+      check "amount_cents > 0", name: "payment_run_items_amount_cents_check"
+      check "status IN ('OPEN', 'PAID', 'RETURNED', 'REFUSED', 'DROPPED')", name: "payment_run_items_status_check"
+      # One that somebody took back here is called off, and still says which payment it was.
+      check "status = 'DROPPED' OR (payment_id IS NOT NULL) = (status IN ('PAID', 'RETURNED'))", name: "payment_run_items_check"
+      foreign_key [:org_id, :run_id], references: :payment_runs, name: "payment_run_items_org_id_run_id_fkey"
+      foreign_key [:org_id, :bill_id], references: :bills, name: "payment_run_items_org_id_bill_id_fkey"
+      foreign_key [:org_id, :account_id], references: :vendor_accounts, name: "payment_run_items_org_id_account_id_fkey"
+      foreign_key [:org_id, :payment_id], references: :bill_payments, name: "payment_run_items_org_id_payment_id_fkey"
+    end
+    add_position :payment_run_items
     # Whatever the program does, no bill is in two payments that may still be sent.
-    schema.exec "CREATE UNIQUE INDEX bill_is_paid_once ON payment_run_items (org_id, bill_id) WHERE status = 'OPEN'"
-    schema.exec <<-SQL
-      CREATE TABLE payment_releases (
-        org_id BIGINT NOT NULL,
-        run_id TEXT NOT NULL,
-        person_id TEXT NOT NULL,
-        released_at TIMESTAMPTZ NOT NULL,
-        position BIGINT GENERATED ALWAYS AS IDENTITY,
-        PRIMARY KEY (org_id, run_id, person_id),
-        FOREIGN KEY (org_id, run_id) REFERENCES payment_runs,
-        FOREIGN KEY (org_id, person_id) REFERENCES people
-      )
-      SQL
+    add_index :payment_run_items, [:org_id, :bill_id], name: "bill_is_paid_once", unique: true, where: "status = 'OPEN'"
+
+    create_table :payment_releases do
+      bigint :org_id
+      text :run_id, sql_type: :text
+      text :person_id, sql_type: :text
+      timestamptz :released_at
+      primary_key [:org_id, :run_id, :person_id]
+      foreign_key [:org_id, :run_id], references: :payment_runs, name: "payment_releases_org_id_run_id_fkey"
+      foreign_key [:org_id, :person_id], references: :people, name: "payment_releases_org_id_person_id_fkey"
+    end
+    add_position :payment_releases
     # What people agreed to is what is paid.
     schema.exec <<-SQL
       CREATE FUNCTION keep_payment_run() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -265,14 +274,24 @@ class AddVendorPayments < CQL::Migration(20261225000020)
   end
 
   def down
-    schema.exec "DROP TABLE plaid_money, plaid_deposits, plaid_transfers, sweeps"
+    drop_table :plaid_money
+    drop_table :plaid_deposits
+    drop_table :plaid_transfers
+    drop_table :sweeps
     schema.exec "DROP FUNCTION keep_plaid_transfer"
     schema.exec "DELETE FROM accounts WHERE code = '1015'"
-    schema.exec "DROP INDEX bill_payments_amount"
-    schema.exec "ALTER TABLE bill_payments DROP COLUMN returned_line_id, DROP COLUMN returned_on, DROP COLUMN via"
-    schema.exec "DROP TABLE bank_file_settings, payment_releases, payment_run_items, payment_runs"
+    remove_index :bill_payments, name: "bill_payments_amount"
+    change_table :bill_payments do
+      remove_column :returned_line_id
+      remove_column :returned_on
+      remove_column :via
+    end
+    drop_table :bank_file_settings
+    drop_table :payment_releases
+    drop_table :payment_run_items
+    drop_table :payment_runs
     schema.exec "DROP FUNCTION keep_payment_run, keep_payment_item"
-    schema.exec "DROP TABLE vendor_accounts"
+    drop_table :vendor_accounts
     schema.exec "DROP FUNCTION keep_vendor_account"
   end
 end

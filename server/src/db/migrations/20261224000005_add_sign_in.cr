@@ -3,60 +3,60 @@ require "cql"
 # How people get in: a password, perhaps a code from their phone, and links that arrive by email.
 class AddSignIn < CQL::Migration(20261224000005)
   def up
-    STATEMENTS.each { |statement| schema.exec(statement) }
+    # Whoever left keeps their name on what they did, and can no longer get in.
+    change_table :people do
+      add_column :left_at, Time, zone: true
+      add_check "email = lower(email)", name: "email_is_lowercase"
+    end
+    # An address signs in to one company.
+    add_index :people, [:email], name: "person_email_once", unique: true, where: "kind = 'human' AND left_at IS NULL"
+
+    # `totp_secret` is sealed with a key the database does not have. `totp_step` is the last code used, so none works twice.
+    create_table :logins do
+      bigint :org_id
+      text :person_id, sql_type: :text
+      text :password_digest, sql_type: :text
+      text :totp_secret, null: true, sql_type: :text
+      bigint :totp_step, default: 0
+      primary_key [:org_id, :person_id]
+      foreign_key [:org_id, :person_id], references: :people, name: "logins_org_id_person_id_fkey"
+    end
+
+    create_table :recovery_codes do
+      bigint :org_id
+      text :person_id, sql_type: :text
+      text :digest, sql_type: :text
+      primary_key [:org_id, :person_id, :digest]
+      foreign_key [:org_id, :person_id], references: :logins, name: "recovery_codes_org_id_person_id_fkey", on_delete: :cascade
+    end
+
+    # Whoever has the link may choose a new password, once. A newer link replaces an older one.
+    create_table :links do
+      bigint :org_id
+      text :person_id, sql_type: :text
+      text :kind, sql_type: :text
+      text :digest, sql_type: :text
+      timestamptz :expires_at
+      primary_key [:org_id, :person_id]
+      unique [:digest], name: "links_digest_key"
+      check "kind IN ('INVITATION', 'RESET')", name: "links_kind_check"
+      foreign_key [:org_id, :person_id], references: :people, name: "links_org_id_person_id_fkey"
+    end
+
+    create_table :attempts do
+      primary :key, String, auto_increment: false, sql_type: :text
+      integer :count
+      timestamptz :resets_at
+    end
+    add_index :access_tokens, [:org_id, :person_id], name: "access_tokens_person"
   end
 
   def down
-    schema.exec "DROP TABLE attempts, links, recovery_codes, logins"
-    schema.exec "DROP INDEX person_email_once"
-    schema.exec "ALTER TABLE people DROP COLUMN left_at"
+    drop_table :attempts
+    drop_table :links
+    drop_table :recovery_codes
+    drop_table :logins
+    remove_index :people, name: "person_email_once"
+    remove_column :people, :left_at
   end
-
-  STATEMENTS = [
-    # Whoever left keeps their name on what they did, and can no longer get in.
-    "ALTER TABLE people ADD COLUMN left_at TIMESTAMPTZ, ADD CONSTRAINT email_is_lowercase CHECK (email = lower(email))",
-    # An address signs in to one company.
-    "CREATE UNIQUE INDEX person_email_once ON people (email) WHERE kind = 'human' AND left_at IS NULL",
-    # `totp_secret` is sealed with a key the database does not have. `totp_step` is the last code used, so none works twice.
-    <<-SQL,
-      CREATE TABLE logins (
-        org_id BIGINT NOT NULL,
-        person_id TEXT NOT NULL,
-        password_digest TEXT NOT NULL,
-        totp_secret TEXT,
-        totp_step BIGINT NOT NULL DEFAULT 0,
-        PRIMARY KEY (org_id, person_id),
-        FOREIGN KEY (org_id, person_id) REFERENCES people
-      )
-      SQL
-    <<-SQL,
-      CREATE TABLE recovery_codes (
-        org_id BIGINT NOT NULL,
-        person_id TEXT NOT NULL,
-        digest TEXT NOT NULL,
-        PRIMARY KEY (org_id, person_id, digest),
-        FOREIGN KEY (org_id, person_id) REFERENCES logins ON DELETE CASCADE
-      )
-      SQL
-    # Whoever has the link may choose a new password, once. A newer link replaces an older one.
-    <<-SQL,
-      CREATE TABLE links (
-        org_id BIGINT NOT NULL,
-        person_id TEXT NOT NULL,
-        kind TEXT NOT NULL CHECK (kind IN ('INVITATION', 'RESET')),
-        digest TEXT NOT NULL UNIQUE,
-        expires_at TIMESTAMPTZ NOT NULL,
-        PRIMARY KEY (org_id, person_id),
-        FOREIGN KEY (org_id, person_id) REFERENCES people
-      )
-      SQL
-    <<-SQL,
-      CREATE TABLE attempts (
-        key TEXT PRIMARY KEY,
-        count INTEGER NOT NULL,
-        resets_at TIMESTAMPTZ NOT NULL
-      )
-      SQL
-    "CREATE INDEX access_tokens_person ON access_tokens (org_id, person_id)",
-  ]
 end

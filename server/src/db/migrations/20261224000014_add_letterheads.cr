@@ -3,26 +3,37 @@ require "cql"
 # What invoices look like: the company's logo, color, address and payment instructions, and where the customer is.
 class AddLetterheads < CQL::Migration(20261224000014)
   def up
-    schema.exec <<-SQL
-      ALTER TABLE organizations
-        ADD color TEXT NOT NULL DEFAULT '#18181b' CHECK (color ~ '^#[0-9a-f]{6}$'),
-        ADD address TEXT CHECK (length(address) <= 300),
-        ADD instructions TEXT CHECK (length(instructions) <= 600),
-        ADD logo TEXT
-      SQL
-    schema.exec "ALTER TABLE customers ADD address TEXT CHECK (length(address) <= 300)"
+    change_table :organizations do
+      add_column :color, String, null: false, sql_type: :text, default: "#18181b"
+      add_check "color ~ '^#[0-9a-f]{6}$'", name: "organizations_color_check"
+      add_column :address, String, sql_type: :text
+      add_check "length(address) <= 300", name: "organizations_address_check"
+      add_column :instructions, String, sql_type: :text
+      add_check "length(instructions) <= 600", name: "organizations_instructions_check"
+      add_column :logo, String, sql_type: :text
+    end
+    change_table :customers do
+      add_column :address, String, sql_type: :text
+      add_check "length(address) <= 300", name: "customers_address_check"
+    end
+
     # Apart from the company's row, which every command reads.
-    schema.exec <<-SQL
-      CREATE TABLE logos (
-        org_id BIGINT PRIMARY KEY REFERENCES organizations,
-        content BYTEA NOT NULL CHECK (octet_length(content) <= 150000)
-      )
-      SQL
+    create_table :logos do
+      primary :org_id, Int64, auto_increment: false
+      blob :content
+      check "octet_length(content) <= 150000", name: "logos_content_check"
+      foreign_key [:org_id], references: :organizations, name: "logos_org_id_fkey"
+    end
   end
 
   def down
-    schema.exec "DROP TABLE logos"
-    schema.exec "ALTER TABLE customers DROP address"
-    schema.exec "ALTER TABLE organizations DROP color, DROP address, DROP instructions, DROP logo"
+    drop_table :logos
+    remove_column :customers, :address
+    change_table :organizations do
+      remove_column :color
+      remove_column :address
+      remove_column :instructions
+      remove_column :logo
+    end
   end
 end
