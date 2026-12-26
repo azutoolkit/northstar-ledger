@@ -29,6 +29,7 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
     keep_requests
     share_with_requests
     add_repeating_invoices
+    mail_statements
   end
 
   def down
@@ -227,6 +228,18 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
     schema.exec "CREATE INDEX movements_payment ON movements (org_id, payment_id) WHERE payment_id IS NOT NULL"
   end
 
+  # A mail with a customer's account names the customer and the days instead of a document.
+  private def mail_statements : Nil
+    schema.exec <<-SQL
+      ALTER TABLE customer_mails ADD COLUMN customer_id TEXT, ADD COLUMN from_date DATE, ADD COLUMN to_date DATE,
+        DROP CONSTRAINT customer_mails_one_document,
+        ADD CONSTRAINT customer_mails_one_document CHECK (num_nonnulls(invoice_id, request_id, customer_id) = 1),
+        ADD CONSTRAINT statement_has_days CHECK (num_nonnulls(customer_id, from_date, to_date) IN (0, 3) AND from_date <= to_date),
+        ADD FOREIGN KEY (org_id, customer_id) REFERENCES customers
+      SQL
+    schema.exec "CREATE INDEX customer_mails_statement ON customer_mails (org_id, customer_id) WHERE customer_id IS NOT NULL"
+  end
+
   # `next_on` is the next day to bill. No day of one is ever billed twice.
   private def add_repeating_invoices : Nil
     schema.exec <<-SQL
@@ -263,6 +276,8 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
 
   private def give_back_to_invoices : Nil
     schema.exec "ALTER TABLE movements DROP COLUMN request_id, DROP COLUMN payment_id"
+    schema.exec "DELETE FROM customer_mails WHERE customer_id IS NOT NULL"
+    schema.exec "ALTER TABLE customer_mails DROP COLUMN customer_id, DROP COLUMN from_date, DROP COLUMN to_date"
     {"customer_links", "customer_mails", "checkouts"}.each do |table|
       schema.exec "DELETE FROM #{table} WHERE request_id IS NOT NULL"
       # Its indexes and checks go with it.

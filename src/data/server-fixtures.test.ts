@@ -5,6 +5,7 @@ import { isBankingDay } from "@/ledger/banking-days";
 import { cents } from "@/ledger/money";
 import { readSpan } from "@/ledger/spans";
 import { agingOf, unexplained } from "@/ledger/aging";
+import { statementOf } from "@/ledger/customer-statement";
 import { totalsOf } from "@/ledger/statements";
 import { vendorPaymentsOf, vendorTotalsOf } from "@/ledger/vendor-tax";
 import { activityOf } from "@/ledger/activity";
@@ -123,6 +124,7 @@ const HISTORIES: readonly History[] = [
 ];
 const SPANS = ["2026-09", "2026-12", "2026-Q4", "2026", "2027", "2026-10-10_2026-11-17"].flatMap((key) => readSpan(key) ?? []);
 const AGED_DAYS: readonly IsoDate[] = ["2026-10-31", "2026-11-30", "2026-12-15", "2026-12-22", TODAY];
+const ACCOUNT_DAYS: readonly (readonly [IsoDate, IsoDate])[] = [["2026-10-10", "2026-11-30"], ["2026-12-01", "2026-12-31"]];
 const SEARCHES = ["a", "INV", "10", " northline ", "card", "18.00", "draft invoice", "reversal of", "%", "gas_", "1,2"];
 
 /** What can be read of the books besides the part that matters now. */
@@ -150,6 +152,7 @@ function reading(books: Books, rows: readonly Row[]) {
       const { documents, ...aging } = agingOf(books, side, on);
       return { ...aging, ...(unexplained({ ...aging, documents }) === 0 ? { documents } : {}) };
     })),
+    statements: books.customers.flatMap(({ id }) => ACCOUNT_DAYS.map(([from, to]) => statementOf(books, id, from, to, TODAY))),
     vendorTotals: [2025, 2026, 2027].map((year) => vendorTotalsOf(books, year)),
     vendorPayments: books.vendors.map(({ id }) => ({ vendorId: id, payments: vendorPaymentsOf(books, id, 2026) })),
     searches: SEARCHES.map((text) => ({ text, rows: idsIn(searchBooks(books, text), rows) })),

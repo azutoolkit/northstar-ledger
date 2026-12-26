@@ -14,9 +14,14 @@ module Northstar
       rows(:customer_mails).where(invoice_id: document.invoice_id, request_id: document.request_id).order(position: :desc).all(as: CustomerMail)
     end
 
+    # The statements a customer was sent.
+    def statement_mails(customer_id : String) : Array(CustomerMail)
+      rows(:customer_mails).where(customer_id: customer_id).order(position: :desc).limit(20).all(as: CustomerMail)
+    end
+
     def add_customer_mail(mail : CustomerMail) : Nil
       DATABASE.insert.into(:customer_mails).values(
-        org_id: org_id, id: mail.id, invoice_id: mail.invoice_id, request_id: mail.request_id, email: mail.email, message: mail.message,
+        org_id: org_id, id: mail.id, invoice_id: mail.invoice_id, request_id: mail.request_id, customer_id: mail.customer_id, from_date: mail.from_date, to_date: mail.to_date, email: mail.email, message: mail.message,
         sent_by: mail.sent_by, asked_at: mail.asked_at, status: mail.status,
       ).commit
     end

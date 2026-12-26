@@ -1,4 +1,5 @@
 import type { Aging, AgingSide } from "@/ledger/aging";
+import type { CustomerStatement } from "@/ledger/customer-statement";
 import type { MonthActivity } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
@@ -11,7 +12,7 @@ import type { SpanTotals } from "@/ledger/statements";
 import type { VendorPayment, VendorTotals } from "@/ledger/vendor-tax";
 import { EMPTY, type Ref } from "@/ledger/working-set";
 import { OURS, SignedOut, errorIn } from "./server";
-import { type Delivery, type LedgerClient, Refused, type Request, type SalesDocument, type SalesDocumentRead, type SalesDocuments, type SentDocument, type StatementImported, Unreachable, type WorkClient } from "./client";
+import { type Delivery, type LedgerClient, Refused, type Request, type SalesDocument, type SalesDocumentRead, type SalesDocuments, type SentDocument, type StatementImported, type StatementOf, Unreachable, type WorkClient } from "./client";
 
 export interface Call {
   readonly method: "POST" | "PUT" | "DELETE";
@@ -145,6 +146,7 @@ function invoiceCall(command: InvoiceCommand): Call {
   }
 }
 
+const accountOf = ({ customerId, from, to }: StatementOf, part = ""): string => `/v1/customers/${segment(customerId)}/statement${part}?${new URLSearchParams({ from, to })}`;
 const placeOf = ({ kind, id }: SentDocument): string => `/v1/${kind === "invoice" ? "invoices" : "deposit-requests"}/${segment(id)}`;
 
 const PATHS = { journal: "entries", bills: "bills", invoices: "invoices", bankLines: "bank-lines", proposals: "proposals", vendorCredits: "vendor-credits", deposits: "deposits", depositRequests: "deposit-requests" } as const satisfies Record<Ref["list"], string>;
@@ -240,11 +242,11 @@ export class HttpLedgerClient implements LedgerClient {
     sendDocument: async ({ key, actorId, document, email, message }) =>
       (await (await this.command(actorId, key, "POST", `${placeOf(document)}/send`, { email, message })).json()) as Delivery,
     renewLink: async ({ key, actorId, document }) => (await (await this.command(actorId, key, "POST", `${placeOf(document)}/link`, {})).json()) as Delivery,
-    documentPdf: async (readerId, document) => {
-      const response = await this.send(readerId, "GET", `${placeOf(document)}/pdf`);
-      if (!response.ok) throw await refusalIn(response);
-      return response.blob();
-    },
+    documentPdf: (readerId, document) => this.pdf(readerId, `${placeOf(document)}/pdf`),
+    statementDelivery: async (readerId, customerId) => (await this.read(readerId, `/v1/customers/${segment(customerId)}/statement/delivery`)) as Delivery,
+    sendStatement: async ({ key, actorId, customerId, from, to, email, message }) =>
+      (await (await this.command(actorId, key, "POST", `/v1/customers/${segment(customerId)}/statement/send`, { from, to, email, message })).json()) as Delivery,
+    statementPdf: (readerId, statement) => this.pdf(readerId, accountOf(statement, "/pdf")),
     explainPlaid: async ({ key, actorId, amount, account }) => void (await this.command(actorId, key, "POST", "/v1/plaid-money/explain", { amount, account })),
     enterAccount: async ({ key, actorId, vendorId, details }) => void (await this.command(actorId, key, "POST", `/v1/vendors/${segment(vendorId)}/account`, details)),
     confirmAccount: async ({ key, actorId, vendorId, accountId, routing, number }) =>
@@ -280,6 +282,16 @@ export class HttpLedgerClient implements LedgerClient {
 
   async totals(readerId: string, from: IsoDate, to: IsoDate): Promise<SpanTotals> {
     return (await this.read(readerId, `/v1/totals?${new URLSearchParams({ from, to })}`)) as SpanTotals;
+  }
+
+  private async pdf(readerId: string, path: string): Promise<Blob> {
+    const response = await this.send(readerId, "GET", path);
+    if (!response.ok) throw await refusalIn(response);
+    return response.blob();
+  }
+
+  async customerStatement(readerId: string, statement: StatementOf): Promise<CustomerStatement> {
+    return (await this.read(readerId, accountOf(statement))) as CustomerStatement;
   }
 
   async aging(readerId: string, side: AgingSide, on: IsoDate): Promise<Aging> {

@@ -1,4 +1,5 @@
 import { type Aging, type AgingSide, agingOf } from "@/ledger/aging";
+import { type CustomerStatement, statementOf } from "@/ledger/customer-statement";
 import { type MonthActivity, activityOf } from "@/ledger/activity";
 import type { Books, Slice } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
@@ -9,7 +10,7 @@ import { searchBooks } from "@/ledger/search";
 import { type SpanTotals, totalsOf } from "@/ledger/statements";
 import { type VendorPayment, type VendorTotals, vendorPaymentsOf, vendorTotalsOf } from "@/ledger/vendor-tax";
 import { type Ref, closureOf, workingSet } from "@/ledger/working-set";
-import { Refused, type Request, type SampleClient, Unreachable } from "./client";
+import { Refused, type Request, type SampleClient, type StatementOf, Unreachable } from "./client";
 import { NOW, TODAY } from "./clock";
 import { sampleFile } from "./sample-file";
 import { sampleBooks } from "./seed";
@@ -76,6 +77,11 @@ export class MockLedgerClient implements SampleClient {
   async aging(_readerId: string, side: AgingSide, on: IsoDate): Promise<Aging> {
     await this.arrive();
     return agingOf(this.read().books, side, on);
+  }
+
+  async customerStatement(_readerId: string, { customerId, from, to }: StatementOf): Promise<CustomerStatement> {
+    await this.arrive();
+    return statementOf(this.read().books, customerId, from, to, TODAY);
   }
 
   async vendorTotals(_readerId: string, year: number): Promise<VendorTotals> {

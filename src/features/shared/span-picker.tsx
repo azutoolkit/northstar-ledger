@@ -16,10 +16,16 @@ const KINDS = [
   { value: "days", label: "Dates" },
 ] as const satisfies readonly { readonly value: SpanKind; readonly label: string }[];
 
-export function SpanPicker({ span }: { readonly span: Span }) {
+interface SpanPickerProps {
+  readonly span: Span;
+  /** The page whose address says which days it is about. */
+  readonly page: string;
+}
+
+export function SpanPicker({ span, page }: SpanPickerProps) {
   const router = useRouter();
   const [isTyping, setIsTyping] = useState(false);
-  const go = (next: Span) => router.replace(`/reports?period=${spanKey(next)}`, { scroll: false });
+  const go = (next: Span) => router.replace(`${page}?period=${spanKey(next)}`, { scroll: false });
   const kind = isTyping ? "days" : span.kind;
   const choose = (next: SpanKind) => {
     setIsTyping(next === "days");

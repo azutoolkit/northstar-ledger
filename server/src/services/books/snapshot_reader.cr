@@ -69,6 +69,10 @@ module Northstar
       consistently { AgingReport.read(org_id, side, on) }
     end
 
+    def customer_statement(org_id : Int64, customer_id : String, from : Day, to : Day) : CustomerStatement
+      consistently { CustomerAccount.read(Books.view(org_id, &.itself), customer_id, from, to) }
+    end
+
     def vendor_totals(org_id : Int64, year : Int32) : VendorTotals
       consistently { VendorPaid.totals(org_id, year) }
     end

@@ -36,6 +36,9 @@ module Northstar
       text :id
       text :invoice_id, null: true
       text :request_id, null: true
+      text :customer_id, null: true
+      date :from_date, null: true
+      date :to_date, null: true
       text :email
       text :message, null: true
       text :sent_by

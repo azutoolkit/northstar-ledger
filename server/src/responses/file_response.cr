@@ -3,8 +3,8 @@ module Northstar
   struct FileResponse
     include Azu::Response
 
-    # What a browser has to know of an invoice or a deposit request as a PDF.
-    def self.describe_pdf(response : HTTP::Server::Response, paper : Paper) : Nil
+    # What a browser has to know of what a customer gets as a PDF.
+    def self.describe_pdf(response : HTTP::Server::Response, paper : Paper | StatementPaper) : Nil
       response.content_type = "application/pdf"
       response.headers["Cache-Control"] = "private, no-store"
       response.headers["X-Content-Type-Options"] = "nosniff"

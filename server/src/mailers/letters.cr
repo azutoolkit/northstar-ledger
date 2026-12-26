@@ -16,6 +16,7 @@ module Northstar
       when "overdue"      then overdue(input["invoiceId"].as_s, input["step"].as_i)
       when "waiting"      then waiting(input["personId"].as_s)
       when "invoice"      then sent(input["mailId"].as_s)
+      when "statement"    then statement(input["mailId"].as_s)
       when "link"         then link(input["personId"].as_s)
       when "reconnect"    then reconnect(input["personId"].as_s, input["service"].as_s)
       when "unpaid"       then unpaid(input["personId"].as_s, input["runId"].as_s, input["billId"].as_s)
@@ -59,6 +60,14 @@ module Northstar
       paper = Paper.of(@books, document)
       return if paper.state.void?
       InvoiceLetter.new(paper, PrivateLinks.new(@books).link(mail.document), mail, @books.logo).message(reply_to: person(mail.sent_by).try(&.email))
+    end
+
+    private def statement(mail_id : String) : Azu::Mail::Message?
+      mail = @books.customer_mail(mail_id) || return
+      customer_id, from, to = mail.customer_id, mail.from_date, mail.to_date
+      return unless customer_id && from && to
+      paper = StatementPaper.of(@books, Books::CustomerAccount.read(@books, customer_id, from, to))
+      StatementLetter.new(paper, mail, @books.logo).message(reply_to: person(mail.sent_by).try(&.email))
     end
 
     # Whoever prepared the invoice, or an owner once they have left.

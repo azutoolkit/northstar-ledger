@@ -1,17 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { type CustomerMail, type SentDocument, useDelivery } from "@/data/use-delivery";
+import { type SentDocument, useDelivery } from "@/data/use-delivery";
 import { useWork } from "@/data/use-work";
-import { type Books, personName } from "@/ledger/books";
+import type { Books } from "@/ledger/books";
 import { Section } from "@/features/shared/facts";
-import { dateTime } from "@/features/shared/format";
 import { Button } from "@/ui/button";
-import { cx } from "@/ui/cx";
 import { saveFile } from "@/ui/save-file";
 import { useToasts } from "@/ui/toast";
-
-const STATUS = { WAITING: "On its way", SENT: "Sent", REFUSED: "Could not be sent" } as const satisfies Record<CustomerMail["status"], string>;
+import { MailList } from "./mail-list";
 
 interface DeliverySectionProps {
   readonly books: Books;
@@ -51,17 +48,7 @@ export function DeliverySection({ books, document, fileName }: DeliverySectionPr
       {isFailed && <p className="text-muted">This did not load. <button type="button" onClick={reload} className="text-ink underline underline-offset-3">Try again</button></p>}
       {delivery && (
         <>
-          {delivery.mails.length === 0 && <p className="text-muted">Not by email yet.</p>}
-          <ul className="space-y-2.5">
-            {delivery.mails.map((mail) => (
-              <li key={mail.id}>
-                <p className="wrap-anywhere">{mail.email}</p>
-                <p className={cx(mail.status === "REFUSED" ? "text-stop" : "text-muted")}>
-                  {STATUS[mail.status]}, {dateTime(mail.askedAt)}, by {personName(books, mail.sentBy)}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <MailList books={books} mails={delivery.mails} />
           <div className="mt-4 flex flex-wrap gap-2">
             <Button disabled={isBusy} onClick={() => void busily(async () => saveFile(await pdf(), `${fileName}.pdf`))}>Download PDF</Button>
             {link && <Button onClick={() => void busily(() => copy(link, "Link copied"))}>Copy link</Button>}

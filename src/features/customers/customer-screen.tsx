@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { today } from "@/data/clock";
@@ -24,6 +25,7 @@ import { DocumentRow } from "@/features/shared/document-row";
 import { Facts } from "@/features/shared/facts";
 import { mediumDate } from "@/features/shared/format";
 import { Group } from "@/features/shared/group";
+import { BUTTON_LINK } from "@/features/shared/link-style";
 import { Missing } from "@/features/shared/missing";
 import { More } from "@/features/shared/more";
 import { owedByCustomers, owingOf } from "@/features/shared/owing";
@@ -69,13 +71,15 @@ export function CustomerScreen({ id }: { readonly id: string }) {
   const { open } = item;
   // The same action as everywhere, but here it is known who the invoice is for.
   useActions(useMemo<readonly Action[]>(() => (isBillable ? [{ id: "new-invoice", label: "New invoice", shortcut: "N", group: "Here", run: () => open(NEW_INVOICE) }, { id: "new-repeating", label: "New repeating invoice", group: "Here", run: () => open(NEW_REPEATING, "repeating") }, { id: "new-request", label: "Ask for a deposit", group: "Here", run: () => open(NEW_REQUEST, "request") }] : []), [isBillable, open]));
+  const statement = customer && <Link href={`/customers/${encodeURIComponent(customer.id)}/statement`} className={BUTTON_LINK}>Statement</Link>;
   return (
     <Page
       title={customer?.name ?? "Customer"}
       from={LIST}
       aside={
-        isBillable && (
+        !isBillable ? statement : (
           <div className="flex flex-wrap justify-end gap-2">
+            {statement}
             <Button onClick={() => open(NEW_REQUEST, "request")}>Ask for a deposit</Button>
             <Button onClick={() => open(NEW_REPEATING, "repeating")}>Repeat an invoice</Button>
             <Button shortcut="N" onClick={() => open(NEW_INVOICE)}>
