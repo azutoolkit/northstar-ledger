@@ -2,6 +2,7 @@ import { type AccountCode, directAccounts, findAccount, whyNot } from "./account
 import { type Books, findById } from "./books";
 import { dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
+import { payable } from "./deposit-requests";
 import { keep, payBack, refundable, refundedWith, removableDeposit, withoutDeposit, withoutPayBack } from "./deposits";
 import { amountCredited, invoiceTotal, returnLines } from "./invoices";
 import { type JournalEntry, type JournalLine, credit, debit, post, reversedLines } from "./journal";
@@ -75,12 +76,23 @@ function asDeposit(books: Books, { amount, depositId, on }: Movement, customerId
   return allowed.ok ? ok([debit("2300", size), credit("1030", size)]) : allowed;
 }
 
-/** The deposit it became, or without what it gave back. */
+/** What gives this money back, now gives this deposit back, or none. */
+const givingBack = (books: Books, movementId: string, depositId: string | undefined): Books => ({
+  ...books,
+  movements: books.movements.map((movement) => {
+    if (movement.paymentId !== movementId) return movement;
+    const { depositId: _before, ...rest } = movement;
+    return { ...rest, ...(depositId === undefined ? {} : { depositId }) };
+  }),
+});
+
+/** The deposit it became, or without what it gave back. The request it was meant for is paid, if it is still open. */
 function withDeposit(books: Books, movement: Movement, customerId: string | undefined, entry: JournalEntry): { readonly books: Books; readonly depositId?: string } {
-  const { id, amount, depositId, revision } = movement;
+  const { id, amount, depositId, requestId, revision } = movement;
   if (amount < 0) return depositId === undefined ? { books } : { books: payBack(books, depositId, cents(-amount), { movementId: id }, revision, entry), depositId };
-  const kept = keep(books, customerId ?? "", amount, { movementId: id }, revision, entry);
-  return { books: kept.books, depositId: kept.deposit.id };
+  const pays = requestId !== undefined && payable(books, requestId, customerId ?? "", amount).ok;
+  const kept = keep(books, customerId ?? "", amount, { movementId: id }, revision, entry, pays ? requestId : undefined);
+  return { books: givingBack(kept.books, id, kept.deposit.id), depositId: kept.deposit.id };
 }
 
 const linesFor = (books: Books, movement: Movement, how: MovementReason, context: Context): Result<readonly JournalLine[]> => {
@@ -151,7 +163,7 @@ function reopenMovement(books: Books, command: Extract<MovementCommand, { type: 
   const after = withoutPayBack({ ...books, ...posted.value.ledger }, entry.id);
   // What it became is no more, but what it gives back it still gives back.
   const { depositId: _became, ...rest } = movement;
-  return finish(kept ? withoutDeposit(after, kept) : after, command.type, { ...(kept ? rest : movement), revision: movement.revision + 1 }, posted.value.entry);
+  return finish(kept ? givingBack(withoutDeposit(after, kept), movement.id, undefined) : after, command.type, { ...(kept ? rest : movement), revision: movement.revision + 1 }, posted.value.entry);
 }
 
 export const applyMovementCommand = (books: Books, command: MovementCommand, context: Context): Result<Applied> =>

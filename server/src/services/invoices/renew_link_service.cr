@@ -1,14 +1,14 @@
-require "./delivering"
+require "./finalized"
 
 module Northstar
   # Makes a link. Any earlier one of this invoice stops working.
   class Invoices::RenewLinkService
     include CommandService
-    include Invoices::Delivering
+    include Delivering
+    include Invoices::Finalized
 
-    def call(invoice_id : String) : Invoices::DeliveryResponse
-      links.issue(finalized(invoice_id).id)
-      delivery(invoice_id)
+    def call(id : String) : DeliveryResponse
+      renew(finalized(id))
     end
   end
 end

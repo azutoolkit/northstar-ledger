@@ -6,6 +6,7 @@ import { type AccountCode, findAccount } from "@/ledger/accounts";
 import { type BankLine, type BankMatch, type ClearingItem, counterpartOf, oppositeOf, shortfallOf, sideOf, sizeOf, waitingItems } from "@/ledger/bank";
 import type { Books } from "@/ledger/books";
 import { combinedLines } from "@/ledger/journal";
+import { openRequests } from "@/ledger/deposit-requests";
 import { allocate, isPlausibleFee, openCreditsFor, openDepositsFor, openDocuments, paying, payingBack, refunding, returnable, suggestMatch } from "@/ledger/matching";
 import { type Cents, ZERO, subtract, sumBy } from "@/ledger/money";
 import { waitingPayouts } from "@/ledger/payouts";
@@ -54,6 +55,8 @@ export function useMatchDraft(books: Books, line: BankLine) {
   const deposits = useMemo(() => openDepositsFor(books, line), [books, line]);
   const [depositIds, setDepositIds] = useState<readonly string[]>([]);
   const [depositor, setDepositor] = useState("");
+  /** Undefined until somebody chooses: then it is the request that fits. */
+  const [askedId, setAskedId] = useState<string>();
   const [account, setAccount] = useState<AccountCode | "">(suggested?.kind === "account" ? suggested.account : "");
   const [acceptFee, setAcceptFee] = useState(suggested?.kind === "clearing" && suggested.acceptFee);
 
@@ -62,7 +65,10 @@ export function useMatchDraft(books: Books, line: BankLine) {
 
   /** What comes in for no invoice, and may be kept for a customer. */
   const rest = sideOf(line) === "in" ? subtract(sizeOf(line), sumBy(allocations, ({ amount }) => amount)) : ZERO;
-  const kept = rest > 0 && depositor !== "" ? { customerId: depositor, amount: rest } : undefined;
+  /** What this customer was asked for, where it is this amount. */
+  const requests = rest > 0 && depositor !== "" ? openRequests(books, depositor).filter(({ amount }) => amount === rest) : [];
+  const requestId = askedId === undefined || (askedId !== "" && !requests.some(({ id }) => id === askedId)) ? (requests[0]?.id ?? "") : askedId;
+  const kept = rest > 0 && depositor !== "" ? { customerId: depositor, amount: rest, ...(requestId === "" ? {} : { requestId }) } : undefined;
   const paidBack = allocate(deposits.filter(({ id }) => depositIds.includes(id)), sizeOf(line));
 
   const refunds = allocate(credits.filter(({ id }) => creditIds.includes(id)), sizeOf(line));
@@ -84,7 +90,11 @@ export function useMatchDraft(books: Books, line: BankLine) {
   const entries = result?.ok && result.value.kind === "bank" ? result.value.entries : [];
 
   return {
-    kind, setKind, counterpart, items, payouts, payoutId, setPayoutId, returns, returnedId, setReturnedId, documents, allocations, credits, refunds, creditIds, deposits, paidBack, depositIds, rest, depositor, setDepositor, itemIds, documentIds, account, acceptFee, setAcceptFee,
+    kind, setKind, counterpart, items, payouts, payoutId, setPayoutId, returns, returnedId, setReturnedId, documents, allocations, credits, refunds, creditIds, deposits, paidBack, depositIds, rest, depositor, requests, requestId, setRequestId: setAskedId, itemIds, documentIds, account, acceptFee, setAcceptFee,
+    setDepositor: (customerId: string) => {
+      setDepositor(customerId);
+      setAskedId(undefined);
+    },
     toggleItem: (id: string) => setItemIds(toggled(itemIds, id)),
     toggleDocument: (id: string) => setDocumentIds(toggled(documentIds, id)),
     toggleCredit: (id: string) => setCreditIds(toggled(creditIds, id)),

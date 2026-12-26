@@ -6,11 +6,14 @@ import { useCallback, useMemo, useState } from "react";
 import { today } from "@/data/clock";
 import { useHistory, useLedger, useOpened } from "@/data/use-ledger";
 import { type Books, findById } from "@/ledger/books";
+import { requestLabel } from "@/ledger/deposit-requests";
 import { depositLeft } from "@/ledger/deposits";
 import { type History, rowsOf } from "@/ledger/history";
 import { type Customer, invoiceDue, invoiceLabel, invoiceTotal } from "@/ledger/invoices";
 import { type Action, useActions } from "@/features/command/actions";
 import { DepositDetails, depositStatus } from "@/features/deposits/deposit-details";
+import { NEW_REQUEST, NewRequest } from "@/features/deposits/new-request";
+import { RequestDetails, requestStatus } from "@/features/deposits/request-details";
 import { InvoiceDetails } from "@/features/invoices/invoice-details";
 import { InvoiceStatusText } from "@/features/invoices/invoice-status";
 import { NEW_INVOICE } from "@/features/invoices/use-invoice-draft";
@@ -31,34 +34,49 @@ import { Drawer } from "@/ui/sheet";
 import { EmptyState } from "@/ui/states";
 import { CustomerTerms } from "./customer-terms";
 
-type ItemName = "invoice" | "deposit";
-type Shown = "invoices" | "deposits";
+type ItemName = "invoice" | "deposit" | "request";
+type Shown = "invoices" | "deposits" | "depositRequests";
 
 const SHOWN = [
   { value: "invoices", label: "Invoices" },
   { value: "deposits", label: "Deposits" },
+  { value: "depositRequests", label: "Requests" },
 ] as const satisfies readonly { value: Shown; label: string }[];
+
+const ITEM_OF = { invoices: "invoice", deposits: "deposit", depositRequests: "request" } as const satisfies Record<Shown, ItemName>;
+const LIST_OF = { invoice: "invoices", deposit: "deposits", request: "depositRequests" } as const satisfies Record<ItemName, Shown>;
+
+const TITLES = { invoices: "Invoices", deposits: "Deposits", depositRequests: "Deposit requests" } as const satisfies Record<Shown, string>;
+
+const NOTHING = {
+  invoices: "No invoices yet.",
+  deposits: "No deposits yet. Match money that came in under Bank, and keep what is for no invoice.",
+  depositRequests: "Nothing was asked for ahead yet.",
+} as const satisfies Record<Shown, string>;
 
 const LIST = { href: "/customers", label: "Customers" } as const;
 
 export function CustomerScreen({ id }: { readonly id: string }) {
   const { books, mayChange } = useLedger();
-  const item = useOpenItem<ItemName>("invoice", "deposit");
+  const item = useOpenItem<ItemName>("invoice", "deposit", "request");
   const customer = books && findById(books.customers, id);
   const isBillable = mayChange && customer !== undefined;
   const { open } = item;
   // The same action as everywhere, but here it is known who the invoice is for.
-  useActions(useMemo<readonly Action[]>(() => (isBillable ? [{ id: "new-invoice", label: "New invoice", shortcut: "N", group: "Here", run: () => open(NEW_INVOICE) }] : []), [isBillable, open]));
+  useActions(useMemo<readonly Action[]>(() => (isBillable ? [{ id: "new-invoice", label: "New invoice", shortcut: "N", group: "Here", run: () => open(NEW_INVOICE) }, { id: "new-request", label: "Ask for a deposit", group: "Here", run: () => open(NEW_REQUEST, "request") }] : []), [isBillable, open]));
   return (
     <Page
       title={customer?.name ?? "Customer"}
       from={LIST}
       aside={
         isBillable && (
-          <Button shortcut="N" onClick={() => open(NEW_INVOICE)}>
-            <Plus aria-hidden className="size-4" />
-            New invoice
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button onClick={() => open(NEW_REQUEST, "request")}>Ask for a deposit</Button>
+            <Button shortcut="N" onClick={() => open(NEW_INVOICE)}>
+              <Plus aria-hidden className="size-4" />
+              New invoice
+            </Button>
+          </div>
         )
       }
     >
@@ -104,23 +122,21 @@ function Details({ books, customer, item }: DetailsProps) {
 function Documents({ books, customer, item: { name, id: openId, open, close } }: DetailsProps) {
   const router = useRouter();
   const [shown, setShown] = useState<Shown>("invoices");
-  // Following a link to a deposit shows it in its own list.
-  if (name === "deposit" && shown !== "deposits") setShown("deposits");
+  // Following a link to a deposit or a request shows it in its own list.
+  if (name && name !== "invoice" && shown !== LIST_OF[name]) setShown(LIST_OF[name]);
   const history = useMemo((): Extract<History, { list: Shown }> => ({ list: shown, customerId: customer.id }), [shown, customer.id]);
   const past = useHistory(history);
   const invoices = useMemo(() => (history.list === "invoices" && past.hasArrived ? rowsOf(books, history, past.end) : []), [books, history, past.hasArrived, past.end]);
   const deposits = useMemo(() => (history.list === "deposits" && past.hasArrived ? rowsOf(books, history, past.end) : []), [books, history, past.hasArrived, past.end]);
-  const ids = useMemo(() => [...invoices, ...deposits].map(({ id }) => id), [invoices, deposits]);
-  const openRow = useCallback((id: string) => open(id, shown === "invoices" ? "invoice" : "deposit"), [open, shown]);
+  const requests = useMemo(() => (history.list === "depositRequests" && past.hasArrived ? rowsOf(books, history, past.end) : []), [books, history, past.hasArrived, past.end]);
+  const ids = useMemo(() => [...invoices, ...deposits, ...requests].map(({ id }) => id), [invoices, deposits, requests]);
+  const openRow = useCallback((id: string) => open(id, ITEM_OF[shown]), [open, shown]);
   const { register, remember, restore, actions } = useRowFocus(ids, openId ? openRow : undefined);
   useActions(actions);
-  const depositId = name === "deposit" ? openId : null;
-  const state = useOpened("deposits", depositId);
-  const deposit = depositId ? findById(books.deposits, depositId) : undefined;
   return (
-    <Group title={shown === "invoices" ? "Invoices" : "Deposits"} aside={<Segmented label="Show" value={shown} options={SHOWN} onChange={setShown} />}>
+    <Group title={TITLES[shown]} aside={<Segmented label="Show" value={shown} options={SHOWN} onChange={setShown} />}>
       {past.hasArrived && ids.length === 0 && (
-        <p className="px-3 text-muted">{shown === "invoices" ? "No invoices yet." : "No deposits yet. Match money that came in under Bank, and keep what is for no invoice."}</p>
+        <p className="px-3 text-muted">{NOTHING[shown]}</p>
       )}
       <ul>
         {invoices.map((invoice) => (
@@ -153,13 +169,40 @@ function Documents({ books, customer, item: { name, id: openId, open, close } }:
             />
           </li>
         ))}
+        {requests.map((one) => (
+          <li key={one.id} className="border-b last:border-b-0">
+            <DocumentRow
+              ref={register(one.id)}
+              title={requestLabel(one)}
+              detail={one.description}
+              amount={one.amount}
+              status={<span className="text-muted">{requestStatus(one)}</span>}
+              voided={one.withdrawn}
+              isOpen={openId === one.id}
+              onOpen={() => openRow(one.id)}
+              onFocus={() => remember(one.id)}
+            />
+          </li>
+        ))}
       </ul>
       <More past={past} />
       <Drawer open={openId !== null} onClose={close} onClosed={restore}>
-        {deposit && <DepositDetails key={`${deposit.id}-${deposit.revision}`} books={books} deposit={deposit} />}
-        {depositId && !deposit && <Missing state={state} title="This deposit does not exist" />}
-        {openId && !depositId && <InvoiceDetails books={books} id={openId} customerId={customer.id} onDone={close} onOpenFile={(documentId) => router.push(`/invoices?contract=${encodeURIComponent(documentId)}`)} />}
+        {openId && name === "deposit" && <OpenDeposit books={books} id={openId} />}
+        {openId && name === "request" && (openId === NEW_REQUEST ? <NewRequest customer={customer} onMade={(id) => open(id, "request")} onCancel={close} /> : <OpenRequest books={books} id={openId} />)}
+        {openId && name === "invoice" && <InvoiceDetails books={books} id={openId} customerId={customer.id} onDone={close} onOpenFile={(documentId) => router.push(`/invoices?contract=${encodeURIComponent(documentId)}`)} />}
       </Drawer>
     </Group>
   );
+}
+
+function OpenDeposit({ books, id }: { readonly books: Books; readonly id: string }) {
+  const state = useOpened("deposits", id);
+  const deposit = findById(books.deposits, id);
+  return deposit ? <DepositDetails key={`${id}-${deposit.revision}`} books={books} deposit={deposit} /> : <Missing state={state} title="This deposit does not exist" />;
+}
+
+function OpenRequest({ books, id }: { readonly books: Books; readonly id: string }) {
+  const state = useOpened("depositRequests", id);
+  const request = findById(books.depositRequests, id);
+  return request ? <RequestDetails key={`${id}-${request.revision}`} books={books} request={request} /> : <Missing state={state} title="This deposit request does not exist" />;
 }

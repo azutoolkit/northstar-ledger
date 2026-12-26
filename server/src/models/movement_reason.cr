@@ -17,6 +17,9 @@ module Northstar
     getter kind : String = "deposit"
     @[JSON::Field(key: "customerId")]
     getter customer_id : String?
+
+    def initialize(@customer_id)
+    end
   end
 
   # Anything else that has an account of its own.

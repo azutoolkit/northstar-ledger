@@ -7,13 +7,18 @@ module Northstar
       id || Northstar.refuse("invalid_input", "Choose whose deposit this is.")
     end
 
-    private def keep(customer_id : String, amount : Cents, entry : JournalEntry, from : BankLine | Movement) : Deposit
+    private def keep(customer_id : String, amount : Cents, entry : JournalEntry, from : BankLine | Movement, pays : DepositRequest? = nil) : Deposit
       deposit = Deposit.new(
         id: "deposit-#{from.id}-r#{from.revision}", customer_id: customer_id, on: entry.posting_date, amount: amount,
         line_id: from.is_a?(BankLine) ? from.id : nil, movement_id: from.is_a?(Movement) ? from.id : nil,
         entry_id: entry.id, voided: false, revision: 1,
       )
       @books.add_deposit(deposit)
+      if pays
+        paid = pays.copy_with(deposit_id: deposit.id, revision: pays.revision + 1)
+        @books.save_deposit_request(paid)
+        CheckoutWatching.look_again(@books, paid)
+      end
       deposit
     end
 
@@ -24,6 +29,8 @@ module Northstar
     end
 
     private def remove(deposit : Deposit) : Nil
+      # Then nobody has paid the request either.
+      @books.request_paid_by(deposit).try { |request| @books.save_deposit_request(request.copy_with(deposit_id: nil, revision: request.revision + 1)) }
       @books.save_deposit(deposit.copy_with(voided: true, revision: deposit.revision + 1))
     end
 

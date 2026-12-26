@@ -6,9 +6,9 @@ module Northstar
     end
 
     # Those that have not come to an end.
-    def open_checkouts(invoice_id : String? = nil, service : String? = nil) : Array(Checkout)
+    def open_checkouts(document : SentDocument? = nil, service : String? = nil) : Array(Checkout)
       open = ordered(:checkouts).where(status: [CheckoutStatus::STARTING, CheckoutStatus::OPEN, CheckoutStatus::PENDING].map(&.to_s))
-      open = open.where(invoice_id: invoice_id) if invoice_id
+      open = open.where(invoice_id: document.invoice_id, request_id: document.request_id) if document
       open = open.where(service: service) if service
       open.all(as: Checkout)
     end
@@ -20,7 +20,7 @@ module Northstar
 
     def add_checkout(checkout : Checkout) : Nil
       DATABASE.insert.into(:checkouts).values(
-        org_id: org_id, id: checkout.id, invoice_id: checkout.invoice_id, service: checkout.service, amount_cents: checkout.amount,
+        org_id: org_id, id: checkout.id, invoice_id: checkout.invoice_id, request_id: checkout.request_id, service: checkout.service, amount_cents: checkout.amount,
         status: checkout.status.to_s, outside_id: checkout.outside_id, link_id: checkout.link_id, address: checkout.address,
         started_at: checkout.started_at,
       ).commit

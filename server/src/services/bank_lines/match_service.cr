@@ -135,8 +135,9 @@ module Northstar
       Northstar.refuse("invalid_input", "Money going out does not pay an invoice.") unless line.inward?
       check_choices(allocations.map(&.invoice_id), "The same invoice is chosen twice.")
       deposit.try { |kept| check_customer(kept.customer_id) }
+      request = deposit.try { |kept| payable(kept) }
       check_amounts(line, [deposit.try(&.amount), *allocations.map(&.amount)].compact)
-      pay(line, allocations, deposit) do |allocation|
+      pay(line, allocations, deposit, request) do |allocation|
         invoice = @books.invoice(allocation.invoice_id) || Northstar.refuse("not_found", "One of these invoices does not exist.")
         paid = Invoices::RecordPaymentService.new(@books, @actor_id, @now).call(invoice.id, invoice.revision, allocation.amount, booked_on(line))
         {paid.entry, CreatedPayment.new(invoice_id: invoice.id, payment_id: paid.invoice.payments.last.id)}
@@ -154,7 +155,7 @@ module Northstar
       end
     end
 
-    private def pay(line : BankLine, allocations : Array(T), deposit : KeptDeposit? = nil, & : T -> {JournalEntry?, CreatedPayment}) : Explained forall T
+    private def pay(line : BankLine, allocations : Array(T), deposit : KeptDeposit? = nil, request : DepositRequest? = nil, & : T -> {JournalEntry?, CreatedPayment}) : Explained forall T
       entries = [] of JournalEntry
       created = allocations.map do |allocation|
         entry, payment = yield allocation
@@ -162,18 +163,28 @@ module Northstar
         payment
       end
       paid = created.map(&.payment_id)
-      entries << (deposit ? settle_and_keep(line, paid, deposit) : settle(line, paid, accept_fee: false))
+      entries << (deposit ? settle_and_keep(line, paid, deposit, request) : settle(line, paid, accept_fee: false))
       Explained.new(entries, created)
     end
 
+    # A request is paid in whole, or it stays open.
+    private def payable(deposit : KeptDeposit) : DepositRequest?
+      id = deposit.request_id || return
+      request = @books.deposit_request(id) || Northstar.refuse("not_found", "This deposit request does not exist.")
+      Northstar.refuse("wrong_state", "This deposit request is not open.") unless request.open?
+      Northstar.refuse("invalid_input", "This deposit request is for another customer.") if request.customer_id != deposit.customer_id
+      return request if request.amount == deposit.amount
+      Northstar.refuse("unbalanced", "This request is for #{Money.format(request.amount)}. Keep the money without it, then withdraw the request.")
+    end
+
     # What paid no invoice stays with the company, and is owed to the customer.
-    private def settle_and_keep(line : BankLine, payment_ids : Array(String), deposit : KeptDeposit) : JournalEntry
+    private def settle_and_keep(line : BankLine, payment_ids : Array(String), deposit : KeptDeposit, request : DepositRequest?) : JournalEntry
       paid = line.size - deposit.amount
       lines = [JournalLine.debit("1010", line.size)]
       lines << JournalLine.credit("1030", paid) if paid > 0
       entry = post(line, SourceType::SETTLEMENT, lines << JournalLine.credit("2300", deposit.amount))
       @books.settle(@books.clearing_items(payment_ids), line) unless payment_ids.empty?
-      keep(deposit.customer_id, deposit.amount, entry, from: line)
+      keep(deposit.customer_id, deposit.amount, entry, from: line, pays: request)
       entry
     end
 

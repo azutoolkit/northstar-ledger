@@ -7,7 +7,8 @@ module Northstar
 
   value DepositAllocation, deposit_id : String, amount : Cents
 
-  value KeptDeposit, customer_id : String, amount : Cents
+  # What is for no invoice, and the deposit request it pays, if there was one.
+  value KeptDeposit, customer_id : String, amount : Cents, request_id : String? = nil
 
   # What a bank line turned out to be.
   abstract struct BankMatch

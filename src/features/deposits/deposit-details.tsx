@@ -11,6 +11,7 @@ import { longDate, shortDate } from "@/features/shared/format";
 import { linkStyle } from "@/features/shared/link-style";
 import { Money } from "@/features/shared/money";
 import { DrawerLayout } from "@/ui/sheet";
+import { RequestLink } from "./deposit-link";
 import { InvoicesOfDeposit } from "./use-deposit";
 
 export function depositStatus(deposit: Deposit): string {
@@ -30,6 +31,7 @@ function Place({ books, lineId, movementId }: { readonly books: Books; readonly 
 
 export function DepositDetails({ books, deposit }: { readonly books: Books; readonly deposit: Deposit }) {
   const left = depositLeft(deposit);
+  const request = books.depositRequests.find(({ depositId }) => depositId === deposit.id);
   const made = new Set([deposit.entryId, ...deposit.uses.map(({ entryId }) => entryId), ...deposit.refunds.map(({ entryId }) => entryId)]);
   return (
     <DrawerLayout title={customerName(books, deposit.customerId)} subtitle={`Deposit of ${longDate(deposit.on)}`}>
@@ -40,6 +42,7 @@ export function DepositDetails({ books, deposit }: { readonly books: Books; read
       <Facts
         items={[
           ["Came in", <Place key="origin" books={books} lineId={deposit.lineId} movementId={deposit.movementId} />],
+          ...(request ? ([["Asked for", <RequestLink key="request" request={request} />]] as const) : []),
           ["Amount", <Money key="amount" amount={deposit.amount} />],
           ["Used", <Money key="used" amount={sumBy(deposit.uses, ({ amount }) => amount)} />],
           ...(deposit.refunds.length > 0 ? ([["Paid back", <Money key="refunded" amount={sumBy(deposit.refunds, ({ amount }) => amount)} />]] as const) : []),

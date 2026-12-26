@@ -1,15 +1,16 @@
-require "./delivering"
+require "./finalized"
 
 module Northstar
-  # An invoice's private link, and the mails it was sent with.
+  # The private link of an invoice, and the mails it was sent with.
   class Invoices::ShowDeliveryService
-    include Invoices::Delivering
+    include Delivering
+    include Invoices::Finalized
 
     def initialize(@books : Books)
     end
 
-    def call(invoice_id : String) : Invoices::DeliveryResponse
-      delivery(invoice_id)
+    def call(id : String) : DeliveryResponse
+      delivery(finalized(id))
     end
   end
 end

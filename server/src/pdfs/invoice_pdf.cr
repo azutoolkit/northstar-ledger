@@ -1,7 +1,7 @@
 require "./pdf"
 
 module Northstar
-  # An invoice on paper, in US Letter. The page behind an invoice's link shows the same (`src/features/invoices/paper.tsx`).
+  # An invoice or a deposit request on paper, in US Letter. The page behind its link shows the same (`src/features/invoices/paper.tsx`).
   class InvoicePdf
     LEFT   =  54
     RIGHT  = 558
@@ -17,7 +17,7 @@ module Northstar
     end
 
     def initialize(@paper : Paper, @logo : Jpeg?)
-      @pdf = Pdf.new("Invoice #{@paper.number} from #{@paper.company}", @logo)
+      @pdf = Pdf.new("#{@paper.title} from #{@paper.company}", @logo)
       @y = 0.0
     end
 
@@ -27,6 +27,7 @@ module Northstar
       parties
       items
       totals
+      note
       instructions
       footers
       @pdf.to_slice
@@ -46,7 +47,7 @@ module Northstar
     end
 
     private def heading : Nil
-      right = "Invoice #{@paper.number}"
+      right = @paper.title
       size = Font::SEMIBOLD.width(right, 22) > 230 ? 13 : 22
       @pdf.text_right(shorten(right, 230, Font::SEMIBOLD, size), RIGHT, @y + 18, Font::SEMIBOLD, size, @paper.color)
       if logo = @logo
@@ -61,11 +62,12 @@ module Northstar
 
     private def parties : Nil
       top = @y
-      label("Billed to", LEFT)
+      label(@paper.request ? "For" : "Billed to", LEFT)
       lines(@paper.customer, 230, Font::SEMIBOLD, 11, 15)
       lines(@paper.customer_address || "", 230, color: MUTED)
       below, @y = @y, top
-      {"Invoice date" => @paper.issue_date, "Due date" => @paper.due_date}.each do |name, day|
+      names = @paper.request ? {"Date", "Pay by"} : {"Invoice date", "Due date"}
+      { {names[0], @paper.issue_date}, {names[1], @paper.due_date} }.each do |name, day|
         @y += 14
         @pdf.text(name, 340, @y, color: MUTED)
         @pdf.text_right(day.to_s("%B %-d, %Y"), RIGHT, @y)
@@ -129,6 +131,13 @@ module Northstar
       @pdf.text_right(Money.format(amount), RIGHT, @y, font)
     end
 
+    private def note : Nil
+      return unless note = @paper.note
+      need(60)
+      @y += 24
+      lines(note, 470, color: MUTED)
+    end
+
     private def instructions : Nil
       text = @paper.instructions
       return if text.nil? || @paper.due == 0
@@ -144,7 +153,7 @@ module Northstar
     private def footers : Nil
       @pdf.pages.times do |index|
         @pdf.on_page(index) do
-          @pdf.text(shorten("#{@paper.company}, invoice #{@paper.number}", 400, Font::REGULAR, 8), LEFT, 756, size: 8, color: MUTED)
+          @pdf.text(shorten("#{@paper.company}, #{@paper.title.downcase(:fold)}", 400, Font::REGULAR, 8), LEFT, 756, size: 8, color: MUTED)
           @pdf.text_right("Page #{index + 1} of #{@pdf.pages}", RIGHT, 756, size: 8, color: MUTED)
         end
       end

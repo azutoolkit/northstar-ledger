@@ -66,10 +66,15 @@ module Northstar
       [JournalLine.debit("2300", -movement.amount), JournalLine.credit("1030", -movement.amount)]
     end
 
-    # The deposit it became, or without what it gave back.
+    # The deposit it became, or without what it gave back. The request it was meant for is paid, if it is still open.
     private def with_deposit(movement : Movement, how : DepositReason, entry : JournalEntry) : Movement
       if movement.amount > 0
-        return movement.copy_with(deposit_id: keep(check_customer(how.customer_id), movement.amount, entry, from: movement).id)
+        customer_id = check_customer(how.customer_id)
+        request = movement.request_id.try { |id| @books.deposit_request(id) }
+        pays = request if request && request.customer_id == customer_id && request.due == movement.amount
+        kept = keep(customer_id, movement.amount, entry, from: movement, pays: pays)
+        @books.give_back(movement, kept.id)
+        return movement.copy_with(deposit_id: kept.id)
       end
       movement.deposit_id.try { |id| @books.deposit(id) }.try { |deposit| pay_back(deposit, -movement.amount, entry, from: movement) }
       movement
@@ -91,8 +96,9 @@ module Northstar
     # "Square refund, Oakline Grocers, invoice 1008"
     private def label(movement : Movement) : String
       name = "#{PaymentService::NAMES[movement.service]} #{KINDS[movement.kind]}"
-      return name unless invoice = movement.invoice_id.try { |id| @books.invoice(id) }
-      "#{name}, #{@books.customer(invoice.customer_id).try(&.name) || "Unknown customer"}, invoice #{invoice.called}"
+      document = @books.sent(SentDocument.new(movement.invoice_id, movement.request_id)) || return name
+      word = document.is_a?(Invoice) ? "invoice" : "deposit request"
+      "#{name}, #{@books.customer(document.customer_id).try(&.name) || "Unknown customer"}, #{word} #{document.called}"
     end
   end
 end

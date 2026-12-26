@@ -3,6 +3,7 @@ import { type BankLine, type BankMatch, type BillPayment, type ClearingItem, typ
 import { type Bill, type Books, amountDue, findById } from "./books";
 import { type IsoDate, dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
+import { payable } from "./deposit-requests";
 import { keep, payBack, refundable, refundedWith, removableDeposit, withoutDeposit, withoutPayBack } from "./deposits";
 import { applyInvoiceCommand } from "./invoicing";
 import { type JournalEntry, type JournalLine, credit, debit, post, reversedLines } from "./journal";
@@ -124,14 +125,14 @@ function settle(books: Books, line: BankLine, itemIds: readonly string[], accept
 }
 
 /** What paid no invoice stays with the company, and is owed to the customer. */
-function settleAndKeep(books: Books, line: BankLine, paymentIds: readonly string[], { customerId, amount }: { readonly customerId: string; readonly amount: Cents }, context: Context): Result<Settled> {
+function settleAndKeep(books: Books, line: BankLine, paymentIds: readonly string[], { customerId, amount, requestId }: { readonly customerId: string; readonly amount: Cents; readonly requestId?: string }, context: Context): Result<Settled> {
   const paid = subtract(sizeOf(line), amount);
   const posted = postLine(books, line, "SETTLEMENT", [debit("1010", sizeOf(line)), ...(paid > 0 ? [credit("1030", paid)] : []), credit("2300", amount)], context);
   if (!posted.ok) return posted;
   const { entries } = posted.value;
   const [entry] = entries;
   if (!entry) return fail("not_found", "The entry behind this match is missing.");
-  return ok({ books: keep(mark(posted.value.books, paymentIds, line.id), customerId, amount, { lineId: line.id }, line.revision, entry).books, entries });
+  return ok({ books: keep(mark(posted.value.books, paymentIds, line.id), customerId, amount, { lineId: line.id }, line.revision, entry, requestId).books, entries });
 }
 
 /** One line of the bank for everything in a payout. The fees are known, so nobody has to accept them. */
@@ -206,6 +207,8 @@ function payDocuments(
   if (new Set(allocations.map((allocation) => allocation.id)).size !== allocations.length) return fail("invalid_input", `The same ${what} is chosen twice.`);
   if (deposit && !findById(books.customers, deposit.customerId)) return fail("invalid_input", "Choose whose deposit this is.");
   if (deposit && (!Number.isInteger(deposit.amount) || deposit.amount <= 0)) return fail("invalid_input", "The amount must be above zero.");
+  const request = deposit?.requestId === undefined ? undefined : payable(books, deposit.requestId, deposit.customerId, deposit.amount);
+  if (request && !request.ok) return request;
   const left = subtract(sizeOf(line), add(sumBy(allocations, (allocation) => allocation.amount), deposit?.amount ?? ZERO));
   if (left > 0) return fail("unbalanced", `${formatMoney(left)} is left to match.`);
   if (left < 0) return fail("unbalanced", `This is ${formatMoney(cents(-left))} more than the bank ${side === "in" ? "received" : "paid out"}.`);

@@ -11,7 +11,7 @@ import type { SpanTotals } from "@/ledger/statements";
 import type { VendorPayment, VendorTotals } from "@/ledger/vendor-tax";
 import { EMPTY, type Ref } from "@/ledger/working-set";
 import { OURS, SignedOut, errorIn } from "./server";
-import { type Delivery, type LedgerClient, Refused, type Request, type SalesDocument, type SalesDocumentRead, type SalesDocuments, type StatementImported, Unreachable, type WorkClient } from "./client";
+import { type Delivery, type LedgerClient, Refused, type Request, type SalesDocument, type SalesDocumentRead, type SalesDocuments, type SentDocument, type StatementImported, Unreachable, type WorkClient } from "./client";
 
 export interface Call {
   readonly method: "POST" | "PUT" | "DELETE";
@@ -76,6 +76,10 @@ export function callFor(command: Command): Call {
     }
     case "mark_card_payment":
       return { method: "PUT", path: `/v1/bills/${segment(command.billId)}/payments/${segment(command.paymentId)}/card`, body: { byCard: command.byCard } };
+    case "request_deposit":
+      return { method: "PUT", path: `/v1/deposit-requests/${segment(command.requestId)}`, body: { customerId: command.customerId, amount: command.amount, description: command.description, dueDate: command.dueDate } };
+    case "withdraw_deposit_request":
+      return { method: "POST", path: `/v1/deposit-requests/${segment(command.requestId)}/withdraw`, body: { revision: command.revision } };
     case "use_deposit":
       return { method: "POST", path: `/v1/deposits/${segment(command.depositId)}/uses`, body: { revision: command.revision, invoiceId: command.invoiceId, amount: command.amount } };
     case "take_back_deposit_use":
@@ -133,7 +137,9 @@ function invoiceCall(command: InvoiceCommand): Call {
   }
 }
 
-const PATHS = { journal: "entries", bills: "bills", invoices: "invoices", bankLines: "bank-lines", proposals: "proposals", vendorCredits: "vendor-credits", deposits: "deposits" } as const satisfies Record<Ref["list"], string>;
+const placeOf = ({ kind, id }: SentDocument): string => `/v1/${kind === "invoice" ? "invoices" : "deposit-requests"}/${segment(id)}`;
+
+const PATHS = { journal: "entries", bills: "bills", invoices: "invoices", bankLines: "bank-lines", proposals: "proposals", vendorCredits: "vendor-credits", deposits: "deposits", depositRequests: "deposit-requests" } as const satisfies Record<Ref["list"], string>;
 
 export const pathTo = ({ list, id }: Ref): string => `/v1/${PATHS[list]}/${segment(id)}`;
 
@@ -222,12 +228,12 @@ export class HttpLedgerClient implements LedgerClient {
     takeBackOpening: async ({ key, actorId }) => (await (await this.command(actorId, key, "POST", "/v1/opening/take-back", {})).json()) as OpeningState,
     readDocumentList: async ({ key, actorId, content }) =>
       (await (await this.command(actorId, key, "POST", "/v1/opening/list", { content })).json()) as readonly ListedDocument[],
-    delivery: async (readerId, invoiceId) => (await this.read(readerId, `/v1/invoices/${segment(invoiceId)}/delivery`)) as Delivery,
-    sendInvoice: async ({ key, actorId, invoiceId, email, message }) =>
-      (await (await this.command(actorId, key, "POST", `/v1/invoices/${segment(invoiceId)}/send`, { email, message })).json()) as Delivery,
-    renewLink: async ({ key, actorId, invoiceId }) => (await (await this.command(actorId, key, "POST", `/v1/invoices/${segment(invoiceId)}/link`, {})).json()) as Delivery,
-    invoicePdf: async (readerId, invoiceId) => {
-      const response = await this.send(readerId, "GET", `/v1/invoices/${segment(invoiceId)}/pdf`);
+    delivery: async (readerId, document) => (await this.read(readerId, `${placeOf(document)}/delivery`)) as Delivery,
+    sendDocument: async ({ key, actorId, document, email, message }) =>
+      (await (await this.command(actorId, key, "POST", `${placeOf(document)}/send`, { email, message })).json()) as Delivery,
+    renewLink: async ({ key, actorId, document }) => (await (await this.command(actorId, key, "POST", `${placeOf(document)}/link`, {})).json()) as Delivery,
+    documentPdf: async (readerId, document) => {
+      const response = await this.send(readerId, "GET", `${placeOf(document)}/pdf`);
       if (!response.ok) throw await refusalIn(response);
       return response.blob();
     },

@@ -113,6 +113,8 @@ module Northstar
         movements: slice.movements,
         vendor_credits: slice.vendor_credits,
         deposits: slice.deposits,
+        deposit_requests: slice.deposit_requests,
+        last_request: books.last_request_number,
         documents: unfinished_documents(org_id),
         matching: matching?(org_id),
         export_trouble: Exports::Trouble.of(books),
@@ -144,6 +146,7 @@ module Northstar
         movements: in_order(among(org_id, :movements, ids[Selection::List::Movements])).all(as: Movement),
         vendor_credits: vendor_credits(org_id, ids[Selection::List::VendorCredits]),
         deposits: deposits(org_id, ids[Selection::List::Deposits]),
+        deposit_requests: in_order(among(org_id, :deposit_requests, ids[Selection::List::DepositRequests])).all(as: DepositRequest),
       )
     end
 

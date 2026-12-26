@@ -1,6 +1,7 @@
 import { type AccountCommand, type AccountOutcome, applyAccountCommand } from "./own-accounts";
 import { type Bill, type Books, type Proposal, type ProposalTerms, type Vendor, findById, isCredit, vendorName } from "./books";
 import { dateOf } from "./calendar";
+import { type RequestCommand, type RequestOutcome, applyRequestCommand } from "./deposit-requests";
 import { type DepositCommand, type DepositOutcome, applyDepositCommand } from "./deposits";
 import { type CloseCommand, type CloseOutcome, lockMonth } from "./closing";
 import { type CompanyCommand, type CompanyOutcome, applyCompanyCommand } from "./company";
@@ -33,6 +34,7 @@ export type Command =
   | InvoiceCommand
   | BillCommand
   | DepositCommand
+  | RequestCommand
   | VendorCreditCommand
   | VendorCommand
   | PaymentCommand
@@ -51,6 +53,7 @@ export type Outcome =
   | InvoiceOutcome
   | BillOutcome
   | DepositOutcome
+  | RequestOutcome
   | VendorCreditOutcome
   | VendorOutcome
   | PaymentOutcome
@@ -67,6 +70,7 @@ export function subjectOf(command: Command): Ref | null {
   // Before the bill it is used on, which comes along with it.
   if ("creditId" in command) return { list: "vendorCredits", id: command.creditId };
   if ("depositId" in command) return { list: "deposits", id: command.depositId };
+  if ("requestId" in command) return { list: "depositRequests", id: command.requestId };
   if ("billId" in command) return { list: "bills", id: command.billId };
   if ("invoiceId" in command) return { list: "invoices", id: command.invoiceId };
   if ("lineId" in command) return { list: "bankLines", id: command.lineId };
@@ -387,6 +391,9 @@ export function applyCommand(books: Books, command: Command, context: Context): 
     case "change_vendor_tax":
     case "mark_card_payment":
       return applyVendorCommand(books, command);
+    case "request_deposit":
+    case "withdraw_deposit_request":
+      return applyRequestCommand(books, command, context);
     case "use_deposit":
     case "take_back_deposit_use":
       return applyDepositCommand(books, command, context);

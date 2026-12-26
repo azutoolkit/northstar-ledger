@@ -2,7 +2,7 @@ import type { AccountCode } from "./accounts";
 import { type Books, amountDue } from "./books";
 import { isIsoDate } from "./calendar";
 import { isDiscarded } from "./invoices";
-import { type Place, comparePlaces, newestFirst, placeOfBill, placeOfCredit, placeOfEntry, placeOfInvoice, placeOfLine } from "./order";
+import { type Place, comparePlaces, newestFirst, placeOfBill, placeOfCredit, placeOfEntry, placeOfInvoice, placeOfLine, placeOfRequest } from "./order";
 import { type Result, fail, ok } from "./result";
 import { type Roots, type Slice, closureOf } from "./working-set";
 
@@ -15,6 +15,7 @@ export type History =
   | { readonly list: "invoices"; readonly customerId?: string }
   | { readonly list: "vendorCredits"; readonly vendorId?: string }
   | { readonly list: "deposits"; readonly customerId?: string }
+  | { readonly list: "depositRequests"; readonly customerId?: string }
   /** The lines that are matched. */
   | { readonly list: "bankLines" };
 
@@ -25,6 +26,7 @@ interface Lists {
   readonly bankLines: Books["bankLines"][number];
   readonly vendorCredits: Books["vendorCredits"][number];
   readonly deposits: Books["deposits"][number];
+  readonly depositRequests: Books["depositRequests"][number];
 }
 
 type Listing = { readonly [List in keyof Lists]: (books: Slice, history: Extract<History, { list: List }>) => readonly Lists[List][] };
@@ -39,6 +41,7 @@ const ROWS: Listing = {
   bankLines: (books) => books.bankLines.filter((line) => line.match),
   vendorCredits: (books, { vendorId }) => books.vendorCredits.filter((credit) => isOf(vendorId, credit.vendorId)),
   deposits: (books, { customerId }) => books.deposits.filter((deposit) => isOf(customerId, deposit.customerId)),
+  depositRequests: (books, { customerId }) => books.depositRequests.filter((request) => isOf(customerId, request.customerId)),
 };
 
 const PLACES: { readonly [List in keyof Lists]: (item: Lists[List]) => Place } = {
@@ -48,6 +51,7 @@ const PLACES: { readonly [List in keyof Lists]: (item: Lists[List]) => Place } =
   bankLines: placeOfLine,
   vendorCredits: placeOfCredit,
   deposits: placeOfCredit,
+  depositRequests: placeOfRequest,
 };
 
 /** A place, written so it can go into an address. */
@@ -73,7 +77,7 @@ export interface HistoryPage {
   readonly next?: string;
 }
 
-const ROOTS: { readonly [List in keyof Lists]: keyof Roots } = { entries: "journal", bills: "bills", invoices: "invoices", bankLines: "bankLines", vendorCredits: "vendorCredits", deposits: "deposits" };
+const ROOTS: { readonly [List in keyof Lists]: keyof Roots } = { entries: "journal", bills: "bills", invoices: "invoices", bankLines: "bankLines", vendorCredits: "vendorCredits", deposits: "deposits", depositRequests: "depositRequests" };
 
 /** One page, from books that hold everything. */
 export function pageOf(books: Books, history: History, after?: string): Result<HistoryPage> {

@@ -1,6 +1,7 @@
 import { type Books, customerName, findById } from "./books";
 import { type IsoDate, dateOf } from "./calendar";
 import type { Applied, Context } from "./commands";
+import { paidBy, unpaid } from "./deposit-requests";
 import { type Invoice, invoiceDue, invoiceNumber } from "./invoices";
 import { type JournalEntry, credit, debit, post, reversedLines } from "./journal";
 import { type Cents, ZERO, add, formatMoney, subtract, sumBy } from "./money";
@@ -78,11 +79,12 @@ const saveDeposit = (books: Books, deposit: Deposit): Books => ({ ...books, depo
 
 type Origin = { readonly lineId: string } | { readonly movementId: string };
 
-/** Notes that an entry brought money in that no invoice asked for. */
-export function keep(books: Books, customerId: string, amount: Cents, origin: Origin, revision: number, entry: JournalEntry): { readonly books: Books; readonly deposit: Deposit } {
+/** Notes that an entry brought money in that no invoice asked for, and which request it pays. */
+export function keep(books: Books, customerId: string, amount: Cents, origin: Origin, revision: number, entry: JournalEntry, requestId?: string): { readonly books: Books; readonly deposit: Deposit } {
   const from = "lineId" in origin ? origin.lineId : origin.movementId;
   const deposit: Deposit = { id: `deposit-${from}-r${revision}`, customerId, on: entry.postingDate, amount, ...origin, entryId: entry.id, voided: false, uses: [], refunds: [], revision: 1 };
-  return { books: { ...books, deposits: [...books.deposits, deposit] }, deposit };
+  const kept = { ...books, deposits: [...books.deposits, deposit] };
+  return { books: requestId === undefined ? kept : paidBy(kept, requestId, deposit.id), deposit };
 }
 
 /** Why a deposit cannot leave the books with what brought it, or the deposit. */
@@ -92,7 +94,7 @@ export function removableDeposit(deposit: Deposit): Result<Deposit> {
   return ok(deposit);
 }
 
-export const withoutDeposit = (books: Books, deposit: Deposit): Books => saveDeposit(books, { ...deposit, voided: true });
+export const withoutDeposit = (books: Books, deposit: Deposit): Books => unpaid(saveDeposit(books, { ...deposit, voided: true }), deposit.id);
 
 /** Whether this much of a deposit can be paid back. */
 export function refundable(books: Books, depositId: string, amount: Cents, on: IsoDate): Result<Deposit> {

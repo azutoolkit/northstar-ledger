@@ -13,6 +13,10 @@ GET /v1/bills viewer forbidden
 GET /v1/bills/:id viewer forbidden
 GET /v1/books viewer forbidden
 GET /v1/connections viewer forbidden
+GET /v1/deposit-requests viewer forbidden
+GET /v1/deposit-requests/:id viewer forbidden
+GET /v1/deposit-requests/:id/delivery viewer forbidden
+GET /v1/deposit-requests/:id/pdf viewer forbidden
 GET /v1/deposits viewer forbidden
 GET /v1/deposits/:id viewer forbidden
 GET /v1/documents/:id/file viewer forbidden
@@ -55,6 +59,9 @@ POST /v1/connections/netsuite owner forbidden 16384
 POST /v1/connections/netsuite/certificate owner forbidden 16384
 POST /v1/connections/paypal owner forbidden 16384
 POST /v1/customers bookkeeper forbidden 65536
+POST /v1/deposit-requests/:id/link bookkeeper forbidden 65536
+POST /v1/deposit-requests/:id/send bookkeeper forbidden 65536
+POST /v1/deposit-requests/:id/withdraw bookkeeper forbidden 65536
 POST /v1/deposits/:id/uses bookkeeper forbidden 65536
 POST /v1/deposits/:id/uses/:use_id/take-back bookkeeper forbidden 65536
 POST /v1/documents bookkeeper forbidden 14680064
@@ -120,6 +127,7 @@ PUT /v1/bank-file owner forbidden 16384
 PUT /v1/bills/:id/payments/:payment_id/card bookkeeper forbidden 65536
 PUT /v1/company owner forbidden 65536
 PUT /v1/customers/:id bookkeeper forbidden 65536
+PUT /v1/deposit-requests/:id bookkeeper forbidden 65536
 PUT /v1/invoices/:id bookkeeper forbidden 65536
 PUT /v1/letterhead bookkeeper forbidden 65536
 PUT /v1/logo bookkeeper forbidden 262144

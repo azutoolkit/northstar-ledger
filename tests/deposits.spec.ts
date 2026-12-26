@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
-import { drawer, enterSample, expectAccessible, savedBooks, visit } from "./support";
+import { connectSquare, enterOffice } from "./office";
+import { ON_SERVER, drawer, enterSample, expectAccessible, ownClipboard, savedBooks, visit } from "./support";
 
 const invoiceOf = async (page: Page, number: number) => (await savedBooks(page))?.invoices.find((invoice) => invoice.number === number);
 
@@ -66,4 +67,96 @@ test("the rest after an invoice is kept, and a used deposit holds the match", as
   await page.goto("/bank?line=line-41");
   await sheet.getByRole("button", { name: "Undo match" }).click();
   await expect(page.getByText("This deposit is used on an invoice. Take that back first.")).toBeVisible();
+});
+
+/** Fills in and makes a request, from the customer's page. */
+async function askFor(page: Page, amount: string, description: string): Promise<void> {
+  await page.getByRole("button", { name: "Ask for a deposit" }).click();
+  const sheet = drawer(page);
+  await expect(sheet.getByRole("button", { name: "Make request" })).toBeDisabled();
+  await expect(sheet).toContainText("Some states tax a deposit when it arrives.");
+  await sheet.getByLabel("Amount").fill(amount);
+  await sheet.getByLabel("What it is for").fill(description);
+  await expectAccessible(page);
+  await sheet.getByRole("button", { name: "Make request" }).click();
+  await expect(sheet.getByRole("button", { name: "Withdraw" })).toBeVisible();
+}
+
+test("a deposit is asked for, and the bank line that pays it says so", async ({ page }) => {
+  await enterSample(page);
+  await page.goto("/customers/oakline");
+  await askFor(page, "640.00", "Half ahead for the holiday order");
+  const sheet = drawer(page);
+  await expect(sheet).toContainText("Deposit request 101");
+  await expect.poll(async () => (await savedBooks(page))?.lastRequest).toBe(101);
+  await sheet.getByRole("button", { name: /^Send/ }).click();
+  await expect(sheet.getByRole("article", { name: "Deposit request 101" })).toContainText("This is not an invoice.");
+  await expect(sheet.getByText(ON_SERVER ? "A sample company sends no mail." : "Sending needs the server.")).toBeVisible();
+  await expectAccessible(page);
+
+  await page.goto("/bank?line=line-40");
+  await sheet.getByText("Invoices", { exact: true }).click();
+  await sheet.getByLabel("Keep all of it as a deposit of").selectOption("Oakline Grocers");
+  await expect(sheet.getByLabel("Pays", { exact: true }).locator("option:checked")).toHaveText("Deposit request 101, Half ahead for the holiday order");
+  await expectAccessible(page);
+  await sheet.getByRole("button", { name: "Match" }).click();
+  await expect.poll(async () => (await savedBooks(page))?.depositRequests.map(({ depositId }) => depositId !== undefined)).toEqual([true]);
+
+  await visit(page, "/customers/oakline");
+  await page.getByText("Requests", { exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: /^Deposit request 101/ }).click();
+  await expect(sheet).toContainText("Paid");
+  await expect(sheet.getByRole("button", { name: "Withdraw" })).toHaveCount(0);
+  await sheet.getByRole("link", { name: /^Deposit of/ }).click();
+  await expect(sheet.getByRole("link", { name: "Deposit request 101" })).toBeVisible();
+});
+
+test("a request is withdrawn, after being asked once more", async ({ page }) => {
+  await enterSample(page);
+  await page.goto("/customers/oakline");
+  await askFor(page, "50.00", "Samples");
+  await drawer(page).getByRole("button", { name: "Withdraw" }).click();
+  await expect(drawer(page)).toContainText("The number stays used.");
+  await drawer(page).getByRole("button", { name: "Withdraw request" }).click();
+  await expect(page.getByText("Deposit request 101 is withdrawn")).toBeVisible();
+  await expect(drawer(page).getByRole("button", { name: /^Send/ })).toHaveCount(0);
+  // The server sends no request that is closed.
+  await expect.poll(async () => { const books = await savedBooks(page); return [books?.lastRequest, books?.depositRequests.filter(({ withdrawn }) => !withdrawn).length]; }).toEqual([101, 0]);
+});
+
+test("a request goes out by mail, and is paid on its page", async ({ page, browser }) => {
+  test.skip(!ON_SERVER);
+  await enterOffice(page);
+  await connectSquare(page);
+  await page.goto("/invoices?invoice=new");
+  const sheet = drawer(page);
+  await sheet.getByLabel("Name").fill("Harbor Inn");
+  await sheet.getByLabel("Email, for invoices").fill("pay@harbor.example");
+  await sheet.getByRole("button", { name: "Add customer" }).click();
+  await expect.poll(async () => (await savedBooks(page))?.customers.length).toBe(1);
+  await page.goto(`/customers/${(await savedBooks(page))?.customers[0]?.id ?? ""}`);
+  await askFor(page, "500.00", "Roaster, half ahead");
+  const copied = await ownClipboard(page);
+  await sheet.getByRole("button", { name: "Copy link" }).click();
+  await expect.poll(copied).toContain("/i#");
+  await sheet.getByRole("button", { name: /^Send/ }).click();
+  await sheet.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByText("Deposit request 101 is on its way to pay@harbor.example")).toBeVisible();
+  await expect(sheet.getByText(/^Sent, .* by Ada Marsh/)).toBeVisible({ timeout: 15_000 });
+
+  const customer = await (await browser.newContext({ viewport: { width: 390, height: 800 } })).newPage();
+  await customer.goto(await copied());
+  await expect(customer).toHaveTitle("Deposit request 101 from Marsh & Daughters");
+  await expect(customer.getByRole("article")).toContainText("This is not an invoice.");
+  expect(await customer.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await expectAccessible(customer);
+  const [file] = await Promise.all([customer.waitForEvent("download"), customer.getByRole("button", { name: "Download PDF" }).click()]);
+  expect(file.suggestedFilename()).toBe("deposit-request-101.pdf");
+  await customer.getByRole("button", { name: "Pay $500.00 with Square" }).click();
+  await customer.getByRole("link", { name: "Pay", exact: true }).click();
+  await expect(customer.getByRole("article")).toContainText("Paid. Thank you", { timeout: 15_000 });
+
+  await page.reload();
+  await expect(sheet.getByRole("link", { name: /^Deposit of/ })).toBeVisible();
+  await expect.poll(async () => (await savedBooks(page))?.deposits.map(({ amount }) => amount)).toEqual([500_00]);
 });

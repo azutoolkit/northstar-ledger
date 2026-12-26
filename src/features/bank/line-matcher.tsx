@@ -8,6 +8,7 @@ import { CustomerField } from "@/features/shared/customer-field";
 import { directAccounts } from "@/ledger/accounts";
 import { type BankLine, netOf, sideOf } from "@/ledger/bank";
 import { type Books, findById, vendorName } from "@/ledger/books";
+import { requestLabel } from "@/ledger/deposit-requests";
 import { type Cents, formatMoney } from "@/ledger/money";
 import { SERVICE_NAMES, payoutDetail } from "@/ledger/payouts";
 import { type Action, useActions } from "@/features/command/actions";
@@ -141,11 +142,21 @@ export function LineMatcher({ books, line, onDone }: LineMatcherProps) {
           </Choices>
         )}
         {draft.kind === "documents" && draft.rest > 0 && (
-          <div className="mt-4 px-3">
+          <div className="mt-4 space-y-3 px-3">
             <CustomerField
               label={`Keep ${draft.rest === line.amount ? "all of it" : `the other ${formatMoney(draft.rest)}`} as a deposit of`}
               none="Nobody" customers={books.customers} value={draft.depositor} onChange={draft.setDepositor}
             />
+            {draft.requests.length > 0 && (
+              <Field label="Pays">
+                {(control) => (
+                  <select {...control} value={draft.requestId} onChange={(event) => draft.setRequestId(event.target.value)}>
+                    {draft.requests.map((request) => <option key={request.id} value={request.id}>{requestLabel(request)}, {request.description}</option>)}
+                    <option value="">No request</option>
+                  </select>
+                )}
+              </Field>
+            )}
           </div>
         )}
         {draft.kind === "paid_back" && (

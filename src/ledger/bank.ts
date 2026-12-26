@@ -14,7 +14,8 @@ export type BankMatch =
   /** Customers paid, and nobody has recorded it yet. What is for no invoice is kept as a deposit. */
   | {
       readonly kind: "invoices"; readonly allocations: readonly { readonly invoiceId: string; readonly amount: Cents }[];
-      readonly deposit?: { readonly customerId: string; readonly amount: Cents };
+      /** With the request it pays, if there was one. */
+      readonly deposit?: { readonly customerId: string; readonly amount: Cents; readonly requestId?: string };
     }
   /** Vendors were paid, and nobody has recorded it yet. */
   | { readonly kind: "bills"; readonly allocations: readonly { readonly billId: string; readonly amount: Cents }[] }

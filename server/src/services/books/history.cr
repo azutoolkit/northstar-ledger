@@ -43,6 +43,10 @@ module Northstar
       new(:deposits, "deposits", {"on_date", "0::bigint"}).of("customer_id", customer)
     end
 
+    def self.deposit_requests(customer : String? = nil) : History
+      new(:deposit_requests, "deposit_requests", {"on_date", "number"}).of("customer_id", customer)
+    end
+
     # A draft that was thrown away never reached the ledger, so no list mentions it. Drafts stand before the invoices of
     # their day.
     def self.invoices(customer : String? = nil) : History

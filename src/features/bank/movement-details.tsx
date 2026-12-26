@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
-import { DepositLink } from "@/features/deposits/deposit-link";
+import { DepositLink, RequestLink } from "@/features/deposits/deposit-link";
 import { AccountOptions } from "@/features/shared/account-options";
 import { CustomerField } from "@/features/shared/customer-field";
 import { type AccountCode, accountName, directAccounts, findAccount } from "@/ledger/accounts";
@@ -80,9 +80,10 @@ export function MovementDetails({ books, movement, onDone }: MovementDetailsProp
   const invoice = movement.invoiceId === undefined ? undefined : findById(books.invoices, movement.invoiceId);
   const mayBeReturn = invoice !== undefined && movement.amount < 0;
   const deposit = movement.depositId === undefined ? undefined : findById(books.deposits, movement.depositId);
+  const request = movement.requestId === undefined ? undefined : findById(books.depositRequests, movement.requestId);
   const mayBe: Record<Kind, boolean> = { return: mayBeReturn, deposit: movement.amount > 0 || movement.depositId !== undefined, account: true };
-  const [kind, setKind] = useState<Kind>(movement.amount < 0 && movement.depositId !== undefined ? "deposit" : mayBeReturn ? "return" : "account");
-  const [customerId, setCustomerId] = useState("");
+  const [kind, setKind] = useState<Kind>(mayBe.deposit && (movement.depositId ?? movement.requestId) !== undefined ? "deposit" : mayBeReturn ? "return" : "account");
+  const [customerId, setCustomerId] = useState(request?.customerId ?? "");
   const [account, setAccount] = useState<AccountCode | "">("");
 
   const how = {
@@ -121,6 +122,7 @@ export function MovementDetails({ books, movement, onDone }: MovementDetailsProp
         <Facts
           items={[
             ...(invoice ? ([["Invoice", <Link key="invoice" href={`/invoices?invoice=${invoice.id}`} className={linkStyle}>{customerName(books, invoice.customerId)}, {invoiceNumber(invoice)}</Link>]] as const) : []),
+            ...(request ? ([["Asked for", <RequestLink key="request" request={request} />]] as const) : []),
             ...(movement.fee !== 0 ? ([[movement.fee > 0 ? "Fee" : "Fee given back", <Money key="fee" amount={cents(Math.abs(movement.fee))} />]] as const) : []),
             ["Payout", payoutId ? <Link key="payout" href={`/bank?payout=${payoutId}`} className={linkStyle}>{SERVICE_NAMES[service]} payout</Link> : "Not sent yet"],
             ...(deposit ? ([[movement.amount < 0 ? "Gives back" : "Deposit", <DepositLink key="deposit" deposit={deposit}>Deposit of {customerName(books, deposit.customerId)}</DepositLink>]] as const) : []),

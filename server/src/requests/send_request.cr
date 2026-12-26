@@ -1,5 +1,5 @@
 module Northstar
-  struct Invoices::SendRequest
+  struct SendRequest
     include Azu::Request
     getter email : String
     getter message : String = ""

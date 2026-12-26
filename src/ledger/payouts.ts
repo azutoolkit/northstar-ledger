@@ -50,6 +50,10 @@ export interface Movement {
   readonly invoiceId?: string;
   /** The deposit it became, or that it gives back. */
   readonly depositId?: string;
+  /** The deposit request it was meant to pay, or gives back a payment of. */
+  readonly requestId?: string;
+  /** The movement whose money it gives back, when that was no payment of an invoice. */
+  readonly paymentId?: string;
   readonly payoutId?: string;
   readonly bankLineId?: string;
   /** What a person said it was. Until then it is in no account. */
@@ -60,9 +64,12 @@ export interface Movement {
 const KIND_NAMES: Readonly<Record<MovementKind, string>> = { REFUND: "refund", DISPUTE: "dispute", FEE: "fee", PAYMENT: "payment", OTHER: "money" };
 
 /** "Square refund, Oakline Grocers, invoice 1008" */
-export function movementLabel(books: Pick<Books, "invoices" | "customers">, { service, kind, invoiceId }: Movement): string {
+export function movementLabel(books: Pick<Books, "invoices" | "customers" | "depositRequests">, { service, kind, invoiceId, requestId }: Movement): string {
   const invoice = invoiceId === undefined ? undefined : findById(books.invoices, invoiceId);
-  const about = invoice ? `, ${customerName(books, invoice.customerId)}, invoice ${invoiceNumber(invoice)}` : "";
+  const request = requestId === undefined ? undefined : findById(books.depositRequests, requestId);
+  const about = invoice
+    ? `, ${customerName(books, invoice.customerId)}, invoice ${invoiceNumber(invoice)}`
+    : request ? `, ${customerName(books, request.customerId)}, deposit request ${request.number}` : "";
   return `${SERVICE_NAMES[service]} ${KIND_NAMES[kind]}${about}`;
 }
 

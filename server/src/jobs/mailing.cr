@@ -26,10 +26,10 @@ module Northstar
       Log.warn { "Mail #{item.id} was refused for good: #{ex.message}" }
     end
 
-    # Whoever sent an invoice sees what became of it.
+    # Whoever sent an invoice or a deposit request sees what became of it.
     private def settle(item : WorkItem, status : String) : Nil
       mail_id = item.input["mailId"]?.try(&.as_s) || return
-      DATABASE.update.table(:invoice_mails).set(status: status).where(org_id: item.org_id, id: mail_id).commit
+      DATABASE.update.table(:customer_mails).set(status: status).where(org_id: item.org_id, id: mail_id).commit
     end
   end
 end

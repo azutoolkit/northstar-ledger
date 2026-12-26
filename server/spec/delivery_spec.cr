@@ -60,7 +60,7 @@ module Northstar::Specs
       status.should eq 200
       shared["paper"]["due"].should eq 3000
       shared["paper"].as_h.keys.sort!.should eq %w[address color company credited customer due dueDate instructions issueDate items number paid state subtotal tax taxBps total]
-      stored = DATABASE.with_connection(&.query_one("SELECT digest || sealed_token FROM invoice_links WHERE org_id = $1", billing.office.org_id, as: String))
+      stored = DATABASE.with_connection(&.query_one("SELECT digest || sealed_token FROM customer_links WHERE org_id = $1", billing.office.org_id, as: String))
       stored.should_not contain(token)
       billing.visitor.command("/v1/invoices/i1/link")
       billing.stranger.send("/v1/shared-invoices/look", {token: token})[0].should eq 410

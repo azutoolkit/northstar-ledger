@@ -1,15 +1,16 @@
-require "./delivering"
+require "./finalized"
 
 module Northstar
   # What the PDF of a finalized invoice shows.
   class Invoices::ShowPdfService
-    include Invoices::Delivering
+    include Delivering
+    include Invoices::Finalized
 
     def initialize(@books : Books)
     end
 
-    def call(invoice_id : String) : {Paper, Bytes?}
-      {Paper.of(@books, finalized(invoice_id)), @books.logo}
+    def call(id : String) : {Paper, Bytes?}
+      on_paper(finalized(id))
     end
   end
 end

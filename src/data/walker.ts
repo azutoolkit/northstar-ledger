@@ -2,6 +2,7 @@ import { type AccountCode, findAccount, isNeeded, isOwnAccount } from "@/ledger/
 import { type BankMatch, clearingItems, sizeOf } from "@/ledger/bank";
 import { type Books, amountDue, isCredit } from "@/ledger/books";
 import type { Command } from "@/ledger/commands";
+import { openRequests } from "@/ledger/deposit-requests";
 import { type Deposit, depositLeft, openDeposits } from "@/ledger/deposits";
 import { type Invoice, type InvoiceTerms, invoiceDue } from "@/ledger/invoices";
 import { suggestMatch } from "@/ledger/matching";
@@ -25,6 +26,7 @@ function randomFrom(seed: number): () => number {
 export class Walker {
   private readonly random: () => number;
   private drafts = 0;
+  private asked = 0;
 
   constructor(seed: number) {
     this.random = randomFrom(seed);
@@ -222,6 +224,7 @@ export class Walker {
 
   /** Money that is for no invoice, what it is used on, and all of that taken back. */
   protected onDeposit(books: Books): Command {
+    if (this.chance(0.2)) return this.onRequest(books);
     const open = openDeposits(books);
     if (open.length === 0 || this.chance(0.2)) return this.keepDeposit(books);
     const roll = this.random();
@@ -234,6 +237,23 @@ export class Walker {
     return { type: "use_deposit", depositId: this.chance(0.02) ? "gone" : deposit.id, revision: this.revision(deposit), invoiceId: this.chance(0.02) ? "gone" : invoice.id, amount: cents(this.amountUpTo(this.chance(0.8) ? most : deposit.amount)) };
   }
 
+  /** For as much as the bank already shows, so that some of them are paid. */
+  private onRequest(books: Books): Command {
+    const open = openRequests(books);
+    if (books.depositRequests.length > 0 && this.chance(open.length > 3 ? 0.6 : 0.2)) {
+      const request = this.pick(open.length > 0 && this.chance(0.8) ? open : books.depositRequests);
+      return { type: "withdraw_deposit_request", requestId: this.chance(0.05) ? "gone" : request.id, revision: this.chance(0.15) ? 9 : request.revision };
+    }
+    const waiting = books.bankLines.filter((line) => line.amount > 0 && !line.match);
+    const line = this.pick(waiting.length > 0 ? waiting : books.bankLines);
+    this.asked += 1;
+    return {
+      type: "request_deposit", requestId: this.chance(0.05) ? "asked-1" : `asked-${this.asked}`, customerId: this.chance(0.05) ? "nobody" : this.pick(books.customers).id,
+      amount: cents(this.chance(0.05) ? 0 : sizeOf(line)), description: this.pick(["Roaster, half ahead", "  Ten  crates ", "Reserve the spring harvest", "Reserve the spring harvest", " "]),
+      dueDate: this.pick(["2027-01-15", TODAY, "2027-02-28", "2026-12-23"] as const),
+    };
+  }
+
   private keepDeposit(books: Books): Command {
     const lines = books.bankLines.filter((one) => one.amount > 0);
     const waiting = lines.filter((one) => !one.match);
@@ -242,6 +262,15 @@ export class Walker {
     if (line.match) return { type: "unmatch_bank_line", ...on };
     const invoice = books.invoices.find((one) => invoiceDue(one) > 0 && invoiceDue(one) < sizeOf(line) && one.issueDate <= line.on);
     const paid = invoice && this.chance(0.5) ? [{ invoiceId: invoice.id, amount: invoiceDue(invoice) }] : [];
+    const requests = openRequests(books);
+    const request = requests.find(({ amount }) => amount === sizeOf(line));
+    if (requests.length > 0 && this.chance(request ? 0.8 : 0.35)) {
+      const wrong = request && this.chance(0.7) ? request : this.pick(requests);
+      return {
+        type: "match_bank_line", ...on,
+        match: { kind: "invoices", allocations: [], deposit: { customerId: this.chance(0.8) ? wrong.customerId : this.pick(books.customers).id, amount: sizeOf(line), requestId: this.chance(0.9) ? wrong.id : this.pick(books.depositRequests).id } },
+      };
+    }
     const rest = sizeOf(line) - (paid[0]?.amount ?? 0);
     const customerId = this.chance(0.04) ? "nobody" : (invoice && this.chance(0.6) ? invoice : this.pick(books.customers.map(({ id }) => ({ customerId: id })))).customerId;
     return { type: "match_bank_line", ...on, match: { kind: "invoices", allocations: paid, deposit: { customerId, amount: cents(this.chance(0.95) ? rest : this.pick([0, rest - 1, rest + 1])) } } };
@@ -277,7 +306,7 @@ export class Walker {
     const gone = books.deposits.filter(({ voided }) => voided);
     // Few are used on an invoice that is closed, so chance alone would hardly ever find one.
     const closed = used.filter(({ uses }) => books.invoices.some(({ id, state }) => state !== "ISSUED" && uses.at(-1)?.invoiceId === id));
-    const deposit = this.pick(gone.length > 0 && this.chance(0.3) ? gone : closed.length > 0 ? closed : used.length > 0 ? used : books.deposits);
+    const deposit = this.pick(gone.length > 0 && this.chance(0.6) ? gone : closed.length > 0 ? closed : used.length > 0 ? used : books.deposits);
     return { type: "take_back_deposit_use", depositId: deposit.id, revision: this.revision(deposit), useId: this.chance(0.05) ? "none" : deposit.uses.at(-1)?.id ?? "none" };
   }
 

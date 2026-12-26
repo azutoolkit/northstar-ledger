@@ -1,5 +1,6 @@
 import type { TaxForm } from "./vendors";
 import type { AccountCode, Chart } from "./accounts";
+import type { DepositRequest } from "./deposit-requests";
 import type { Deposit } from "./deposits";
 import { type IsoDate, daysBetween } from "./calendar";
 import type { BankLine, BillPayment, CardBatch, Sweep } from "./bank";
@@ -182,6 +183,9 @@ export interface Books extends Ledger {
   readonly vendorCredits: readonly VendorCredit[];
   readonly customers: readonly Customer[];
   readonly deposits: readonly Deposit[];
+  readonly depositRequests: readonly DepositRequest[];
+  /** The number of the last one, or 0. */
+  readonly lastRequest: number;
   readonly invoices: readonly Invoice[];
   /** The number of the invoice finalized last, or 0. */
   readonly lastInvoice: number;
@@ -209,7 +213,7 @@ export interface Books extends Ledger {
 }
 
 /** The lists that grow with every day of business. */
-export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "payouts", "movements", "vendorCredits", "deposits"] as const;
+export const GROWING = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "sweeps", "payouts", "movements", "vendorCredits", "deposits", "depositRequests"] as const;
 export type Slice = Pick<Books, (typeof GROWING)[number]>;
 
 export type BillStatus = "Open" | "Partly paid" | "Overdue" | "Paid" | "Void";

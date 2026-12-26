@@ -19,6 +19,7 @@ module Northstar
       owe_deposits_again(entry, reversal)
       if kept
         remove(kept)
+        @books.give_back(movement, nil)
         # What it became is no more, but what it gives back it still gives back.
         movement = movement.copy_with(deposit_id: nil)
       end

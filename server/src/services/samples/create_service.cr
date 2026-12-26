@@ -113,10 +113,11 @@ module Northstar
         invoice.payments.each { |payment| books.add_payment(invoice.id, payment, outside_id: payment.service && payment.id) }
         invoice.credits.each { |note| books.add_credit_note(invoice.id, note) }
       end
-      # A deposit and its movement name each other.
-      snapshot.movements.each { |movement| books.add_movement(movement.copy_with(deposit_id: nil), outside_id: movement.id) }
+      # A deposit names what brought it, a request the deposit that paid it, and a movement both.
+      snapshot.movements.each { |movement| books.add_movement(movement.copy_with(deposit_id: nil, request_id: nil), outside_id: movement.id) }
       snapshot.deposits.each { |deposit| add_deposit(books, deposit) }
-      snapshot.movements.select(&.deposit_id).each { |movement| books.save_movement(movement) }
+      snapshot.deposit_requests.each { |request| books.add_deposit_request(request) }
+      snapshot.movements.select { |movement| movement.deposit_id || movement.request_id }.each { |movement| books.save_movement(movement) }
     end
   end
 end

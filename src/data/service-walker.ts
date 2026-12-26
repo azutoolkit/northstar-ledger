@@ -12,7 +12,9 @@ export class ServiceWalker extends Walker {
     const movement = this.pick(atBank.length > 0 && this.chance(0.2) ? atBank : books.movements);
     const on = { movementId: this.chance(0.03) ? "gone" : movement.id, revision: this.revision(movement) };
     if (movement.posted ? this.chance(0.7) : this.chance(0.05)) return { type: "reopen_movement", ...on };
-    if (this.chance(movement.depositId ? 0.8 : 0.15)) {
+    if (this.chance(movement.depositId || movement.requestId ? 0.8 : 0.15)) {
+      const asked = books.depositRequests.find(({ id }) => id === movement.requestId);
+      if (asked && this.chance(0.7)) return { type: "post_movement", ...on, how: { kind: "deposit", customerId: asked.customerId } };
       return { type: "post_movement", ...on, how: { kind: "deposit", ...(this.chance(0.9) ? { customerId: this.chance(0.05) ? "nobody" : this.pick(books.customers).id } : {}) } };
     }
     const account = this.pick(["4010", "4020", "5030", "2100", "3010", "1030"] as const);

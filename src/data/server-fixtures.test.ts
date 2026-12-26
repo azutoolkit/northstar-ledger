@@ -70,7 +70,7 @@ const bankFile = (count: number, balanced: boolean): BankFile => ({
 const WALK_COUNT = 24;
 const ACCOUNT_WALK_COUNT = 8;
 const VENDOR_WALK_COUNT = 8;
-const DEPOSIT_WALK_COUNT = 16;
+const DEPOSIT_WALK_COUNT = 20;
 const SERVICE_WALK_COUNT = 16;
 const BANK_WALK_COUNT = 6;
 const PAYMENT_WALK_COUNT = 15;
@@ -88,12 +88,12 @@ function changes(from: Books, to: Books, rows: readonly Row[]) {
   // Only a payment to a vendor that was taken back ever leaves.
   const kept = new Set(to.billPayments.map(({ id }) => id));
   const gone = from.billPayments.map(({ id }) => id).filter((id) => !kept.has(id));
-  const { balances, lastEntry, lastInvoice, lastRun, bankBalance } = to;
-  return { ...accounts, ...policy, ...letterhead, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, lastRun, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
+  const { balances, lastEntry, lastInvoice, lastRequest, lastRun, bankBalance } = to;
+  return { ...accounts, ...policy, ...letterhead, ...(gone.length > 0 ? { gone } : {}), balances, lastEntry, lastInvoice, lastRequest, lastRun, bankBalance, ...Object.fromEntries(LISTS.map((list) => [list, to[list].filter((item) => before.get(`${list}/${item.id}`) !== JSON.stringify(item))])) };
 }
 type Row = keyof Slice;
 /** Without the lists that only a company with a payment service has, which would say the same in every step. */
-const PLAIN = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "vendorCredits", "deposits"] as const satisfies readonly Row[];
+const PLAIN = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "vendorCredits", "deposits", "depositRequests"] as const satisfies readonly Row[];
 const PAYING = [...PLAIN, "sweeps"] as const satisfies readonly Row[];
 const ONLINE = [...PLAIN, "payouts", "movements"] as const satisfies readonly Row[];
 
@@ -117,8 +117,8 @@ function judge(books: Books) {
 const idsIn = (slice: Slice, rows: readonly Row[]) => Object.fromEntries(rows.map((list) => [list, slice[list].map(({ id }) => id)]));
 
 const HISTORIES: readonly History[] = [
-  { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" }, { list: "vendorCredits" }, { list: "deposits" },
-  { list: "bills", show: "all", vendorId: "brightline" }, { list: "bills", show: "paid", vendorId: "brightline" }, { list: "vendorCredits", vendorId: "tidewater" }, { list: "invoices", customerId: "parallel" }, { list: "deposits", customerId: "parallel" },
+  { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" }, { list: "vendorCredits" }, { list: "deposits" }, { list: "depositRequests" },
+  { list: "bills", show: "all", vendorId: "brightline" }, { list: "bills", show: "paid", vendorId: "brightline" }, { list: "vendorCredits", vendorId: "tidewater" }, { list: "invoices", customerId: "parallel" }, { list: "deposits", customerId: "parallel" }, { list: "depositRequests", customerId: "parallel" },
 ];
 const SPANS = ["2026-09", "2026-12", "2026-Q4", "2026", "2027", "2026-10-10_2026-11-17"].flatMap((key) => readSpan(key) ?? []);
 const AGED_DAYS: readonly IsoDate[] = ["2026-10-31", "2026-11-30", "2026-12-15", "2026-12-22", TODAY];
@@ -126,7 +126,7 @@ const SEARCHES = ["a", "INV", "10", " northline ", "card", "18.00", "draft invoi
 
 /** What can be read of the books besides the part that matters now. */
 function reading(books: Books, rows: readonly Row[]) {
-  const lists = ["journal", "bills", "invoices", "bankLines", "proposals", "vendorCredits", "deposits"] as const;
+  const lists = ["journal", "bills", "invoices", "bankLines", "proposals", "vendorCredits", "deposits", "depositRequests"] as const;
   return {
     pages: HISTORIES.map((history) => {
       const pages: object[] = [];
@@ -191,8 +191,8 @@ describe("what the server is held to", () => {
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
-      "add_account", "add_customer", "add_vendor", "approve", "change_account", "change_customer", "change_letterhead", "change_policy", "change_vendor", "change_vendor_tax", "credit_invoice", "finalize_invoice", "mark_card_payment", "match_bank_line", "record_bill_payment", "record_payment", "record_vendor_credit", "reject", "remove_account", "reverse", "reverse_bill_payment", "reverse_payment",
-      "save_invoice", "take_back_credit_use", "take_back_deposit_use", "undo", "unmatch_bank_line", "use_deposit", "use_vendor_credit", "void_invoice", "write_off_invoice",
+      "add_account", "add_customer", "add_vendor", "approve", "change_account", "change_customer", "change_letterhead", "change_policy", "change_vendor", "change_vendor_tax", "credit_invoice", "finalize_invoice", "mark_card_payment", "match_bank_line", "record_bill_payment", "record_payment", "record_vendor_credit", "reject", "remove_account", "request_deposit", "reverse", "reverse_bill_payment", "reverse_payment",
+      "save_invoice", "take_back_credit_use", "take_back_deposit_use", "undo", "unmatch_bank_line", "use_deposit", "use_vendor_credit", "void_invoice", "withdraw_deposit_request", "write_off_invoice",
     ]);
     const codes = new Set(steps.flatMap((step) => ("error" in step ? [step.error.code] : [])));
     expect([...codes].sort()).toEqual([
@@ -222,6 +222,9 @@ describe("what the server is held to", () => {
       "This invoice is closed, so the deposit stays on it.", "Only 0 is left of this deposit.", "Only 0 is left of this deposit. Take back what was used of it first.", "One of these deposits does not exist.",
       "The same deposit is chosen twice.", "Money coming in does not pay a deposit back.", "This deposit came after this money left.", "Choose whose deposit this is.",
       "This deposit is used on an invoice. Take that back first.", "Some of this deposit was paid back. Take that back first.", "A deposit is used on this invoice. Take that back first.",
+      "This deposit request does not exist.", "This deposit request exists already.", "This deposit request is not open.", "This deposit request is for another customer.",
+      "This request is for 0. Keep the money without it, then withdraw the request.", "The day to pay by has passed.", "Say in up to 0 characters what the deposit is for.",
+      "This deposit request changed while you were looking. Review it again.",
       "This payment is not on the bill.", "Give the vendor a name, without a link.", "A legal name has up to 0 characters.",
     ];
     expect(wanted.filter((told) => ![...refusals].some((refusal) => refusal === told))).toEqual([]);

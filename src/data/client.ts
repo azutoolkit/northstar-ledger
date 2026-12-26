@@ -49,7 +49,13 @@ export interface StatementImported {
   readonly known: number;
 }
 
-export interface InvoiceMail {
+/** What can go to a customer: an invoice or a deposit request. */
+export interface SentDocument {
+  readonly kind: "invoice" | "request";
+  readonly id: string;
+}
+
+export interface CustomerMail {
   readonly id: string;
   readonly email: string;
   readonly message?: string;
@@ -59,12 +65,12 @@ export interface InvoiceMail {
   readonly status: "WAITING" | "SENT" | "REFUSED";
 }
 
-/** How an invoice reached its customer. */
+/** How it reached its customer. */
 export interface Delivery {
-  /** Whoever has it sees the invoice, without an account. */
+  /** Whoever has it sees it, without an account. */
   readonly link?: string;
   /** The newest first. */
-  readonly mails: readonly InvoiceMail[];
+  readonly mails: readonly CustomerMail[];
   /** False for a sample company, whose customers are made up. */
   readonly canMail: boolean;
 }
@@ -147,11 +153,11 @@ export interface WorkClient {
   takeBackOpening(request: Asked): Promise<OpeningState>;
   /** Reads a list of open invoices or unpaid bills from the text of a CSV file. Posts nothing. */
   readDocumentList(request: Asked & { readonly content: string }): Promise<readonly ListedDocument[]>;
-  delivery(readerId: string, invoiceId: string): Promise<Delivery>;
-  sendInvoice(request: Asked & { readonly invoiceId: string; readonly email: string; readonly message: string }): Promise<Delivery>;
+  delivery(readerId: string, document: SentDocument): Promise<Delivery>;
+  sendDocument(request: Asked & { readonly document: SentDocument; readonly email: string; readonly message: string }): Promise<Delivery>;
   /** Makes a link. An earlier one stops working. */
-  renewLink(request: Asked & { readonly invoiceId: string }): Promise<Delivery>;
-  invoicePdf(readerId: string, invoiceId: string): Promise<Blob>;
+  renewLink(request: Asked & { readonly document: SentDocument }): Promise<Delivery>;
+  documentPdf(readerId: string, document: SentDocument): Promise<Blob>;
   /** Says what a difference between Plaid and the books was. */
   explainPlaid(request: Asked & { readonly amount: Cents; readonly account: AccountCode }): Promise<void>;
   /** Writes down where a vendor wants to be paid. The numbers are never sent back. */

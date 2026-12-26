@@ -1,6 +1,6 @@
 require "cql"
 
-# Money that customers pay before there is an invoice for it.
+# Money that customers pay before there is an invoice for it, and what asks them to.
 class KeepCustomerDeposits < CQL::Migration(20261228000026)
   # What nobody has to do anything about any more is left out.
   OPEN_INVOICES = "state = 'DRAFT' OR (state = 'ISSUED' AND paid_cents + credited_cents + COALESCE(deposited_cents, 0) < total_cents)"
@@ -25,9 +25,13 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
     schema.exec "CREATE INDEX open_invoices ON invoices (org_id) WHERE #{OPEN_INVOICES}"
     schema.exec "ALTER TABLE movements ADD COLUMN deposit_id TEXT, ADD FOREIGN KEY (org_id, deposit_id) REFERENCES deposits"
     schema.exec "CREATE INDEX movements_deposit ON movements (org_id, deposit_id) WHERE deposit_id IS NOT NULL"
+    add_requests
+    keep_requests
+    share_with_requests
   end
 
   def down
+    give_back_to_invoices
     schema.exec "ALTER TABLE movements DROP COLUMN deposit_id"
     schema.exec "DROP INDEX open_invoices"
     schema.exec <<-SQL
@@ -35,8 +39,9 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
         ADD CONSTRAINT invoice_not_overpaid CHECK (paid_cents + credited_cents <= total_cents)
       SQL
     schema.exec "CREATE INDEX open_invoices ON invoices (org_id) WHERE state = 'DRAFT' OR (state = 'ISSUED' AND paid_cents + credited_cents < total_cents)"
-    schema.exec "DROP TABLE deposit_refunds, deposit_uses, deposits"
+    schema.exec "DROP TABLE deposit_requests, deposit_refunds, deposit_uses, deposits"
     schema.exec "DROP FUNCTION keep_deposit"
+    schema.exec "DROP FUNCTION keep_deposit_request"
     # Refused by the journal once anything was posted there.
     schema.exec "DELETE FROM accounts WHERE code = '2300'"
   end
@@ -134,5 +139,103 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
       END $$
       SQL
     schema.exec "CREATE TRIGGER deposit_is_permanent BEFORE UPDATE ON deposits FOR EACH ROW EXECUTE FUNCTION keep_deposit()"
+  end
+
+  # Nothing is posted for one before it is paid. `deposit_id` is the deposit that paid it.
+  private def add_requests : Nil
+    schema.exec <<-SQL
+      CREATE TABLE deposit_requests (
+        org_id BIGINT NOT NULL,
+        id TEXT NOT NULL,
+        number INTEGER NOT NULL CHECK (number > 0),
+        customer_id TEXT NOT NULL,
+        on_date DATE NOT NULL,
+        due_date DATE NOT NULL,
+        amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
+        description TEXT NOT NULL CHECK (length(description) BETWEEN 1 AND 200),
+        prepared_by TEXT NOT NULL,
+        withdrawn BOOLEAN NOT NULL,
+        deposit_id TEXT,
+        revision INTEGER NOT NULL CHECK (revision > 0),
+        position BIGINT GENERATED ALWAYS AS IDENTITY,
+        PRIMARY KEY (org_id, id),
+        UNIQUE (org_id, number),
+        CONSTRAINT deposit_pays_one_request UNIQUE (org_id, deposit_id),
+        CONSTRAINT withdrawn_request_not_paid CHECK (NOT withdrawn OR deposit_id IS NULL),
+        CONSTRAINT request_due_after_it_was_made CHECK (due_date >= on_date),
+        FOREIGN KEY (org_id, customer_id) REFERENCES customers,
+        FOREIGN KEY (org_id, prepared_by) REFERENCES people,
+        FOREIGN KEY (org_id, deposit_id) REFERENCES deposits
+      )
+      SQL
+    schema.exec "CREATE INDEX open_requests ON deposit_requests (org_id) WHERE NOT withdrawn AND deposit_id IS NULL"
+    schema.exec "CREATE INDEX requests_newest ON deposit_requests (org_id, on_date DESC, number DESC, id COLLATE \"C\" DESC)"
+    schema.exec "CREATE INDEX requests_of_customer ON deposit_requests (org_id, customer_id, on_date DESC, number DESC, id COLLATE \"C\" DESC)"
+  end
+
+  # The customer has seen what it says. A deposit pays it only in whole, and only one of the same customer.
+  private def keep_requests : Nil
+    schema.exec <<-SQL
+      CREATE FUNCTION keep_deposit_request() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+      BEGIN
+        IF TG_OP = 'UPDATE' AND (
+          (NEW.number, NEW.customer_id, NEW.on_date, NEW.due_date, NEW.amount_cents, NEW.description, NEW.prepared_by)
+          IS DISTINCT FROM
+          (OLD.number, OLD.customer_id, OLD.on_date, OLD.due_date, OLD.amount_cents, OLD.description, OLD.prepared_by)
+          OR (OLD.withdrawn AND NOT NEW.withdrawn)
+        ) THEN
+          RAISE EXCEPTION 'Deposit request % was sent out: withdraw it instead of changing it', OLD.number
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'deposit_request_is_permanent';
+        END IF;
+        IF NEW.deposit_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM deposits WHERE org_id = NEW.org_id AND id = NEW.deposit_id AND NOT voided
+            AND customer_id = NEW.customer_id AND amount_cents = NEW.amount_cents
+        ) THEN
+          RAISE EXCEPTION 'Deposit % does not pay deposit request %', NEW.deposit_id, NEW.number
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'deposit_pays_its_request';
+        END IF;
+        RETURN NEW;
+      END $$
+      SQL
+    schema.exec "CREATE TRIGGER deposit_request_is_permanent BEFORE INSERT OR UPDATE ON deposit_requests FOR EACH ROW EXECUTE FUNCTION keep_deposit_request()"
+  end
+
+  # A link, a mail and a page to pay on belong to an invoice or to a request, never to both.
+  private def share_with_requests : Nil
+    schema.exec "ALTER TABLE invoice_links RENAME TO customer_links"
+    schema.exec "ALTER TABLE invoice_mails RENAME TO customer_mails"
+    schema.exec "ALTER TABLE customer_links DROP CONSTRAINT invoice_links_pkey, DROP CONSTRAINT invoice_links_digest_key, ADD PRIMARY KEY (digest)"
+    {"customer_links", "customer_mails", "checkouts"}.each do |table|
+      schema.exec <<-SQL
+        ALTER TABLE #{table} ALTER COLUMN invoice_id DROP NOT NULL, ADD COLUMN request_id TEXT,
+          ADD CONSTRAINT #{table}_one_document CHECK (num_nonnulls(invoice_id, request_id) = 1),
+          ADD FOREIGN KEY (org_id, request_id) REFERENCES deposit_requests
+        SQL
+    end
+    schema.exec "ALTER TABLE customer_links ADD UNIQUE (org_id, invoice_id), ADD UNIQUE (org_id, request_id)"
+    schema.exec "CREATE INDEX customer_mails_request ON customer_mails (org_id, request_id) WHERE request_id IS NOT NULL"
+    schema.exec "CREATE UNIQUE INDEX one_request_checkout_at_a_time ON checkouts (org_id, request_id, service) WHERE status IN ('STARTING', 'OPEN', 'PENDING')"
+    # The payment a movement gives back, when that was a movement too.
+    schema.exec <<-SQL
+      ALTER TABLE movements ADD COLUMN request_id TEXT, ADD COLUMN payment_id TEXT,
+        ADD FOREIGN KEY (org_id, request_id) REFERENCES deposit_requests, ADD FOREIGN KEY (org_id, payment_id) REFERENCES movements
+      SQL
+    schema.exec "CREATE INDEX movements_request ON movements (org_id, request_id) WHERE request_id IS NOT NULL"
+    schema.exec "CREATE INDEX movements_payment ON movements (org_id, payment_id) WHERE payment_id IS NOT NULL"
+  end
+
+  private def give_back_to_invoices : Nil
+    schema.exec "ALTER TABLE movements DROP COLUMN request_id, DROP COLUMN payment_id"
+    {"customer_links", "customer_mails", "checkouts"}.each do |table|
+      schema.exec "DELETE FROM #{table} WHERE request_id IS NOT NULL"
+      # Its indexes and checks go with it.
+      schema.exec "ALTER TABLE #{table} DROP COLUMN request_id, ALTER COLUMN invoice_id SET NOT NULL"
+    end
+    schema.exec <<-SQL
+      ALTER TABLE customer_links DROP CONSTRAINT customer_links_pkey, DROP CONSTRAINT customer_links_org_id_invoice_id_key,
+        ADD CONSTRAINT invoice_links_pkey PRIMARY KEY (org_id, invoice_id), ADD CONSTRAINT invoice_links_digest_key UNIQUE (digest)
+      SQL
+    schema.exec "ALTER TABLE customer_links RENAME TO invoice_links"
+    schema.exec "ALTER TABLE customer_mails RENAME TO invoice_mails"
   end
 end
