@@ -32,6 +32,9 @@ that were typed in win over the vendor's usual one. Typing in needs the server.
   must approve. **Settings**, **General** changes both.
 - Whoever adds bills of one vendor cannot approve them alone once they pass the limit for two people together within
   30 days.
+- Vendors only they know count together the same way: those of which nobody else has approved a bill yet. Once somebody
+  else has approved one, that vendor counts on its own. A bill that posted by itself does not count as anybody's approval.
+- Credits are added up apart from bills.
 - Where only one person may approve, that person is enough, except above the limit.
 
 ## Splitting
