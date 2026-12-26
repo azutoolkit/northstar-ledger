@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useCallback, useState } from "react";
 import { type Result, fail, ok } from "@/ledger/result";
 import type { VendorPayment } from "@/ledger/vendor-tax";
+import { taxNumbersOf } from "./accounts";
 import { Refused } from "./client";
 import { useSession } from "./session";
 import { BOOKS_KEY } from "./use-ledger";
@@ -21,6 +22,26 @@ export function useVendorPayments(vendorId: string, year: number) {
   const { client, actor } = useSession();
   const { data, isError, refetch } = useQuery({ queryKey: [...BOOKS_KEY, "vendor-payments", actor.id, vendorId, year], queryFn: () => client.vendorPayments(actor.id, vendorId, year) });
   return { payments: data, isFailed: isError && !data, reload: () => void refetch() };
+}
+
+const FILES_KEY = ["vendor-tax-files"] as const;
+
+/** Who took out full tax numbers. */
+export function useTaxFiles() {
+  const { actor } = useSession();
+  const { data, isError, refetch } = useQuery({ queryKey: [...FILES_KEY, actor.id], queryFn: taxNumbersOf(actor.id).files });
+  return { files: data, isFailed: isError && !data, reload: () => void refetch() };
+}
+
+/** Takes out the list of a year with full tax numbers, which adds to who took one. */
+export function useFullFile() {
+  const { actor } = useSession();
+  const queries = useQueryClient();
+  return async (year: number, password: string, code: string): Promise<string> => {
+    const file = await taxNumbersOf(actor.id).file(year, password, code);
+    void queries.invalidateQueries({ queryKey: FILES_KEY });
+    return file;
+  };
 }
 
 /** Says whether a payment was made by card. It may be older than the books on screen, so nothing is checked here first. */

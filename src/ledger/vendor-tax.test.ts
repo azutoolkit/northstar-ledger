@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sampleBooks } from "@/data/seed";
-import type { BillPayment } from "./bank";
+import type { BankLine, BillPayment } from "./bank";
 import type { Bill, Vendor } from "./books";
 import type { IsoDate } from "./calendar";
 import { type Cents, cents } from "./money";
@@ -12,13 +12,25 @@ const bill = (id: string, vendorId: string, more: Partial<Bill> = {}): Bill => (
 });
 const paid = (billId: string, on: IsoDate, amount: number, more: Partial<BillPayment> = {}): BillPayment => ({ id: `${billId}-${on}-${amount}`, billId, on, amount: cents(amount), entryId: "je", ...more });
 
-const books = (vendors: readonly Vendor[], bills: readonly Bill[], billPayments: readonly BillPayment[]) => ({ vendors, bills, billPayments, vendorCredits: [] });
+const books = (vendors: readonly Vendor[], bills: readonly Bill[], billPayments: readonly BillPayment[]) => ({ vendors, bills, billPayments, vendorCredits: [], bankLines: [] as readonly BankLine[] });
 const paidIn = (year: number, payments: readonly BillPayment[]): Cents | undefined => vendorTotalsOf(books([vendor("a")], [bill("b", "a")], payments), year).vendors[0]?.paid;
 
 describe("1099 totals", () => {
   it("count a payment in the year it was made, whatever the bill says", () => {
     const payments = [paid("b", "2025-12-31", 100), paid("b", "2026-01-01", 20), paid("b", "2026-12-31", 3), paid("b", "2027-01-01", 4000)];
     expect([2025, 2026, 2027].map((year) => paidIn(year, payments))).toEqual([100, 23, 4000]);
+  });
+
+  it("count what the bank shows by its day there, also when December was locked before it was matched", () => {
+    const line = (how: "bills" | "clearing"): BankLine => ({
+      id: "l", on: "2026-12-30", amount: cents(-70), description: "ACH", revision: 2,
+      match: { how: how === "bills" ? { kind: "bills", allocations: [{ billId: "b", amount: cents(70) }] } : { kind: "clearing", itemIds: ["p"], acceptFee: false }, by: "maya", at: "2027-01-20T10:00:00Z", entryIds: [], createdPayments: [] },
+    });
+    const late = { ...books([vendor("a")], [bill("b", "a")], [paid("b", "2027-01-20", 70, { bankLineId: "l" })]) };
+    expect([2026, 2027].map((year) => vendorTotalsOf({ ...late, bankLines: [line("bills")] }, year).vendors[0]?.paid)).toEqual([70, undefined]);
+    expect(vendorPaymentsOf({ ...late, bankLines: [line("bills")] }, "a", 2026)[0]?.on).toBe("2026-12-30");
+    // A payment written down before the bank showed it keeps its own day.
+    expect([2026, 2027].map((year) => vendorTotalsOf({ ...late, bankLines: [line("clearing")] }, year).vendors[0]?.paid)).toEqual([undefined, 70]);
   });
 
   it("leave out what came back, even in the next year", () => {

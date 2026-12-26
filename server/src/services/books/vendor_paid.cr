@@ -1,5 +1,6 @@
 module Northstar
-  # What was paid to vendors in a year, by the day of each payment. One that was taken back or came back does not count.
+  # What was paid to vendors in a year, by the day of each payment. What the bank shows, and nobody had written down before, was paid
+  # on the bank's day, even if its month was locked by then and it is posted to a later one. One that was taken back or came back does not count.
   # `src/ledger/vendor-tax.ts` in the interface does the same.
   module Books::VendorPaid
     extend self
@@ -7,9 +8,13 @@ module Northstar
     # What forms are often for: rent, and the work of somebody who is not an employee.
     ASKING = {"5020", "5040", "5070", "5080"}
 
+    PAID_ON = "COALESCE(line.on_date, payment.on_date)"
+
+    # No payment is posted before the bank's day, so the first condition only spares looking at older ones.
     PAID = <<-SQL
       FROM bill_payments payment JOIN bills bill ON bill.org_id = payment.org_id AND bill.id = payment.bill_id
-      WHERE payment.org_id = $1 AND payment.on_date BETWEEN make_date($2::int, 1, 1) AND make_date($2::int, 12, 31)
+      LEFT JOIN bank_lines line ON line.org_id = payment.org_id AND line.id = payment.bank_line_id AND line.match #>> '{how,kind}' = 'bills'
+      WHERE payment.org_id = $1 AND payment.on_date >= make_date($2::int, 1, 1) AND #{PAID_ON} BETWEEN make_date($2::int, 1, 1) AND make_date($2::int, 12, 31)
         AND payment.reversal_id IS NULL AND payment.returned_on IS NULL
       SQL
 
@@ -25,15 +30,16 @@ module Northstar
         UNION ALL
         SELECT credit.vendor_id, 0, 0, refund.amount_cents, FALSE
         FROM vendor_credit_refunds refund JOIN vendor_credits credit ON credit.org_id = refund.org_id AND credit.id = refund.credit_id
-        WHERE refund.org_id = $1 AND refund.on_date BETWEEN make_date($2::int, 1, 1) AND make_date($2::int, 12, 31) AND refund.reversal_id IS NULL
+          JOIN bank_lines line ON line.org_id = refund.org_id AND line.id = refund.line_id
+        WHERE refund.org_id = $1 AND line.on_date BETWEEN make_date($2::int, 1, 1) AND make_date($2::int, 12, 31) AND refund.reversal_id IS NULL
       )
       SELECT vendor_id, SUM(paid)::bigint, SUM(by_card)::bigint, SUM(refunded)::bigint, BOOL_OR(asks) FROM parts GROUP BY vendor_id ORDER BY vendor_id COLLATE "C"
       SQL
 
     PAYMENTS = <<-SQL
-      SELECT payment.id, payment.bill_id, bill.number, payment.on_date, payment.amount_cents, payment.via, payment.by_card
+      SELECT payment.id, payment.bill_id, bill.number, #{PAID_ON} AS on_date, payment.amount_cents, payment.via, payment.by_card
       #{PAID} AND bill.vendor_id = $3
-      ORDER BY payment.on_date, payment.id COLLATE "C"
+      ORDER BY #{PAID_ON}, payment.id COLLATE "C"
       SQL
 
     # From how much in a year a vendor gets a form. The amount follows prices from 2027 on.

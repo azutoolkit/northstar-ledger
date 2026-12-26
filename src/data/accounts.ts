@@ -1,6 +1,7 @@
 import type { Person, Vendor } from "@/ledger/books";
 import type { Paper } from "@/ledger/paper";
 import type { Service } from "@/ledger/payouts";
+import type { TaxFile } from "@/ledger/vendor-tax";
 import { type Method, ask } from "./server";
 
 /** Who is signed in, and what time it is in their books. */
@@ -68,6 +69,8 @@ export const taxNumbersOf = (personId: string) => {
   return {
     enter: async (vendorId: string, number: string, kind: TaxNumberKind): Promise<void> => void (await ask("PUT", at(vendorId), { number, kind }, pageOf(personId))),
     remove: async (vendorId: string): Promise<void> => void (await ask("DELETE", at(vendorId), {}, pageOf(personId))),
+    /** Who took such a file, the newest first. Only an owner may ask. */
+    files: async (): Promise<readonly TaxFile[]> => (await (await ask("GET", "/v1/vendor-tax-files", undefined, pageOf(personId))).json()) as readonly TaxFile[],
     /** The 1099 list of a year as the text of a CSV file. The server writes down who took it. */
     file: async (year: number, password: string, code: string): Promise<string> =>
       (await ask("POST", "/v1/vendor-tax-files", { year, password, ...(code ? { code } : {}) }, pageOf(personId))).text(),

@@ -15,7 +15,7 @@ module Northstar
 
     # Without a form there is no reason to keep it.
     private def without_number(vendor : Vendor) : Vendor
-      @books.drop_tax_number(vendor)
+      @books.drop_tax_number(vendor, by: @actor_id)
       vendor.copy_with(tax_number_kind: nil, tax_number_last4: nil)
     end
 

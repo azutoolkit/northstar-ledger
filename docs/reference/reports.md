@@ -33,18 +33,24 @@ form.
 
 - The limit is 600.00 up to 2025, 2,000.00 for 2026 and 2,100.00 for 2027. Whoever reaches it gets a form. For later
   years the page says that the limit has to be checked.
-- Payments by card or PayPal do not count, because the card company or PayPal reports them. Northstar cannot tell, so
+- What the bank showed first counts by the bank's day, also when December was already locked and the payment is posted to
+  January. One typed in that late counts on the day it was written down.
+- Payments by card, or by PayPal for goods and services, do not count, because the card company or PayPal reports them.
+  Money sent through PayPal as to a friend does count. Northstar cannot tell, so
   open a vendor and mark them. A payment sent from here to a bank account cannot be marked.
+  Undoing the match of a payment at the bank removes the payment, and its mark with it.
 - A payment that was taken back or came back does not count, and neither does a credit. What a vendor sent back is shown
   beside the total, for a person to judge.
 - **Check these** has undecided vendors who were paid from 5020 Rent, 5040 Professional Services, 5070 Marketing,
-  5080 Repairs & Maintenance or an expense account of your own, or for a bill from before these books.
+  5080 Repairs & Maintenance or an expense account of your own, or for a bill from before these books. Vendors paid only for
+  something else, such as equipment, are not asked about.
+- Medical and health care belongs in a box of its own on the 1099-MISC, which Northstar does not have.
 
 The page says itself what it cannot know. Nothing is sent to the IRS from here.
 
 The spreadsheet has the last four digits of each tax number. The file with full numbers holds only vendors who reached
 the limit. It is for owners, takes their password and the code of their authenticator app if they use one, and each time
-is written down for good. A sample company has no such file.
+is written down for good: owners see the list below the report. A sample company has no such file.
 
 ## See also
 

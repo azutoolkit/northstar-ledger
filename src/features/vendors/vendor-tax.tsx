@@ -27,8 +27,8 @@ const SHOWN: Readonly<Record<Choice, string>> = { UNDECIDED: "Not decided yet", 
 
 const HINTS: Readonly<Record<Choice, string>> = {
   UNDECIDED: "While this is open, the 1099 report asks about them if they were paid for services or rent.",
-  NONE: "For somebody who only sells goods, freight or storage, and for most corporations. Lawyers, and medical or health care, get one even when they are a corporation.",
-  SERVICES: "For the work of somebody who is not your employee, with the parts that belong to it. Most corporations get none. Lawyers, and medical or health care, do.",
+  NONE: "For somebody who only sells goods, freight or storage, and for most corporations. Lawyers get one even when they are a corporation. Choose this for medical or health care too, and tell your accountant: they get another kind.",
+  SERVICES: "For the work of somebody who is not your employee, with the parts that belong to it. Most corporations get none. Lawyers do.",
   RENT: "For rent paid to the owner of the place. Rent paid to a real estate agent or property manager gets none.",
 };
 

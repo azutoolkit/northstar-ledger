@@ -18,6 +18,7 @@ import { saveFile } from "@/ui/save-file";
 import { Modal } from "@/ui/sheet";
 import { EmptyState, SkeletonRows } from "@/ui/states";
 import { FullFile } from "./full-file";
+import { TakenFiles } from "./taken-files";
 import { TaxRows } from "./tax-rows";
 
 const thisYear = (): number => Number(today().slice(0, 4));
@@ -67,6 +68,9 @@ function Report({ books, years, year }: { readonly books: Books; readonly years:
 
 function Forms({ books, totals }: { readonly books: Books; readonly totals: VendorTotals }) {
   const { year } = totals;
+  const { actor, sample } = useSession();
+  // Nobody in a sample company has a password to give.
+  const mayTakeNumbers = ON_SERVER && !sample && actor.access === "OWNER";
   const report = formReport(books.vendors, totals);
   const due = report.marked.filter(({ reaches }) => reaches);
   const below = report.marked.filter(({ reaches }) => !reaches);
@@ -79,7 +83,7 @@ function Forms({ books, totals }: { readonly books: Books; readonly totals: Vend
           <h2 className="text-base font-medium">Paid in {year}{year === thisYear() && ", so far"}</h2>
           <LimitNote year={year} limit={report.limit} />
         </div>
-        <Downloads year={year} report={report} mayHaveFull={due.length > 0} />
+        <Downloads year={year} report={report} mayHaveFull={mayTakeNumbers && due.length > 0} />
       </div>
       {report.toCheck.length > 0 && (
         <TaxRows
@@ -98,11 +102,15 @@ function Forms({ books, totals }: { readonly books: Books; readonly totals: Vend
           {below.length > 0 && <TaxRows title="Below the limit" year={year} rows={below} />}
         </>
       )}
+      {mayTakeNumbers && <TakenFiles books={books} />}
       <section className="mt-12 max-w-prose px-3 text-pretty text-muted">
         <h2 className="mb-2 font-medium text-ink">What this cannot know</h2>
         <ul className="list-disc space-y-1.5 pl-4">
           <li>Payments made before these books began. Add them yourself in the first year.</li>
           <li>Money that left the bank straight to an account, without a bill.</li>
+          <li>The right year of a payment that was only written down once its month was locked. It counts on the day it was written down.</li>
+          <li>Undecided vendors who were paid for something else only, such as equipment. Check these asks about the usual accounts.</li>
+          <li>Payments for medical or health care. They belong in a box of their own on the 1099-MISC, so leave those vendors out here and tell your accountant.</li>
           <li>Which part was rent and which was services, when a vendor was paid for both. They have one form here.</li>
           <li>Which part of a bill was for goods. A form is about the services, with the parts that belong to them.</li>
         </ul>
@@ -114,21 +122,18 @@ function Forms({ books, totals }: { readonly books: Books; readonly totals: Vend
 
 function LimitNote({ year, limit: { amount, isKnown } }: { readonly year: number; readonly limit: FormReport["limit"] }) {
   return isKnown ? (
-    <p className="text-pretty text-muted">A vendor gets a form from {formatMoney(amount)} in {year}, not counting what was paid by card or PayPal.</p>
+    <p className="text-pretty text-muted">A vendor gets a form from {formatMoney(amount)} in {year}, not counting what was paid by card, or by PayPal for goods and services.</p>
   ) : (
     <p className="text-pretty text-stop">The limit of {year} was not known when this was written. {formatMoney(amount)} is the last known one: check it with the IRS.</p>
   );
 }
 
 function Downloads({ year, report, mayHaveFull }: { readonly year: number; readonly report: FormReport; readonly mayHaveFull: boolean }) {
-  const { actor, sample } = useSession();
   const [isAsking, setAsking] = useState(false);
-  // Nobody in a sample company has a password to give.
-  const isOffered = ON_SERVER && !sample && actor.access === "OWNER" && mayHaveFull;
   const download = () => saveFile(new Blob(["\uFEFF", formsCsv(year, report.marked)], { type: "text/csv;charset=utf-8" }), `1099-${year}.csv`);
   return (
     <div className="flex items-center gap-1 print:hidden">
-      {isOffered && <Button onClick={() => setAsking(true)}>File with full tax numbers</Button>}
+      {mayHaveFull && <Button onClick={() => setAsking(true)}>File with full tax numbers</Button>}
       {report.marked.length > 0 && <IconButton label="Download as a spreadsheet" onClick={download}><Download className="size-4" /></IconButton>}
       <IconButton label="Print or save as PDF" onClick={() => window.print()}><Printer className="size-4" /></IconButton>
       <Modal title={`1099 list of ${year} with full tax numbers`} open={isAsking} onClose={() => setAsking(false)}>

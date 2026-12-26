@@ -80,6 +80,14 @@ module Northstar::Specs
       Books.view(company.org_id) { |books| Assessor.new(books).assess(twice) }.stops.should contain Assessment::Stop::Duplicate
     end
 
+    it "is not added twice when it was changed after the first answer got lost" do
+      company = Company.new
+      bill = typed_bill
+      first = take_in(company, type_in(company, bill))
+      told(type_in(company, bill.merge(summary: "Repairs of the roof"))).should eq "This bill was added already, as it was before. Change it in the queue."
+      Books.view(company.org_id, &.proposal(first.id)).should eq first
+    end
+
     it "has to be whole" do
       company = Company.new
       line = {description: "Repairs", amount: 300_00}
@@ -114,7 +122,7 @@ module Northstar::Specs
     end
 
     # A bill of its own, paid on that day. Written past the services, because those know no other day than today.
-    def paid(vendor : String, on : String, amount : Int32, account = "5040", by_card : Bool? = nil, returned_on : String? = nil) : Nil
+    def paid(vendor : String, on : String, amount : Int32, account = "5040", by_card : Bool? = nil, returned_on : String? = nil, bank_line : String? = nil) : Nil
       Books.change(@office.org_id) do |books|
         id = "b-#{@bills += 1}"
         day = Dates.read(on)
@@ -123,9 +131,14 @@ module Northstar::Specs
           lines: [JournalLine.debit(account, amount.to_i64), JournalLine.credit("2010", amount.to_i64)], idempotency_key: id)
         books.add_bill Bill.new(id: id, vendor_id: vendor, number: id, bill_date: day, due_date: day, amount: amount.to_i64, paid: amount.to_i64, account: account,
           voided: false, entry_id: entry.id, proposal_id: nil, revision: 1)
-        books.add_bill_payment BillPayment.new(id: "p-#{id}", bill_id: id, on: day, amount: amount.to_i64, entry_id: entry.id, bank_line_id: nil,
+        books.add_bill_payment BillPayment.new(id: "p-#{id}", bill_id: id, on: day, amount: amount.to_i64, entry_id: entry.id, bank_line_id: bank_line,
           returned_on: returned_on.try { |back| Dates.read(back) }, by_card: by_card)
       end
+    end
+
+    # A line of the bank that was matched as `kind`.
+    def bank_line(id : String, on : String, kind : String) : Nil
+      Specs.sql("INSERT INTO bank_lines (org_id, id, on_date, description, amount_cents, revision, match) VALUES ($1, $2, $3::text::date, 'ACH', -70, 2, jsonb_build_object('how', jsonb_build_object('kind', $4::text)))", @office.org_id, id, on, kind)
     end
 
     def total(vendor : String, year : Int32) : {Int64, Int64}?
@@ -150,6 +163,16 @@ module Northstar::Specs
       [2025, 2026, 2027].map { |each| year.total("ada", each) }.should eq [{1, 0}, {920, 600}, {4000, 0}]
       year.owner.get("/v1/vendors/ada/payments?year=2026")[1]["payments"].as_a.map(&.["on"].as_s).should eq %w[2026-01-01 2026-05-05 2026-12-31]
       year.owner.get("/v1/vendor-totals?year=1")[0].should eq 422
+    end
+
+    it "goes by the bank's day for what was matched to a bill after its month was locked" do
+      year = Year.new
+      year.bank_line("late", "2026-12-30", "bills")
+      year.bank_line("check", "2026-12-31", "clearing")
+      year.paid("ada", "2027-01-20", 70, bank_line: "late")
+      year.paid("ada", "2027-01-20", 5, bank_line: "check")
+      [2026, 2027].map { |each| year.total("ada", each) }.should eq [{70, 0}, {5, 0}]
+      year.owner.get("/v1/vendors/ada/payments?year=2026")[1]["payments"].as_a.map(&.["on"].as_s).should eq %w[2026-12-30]
     end
 
     it "leaves out what one marks as paid by card, and takes it back" do
@@ -214,6 +237,19 @@ module Northstar::Specs
       ::Log.setup(:none)
     end
 
+    it "leaves behind who entered and who removed it, without a digit" do
+      year = Year.new
+      2.times { year.owner.send("/v1/vendors/ada/tax-number", {number: "123456789", kind: "PERSON"}, "PUT") }
+      year.owner.send("/v1/vendors/ada/tax-number", method: "DELETE")
+      # Nothing is there any more, so there is nothing to remove.
+      year.owner.send("/v1/vendors/ada/tax-number", method: "DELETE")
+      year.owner.send("/v1/vendors/ada/tax-number", {number: "123456789", kind: "PERSON"}, "PUT")
+      year.owner.command("/v1/vendors/ada/tax", {form: "NONE"}, "PUT")
+      rows = DATABASE.with_connection(&.query_all("SELECT vendor_id, removed, changed_by FROM vendor_tax_changes WHERE org_id = $1 ORDER BY id", year.office.org_id, as: {String, Bool, String}))
+      rows.should eq [false, false, true, false, true].map { |removed| {"ada", removed, year.office.person_id} }
+      Grants::NEVER_CHANGED.should contain "vendor_tax_changes"
+    end
+
     it "opens for no other vendor" do
       year = Year.new
       year.vendor("bo", "Bo Fern")
@@ -239,6 +275,10 @@ module Northstar::Specs
       files = Books.view(year.office.org_id, &.tax_files(5))
       files.map { |file| {file.year, file.vendors, file.made_by} }.should eq [{2026, 1, year.office.person_id}]
       Grants::NEVER_CHANGED.should contain "vendor_tax_files"
+      shown = year.owner.get("/v1/vendor-tax-files")
+      shown[1].as_a.map { |file| {file["year"], file["vendors"], file["madeBy"]} }.should eq [{2026, 1, year.office.person_id}]
+      bookkeeper = Visitor.new.tap(&.sign_in(year.office.add("Bo", AccessLevel::BOOKKEEPER)[1]))
+      bookkeeper.get("/v1/vendor-tax-files")[0].should eq 403
       told({year.file(2025).status_code, JSON.parse(year.file(2025).body)}).should eq({422, "No vendor who gets a form reached the limit in 2025."})
     end
 
@@ -258,6 +298,21 @@ module Northstar::Specs
       Books.view(year.office.org_id, &.tax_files(5)).should be_empty
       year.file(code: codes[0]).status_code.should eq 200
       year.file(code: codes[0]).body.should contain "wrong_code"
+    end
+
+    it "is not given to somebody whose password or codes changed while they waited" do
+      year = Year.new
+      year.paid("ada", "2026-05-05", 200_000)
+      answer = Channel(Azu::Testing::Response).new(1)
+      Books.change(year.office.org_id) do
+        spawn { answer.send year.file }
+        # It has seen the old password once it waits for the books.
+        waiting = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+        200.times { DATABASE.with_connection(&.query_one(waiting, as: Int64)) > 0 ? break : sleep(20.milliseconds) }
+        Specs.sql("UPDATE logins SET password_digest = 'another' WHERE org_id = $1", year.office.org_id)
+      end
+      told(answer.receive).should eq "Your password or your codes changed a moment ago. Try again."
+      Books.view(year.office.org_id, &.tax_files(5)).should be_empty
     end
 
     it "is not offered in a sample" do

@@ -160,6 +160,15 @@ module Northstar
       primary_key [:org_id, :vendor_id]
     end
 
+    table :vendor_tax_changes do
+      bigint :id, null: true
+      bigint :org_id
+      text :vendor_id
+      boolean :removed
+      text :changed_by
+      timestamptz :changed_at
+    end
+
     table :vendor_tax_files do
       bigint :id, null: true
       bigint :org_id

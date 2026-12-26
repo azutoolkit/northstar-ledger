@@ -24,7 +24,7 @@ forms are often for.
 
 - With a form go the legal name and the tax number, both from the vendor's W-9. The address is the vendor's own.
 - A tax number is stored encrypted, and only its last four digits are shown again. It needs the server.
-- Choosing **None** or **Undecided** deletes the tax number.
+- Choosing **None** or **Undecided** deletes the tax number. Its last four digits stay in the record of what was done, which is never changed.
 
 ## Credits from vendors
 

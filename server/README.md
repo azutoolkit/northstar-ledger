@@ -218,7 +218,9 @@ after `#`, which browsers never send. `POST /v1/invoices/:id/link` makes a new o
 **1099.** `PUT /v1/vendors/:id/tax` says which form a vendor gets. Their tax number comes through `PUT /v1/vendors/:id/tax-number`,
 which is no command, because a command keeps what it was sent. It is sealed for this company and vendor in `vendor_tax_numbers`. Only its last
 four digits leave the server, except in `POST /v1/vendor-tax-files`: an owner's password, and the code of their authenticator app if
-they use one, get the list of a year with full numbers. `vendor_tax_files` holds who took one and when, and nobody can change it. The limit of
+they use one, get the list of a year with full numbers. `vendor_tax_files` holds who took one and when, `vendor_tax_changes` who entered
+or removed a number, and nobody can change either. The numbers open only with the `NORTHSTAR_SECRET` they were sealed with: keep a copy of it
+apart from the backups of the database, or every number has to be entered again. The limit of
 each year is in `services/books/vendor_paid.cr` and `src/ledger/vendor-tax.ts`: add the next one once the IRS has published it.
 
 **Paying vendors.** `POST /v1/payment-runs` prepares a payment, and `/release`, `/cancel` and `/confirm` follow. They are commands, and

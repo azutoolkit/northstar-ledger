@@ -35,6 +35,7 @@ GET /v1/session viewer forbidden 16384
 GET /v1/totals viewer forbidden
 GET /v1/vendor-credits viewer forbidden
 GET /v1/vendor-credits/:id viewer forbidden
+GET /v1/vendor-tax-files owner forbidden
 GET /v1/vendor-totals viewer forbidden
 GET /v1/vendors/:id/payments viewer forbidden
 POST /v1/accounts bookkeeper forbidden 65536

@@ -12,7 +12,8 @@ module Northstar
     end
 
     def call(year : Int32, password : String, code : String?) : String
-      second = TwoSteps::CheckService.new(confirmed(@member, password))
+      login = confirmed(@member, password)
+      second = TwoSteps::CheckService.new(login)
       # Counted before the books are opened, because a refusal takes back everything written in them.
       second.count(code)
       file = Books.change(@member.org_id) do |books|
@@ -21,9 +22,12 @@ module Northstar
         Northstar.refuse("not_allowed", "Only an owner can take out full tax numbers.") unless still
         forms = forms(books, year)
         Northstar.refuse("wrong_state", "No vendor who gets a form reached the limit in #{year}.") if forms.empty?
-        second.check(code)
-        books.add_tax_file(VendorTaxFile.new(year: year, vendors: forms.size, made_by: @member.id, made_at: books.now))
-        written(books, year, forms)
+        # Waiting for the books takes time too, in which an owner may have shut somebody out with a new password.
+        Accounts.while_unchanged(login) do
+          second.check(code)
+          books.add_tax_file(VendorTaxFile.new(year: year, vendors: forms.size, made_by: @member.id, made_at: books.now))
+          written(books, year, forms)
+        end
       end
       second.forget
       file

@@ -7,7 +7,7 @@ module Northstar
 
     def call(vendor_id : String) : VendorTaxNumbers::ChangeResponse
       change(vendor_id) do |books, vendor|
-        books.drop_tax_number(vendor)
+        books.drop_tax_number(vendor, by: @member.id)
         vendor.copy_with(tax_number_kind: nil, tax_number_last4: nil)
       end
     end

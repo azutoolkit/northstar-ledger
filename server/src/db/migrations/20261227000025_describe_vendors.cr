@@ -23,6 +23,20 @@ class DescribeVendors < CQL::Migration(20261227000025)
         FOREIGN KEY (org_id, entered_by) REFERENCES people
       )
       SQL
+    # Who entered or removed one, without a digit of it. Nothing changes these rows.
+    schema.exec <<-SQL
+      CREATE TABLE vendor_tax_changes (
+        id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        org_id BIGINT NOT NULL,
+        vendor_id TEXT NOT NULL,
+        removed BOOLEAN NOT NULL,
+        changed_by TEXT NOT NULL,
+        changed_at TIMESTAMPTZ NOT NULL,
+        FOREIGN KEY (org_id, vendor_id) REFERENCES vendors,
+        FOREIGN KEY (org_id, changed_by) REFERENCES people
+      )
+      SQL
+    schema.exec "CREATE INDEX vendor_tax_changes_by_vendor ON vendor_tax_changes (org_id, vendor_id)"
     # Who took the numbers out of here. Nothing changes these rows.
     schema.exec <<-SQL
       CREATE TABLE vendor_tax_files (
@@ -48,7 +62,7 @@ class DescribeVendors < CQL::Migration(20261227000025)
     schema.exec "DROP INDEX bill_payments_by_day"
     schema.exec "ALTER TABLE bill_payments DROP COLUMN by_card"
     schema.exec "ALTER TABLE proposals DROP COLUMN typed"
-    schema.exec "DROP TABLE vendor_tax_files, vendor_tax_numbers"
+    schema.exec "DROP TABLE vendor_tax_files, vendor_tax_changes, vendor_tax_numbers"
     schema.exec <<-SQL
       ALTER TABLE vendors DROP COLUMN tax_number_last4, DROP COLUMN tax_number_kind, DROP COLUMN legal_name, DROP COLUMN tax_form,
         DROP COLUMN address, DROP COLUMN phone, DROP COLUMN email, DROP COLUMN terms_days

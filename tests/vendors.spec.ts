@@ -144,4 +144,6 @@ test("the full tax numbers need the password again", async ({ page }) => {
   const file = await readFile(await (await download).path(), "utf8");
   expect(file).toContain("219-09-9999");
   expect(file).toContain('"2400.00"');
+  await expect(page.getByRole("region", { name: "Files with full tax numbers" }).getByRole("listitem")).toHaveCount(1);
+  await expectAccessible(page);
 });
