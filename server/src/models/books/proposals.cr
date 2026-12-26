@@ -28,19 +28,44 @@ module Northstar
         SQL
     end
 
-    # Of another proposal: the same person brought it in from the same vendor around then, and it was posted.
+    # What one person brought in around the same time and was posted: from the same vendor, and from others when nobody else
+    # has approved a bill of either.
+    record Alongside, same : Cents, spread : Cents
+
+    # Of another proposal: the same person brought it in around then, from any vendor, and it was posted. In hours, because
+    # a day is not always 24 of them.
     ALONGSIDE = <<-SQL
-      other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND other.added_by = one.added_by AND other.id <> one.id AND other.kind IS NOT DISTINCT FROM one.kind
+      other.org_id = one.org_id AND other.added_by = one.added_by AND other.id <> one.id AND other.kind IS NOT DISTINCT FROM one.kind
         AND other.status IN ('APPROVED', 'AUTO_APPLIED')
         AND other.received_at BETWEEN one.received_at - interval '720 hours' AND one.received_at + interval '720 hours'
       SQL
 
-    # In hours, because a day is not always 24 of them. What the bills posted alongside this one come to.
-    def added_alongside(proposal : Proposal) : Cents
-      DATABASE.with_connection(&.query_one(<<-SQL, org_id, proposal.id, as: Int64))
-        SELECT COALESCE(sum(other.amount_cents), 0)::bigint FROM proposals one JOIN proposals other ON #{ALONGSIDE}
-        WHERE one.org_id = $1 AND one.id = $2
+    # What counts together with each of some proposals: a row for every other proposal around it, or one without any.
+    # `known` and `one_known` are the first bill of the other's vendor and of its own that somebody else than whoever added it
+    # approved. Until there is one, only they say that the vendor is real. `same` ones, of the same vendor, always count.
+    # Each vendor is looked up once: a person may have added thousands.
+    COUNTED = <<-SQL
+      WITH around AS MATERIALIZED (
+        SELECT one.added_by, one.vendor_id AS one_vendor, other.id, other.vendor_id, other.amount_cents, other.vendor_id = one.vendor_id AS same
+        FROM proposals one LEFT JOIN proposals other ON #{ALONGSIDE}
+        WHERE one.org_id = $1 AND one.id = ANY($2) AND one.added_by IS NOT NULL
+      ), vendor AS MATERIALIZED (
+        SELECT added_by, vendor_id, (
+          SELECT min(bill.id COLLATE "C") FROM proposals bill JOIN proposal_approvals given ON given.org_id = bill.org_id AND given.proposal_id = bill.id
+          WHERE bill.org_id = $1 AND bill.vendor_id = named.vendor_id AND bill.kind IS NULL AND bill.status = 'APPROVED' AND given.person_id <> named.added_by
+        ) AS known FROM (SELECT added_by, one_vendor AS vendor_id FROM around UNION SELECT added_by, vendor_id FROM around WHERE vendor_id IS NOT NULL) named
+      )
+      SELECT own.known AS one_known, around.id, around.amount_cents, around.same, vendor.known
+      FROM around JOIN vendor own ON own.added_by = around.added_by AND own.vendor_id = around.one_vendor
+      LEFT JOIN vendor ON vendor.added_by = around.added_by AND vendor.vendor_id = around.vendor_id
+      SQL
+
+    def added_alongside(proposal : Proposal) : Alongside
+      same, spread = DATABASE.with_connection(&.query_one(<<-SQL, org_id, [proposal.id], as: {Int64, Int64}))
+        SELECT COALESCE(sum(amount_cents) FILTER (WHERE same), 0)::bigint, COALESCE(sum(amount_cents) FILTER (WHERE NOT same AND known IS NULL AND one_known IS NULL), 0)::bigint
+        FROM (#{COUNTED}) counted
         SQL
+      Alongside.new(same: same, spread: spread)
     end
 
     def add_proposal(proposal : Proposal) : Nil

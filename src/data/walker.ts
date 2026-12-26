@@ -75,7 +75,7 @@ export class Walker {
     return [{ account: one, amount: cents(first) }, { account: other, amount: cents(amount - first + this.pick([0, 0, 0, 0, 1])) }];
   }
 
-  private onProposal(books: Books): Command {
+  protected onProposal(books: Books): Command {
     const pending = books.proposals.filter((proposal) => proposal.status === "PENDING");
     // There are few credits, so chance alone would hardly ever find one.
     const credits = pending.filter(isCredit);
@@ -354,6 +354,22 @@ export class AccountWalker extends Walker {
 
   /** Mostly the owner, because only they may. */
   override actor = (): string => (this.chance(0.85) ? "elena" : "tom");
+}
+
+/** A company with a low limit, where one person adds bills of several vendors and mostly approves them too. */
+export class SpreadingWalker extends Walker {
+  private begun = false;
+
+  override next(books: Books): Command {
+    if (!this.begun) {
+      this.begun = true;
+      return { type: "change_policy", changes: { dualApprovalAbove: cents(700_00) } };
+    }
+    return this.chance(0.5) ? this.onProposal(books) : super.next(books);
+  }
+
+  /** The first step takes an owner. */
+  override actor = (): string => (!this.begun || this.chance(0.2) ? "elena" : "tom");
 }
 
 /** A company whose customers pay ahead. */

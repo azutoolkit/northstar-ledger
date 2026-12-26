@@ -217,7 +217,7 @@ module Northstar
       add_similar_credits ids
     end
 
-    # What may be the same bill again, and what the same person brought in alongside.
+    # What may be the same bill again, and what counts together with them for the two-person limit.
     private def add_similar(ids : Array(String)) : Nil
       chosen[List::Bills].concat ids_from(<<-SQL, ids)
         SELECT other.id FROM proposals one
@@ -232,7 +232,8 @@ module Northstar
         WHERE one.org_id = $1 AND one.id = ANY($2)
         SQL
       chosen[List::Proposals].concat ids_from(<<-SQL, ids)
-        SELECT other.id FROM proposals one JOIN proposals other ON #{Books::ALONGSIDE} WHERE one.org_id = $1 AND one.id = ANY($2)
+        SELECT DISTINCT found FROM (#{Books::COUNTED}) counted
+        CROSS JOIN LATERAL unnest(ARRAY[one_known, CASE WHEN same OR (one_known IS NULL AND known IS NULL) THEN id WHEN one_known IS NULL THEN known END]) found WHERE found IS NOT NULL
         SQL
     end
 

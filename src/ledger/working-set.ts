@@ -10,7 +10,7 @@ import { newestFirst, placeOfBill } from "./order";
 import { type DepositRequest, openRequests } from "./deposit-requests";
 import { type Deposit, openDeposits } from "./deposits";
 import type { PaymentRun } from "./payment-runs";
-import { addedAlongside, duplicateOf, recentBills, similarBills, similarCredits, similarProposals } from "./policy";
+import { countedAlongside, duplicateOf, recentBills, similarBills, similarCredits, similarProposals } from "./policy";
 
 export type { Slice } from "./books";
 
@@ -193,7 +193,8 @@ class Selection {
       this.add("bills", similarBills(this.books, proposal));
       this.add("vendorCredits", similarCredits(this.books, proposal));
       this.add("proposals", similarProposals(this.books, proposal));
-      this.add("proposals", addedAlongside(this.books, proposal));
+      const { same, spread, known } = countedAlongside(this.books, proposal);
+      this.add("proposals", [...same, ...spread, ...known]);
     }
   }
 

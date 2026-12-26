@@ -400,7 +400,7 @@ const PENDING: readonly Incoming[] = [
     id: "p-quill", vendorId: "quill", billNumber: "Q-8010", billDate: "2026-12-19", dueDate: "2027-01-18", account: "5050",
     summary: "The lines do not add up to the total",
     rationale: "The bill says 151.40, but its lines add up to 142.40. Two digits may be swapped.",
-    receivedAt: "2026-12-22T08:50:00Z", bankLast4: "", statedTotal: 15140, lines: [["Receipt rolls", 8640], ["Shipping labels", 5600]], approvals: [],
+    receivedAt: "2026-12-22T08:50:00Z", addedBy: "tom", bankLast4: "", statedTotal: 15140, lines: [["Receipt rolls", 8640], ["Shipping labels", 5600]], approvals: [],
   },
 ];
 

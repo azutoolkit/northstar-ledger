@@ -29,7 +29,7 @@ import { BankWalker } from "./bank-walker";
 import { paymentBooks } from "./payment-books";
 import { PaymentWalker } from "./payment-walker";
 import { takenBackBooks } from "./taken-back-books";
-import { AccountWalker, DepositWalker, RepeatingWalker, VendorWalker, Walker } from "./walker";
+import { AccountWalker, DepositWalker, RepeatingWalker, SpreadingWalker, VendorWalker, Walker } from "./walker";
 
 /**
  * The server has the same rules, written in Crystal. These files hold it to them: the sample company it hands out, and
@@ -73,6 +73,7 @@ const ACCOUNT_WALK_COUNT = 8;
 const VENDOR_WALK_COUNT = 8;
 const DEPOSIT_WALK_COUNT = 20;
 const REPEATING_WALK_COUNT = 6;
+const SPREADING_WALK_COUNT = 6;
 const SERVICE_WALK_COUNT = 16;
 const BANK_WALK_COUNT = 6;
 const PAYMENT_WALK_COUNT = 15;
@@ -192,7 +193,8 @@ describe("what the server is held to", () => {
       .concat(Array.from({ length: ACCOUNT_WALK_COUNT }, (_, index) => walk(WALK_COUNT + index + 1, sampleBooks(), new AccountWalker(index + 1), PLAIN)))
       .concat(Array.from({ length: VENDOR_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + index + 1, sampleBooks(), new VendorWalker(index + 1), PLAIN)))
       .concat(Array.from({ length: DEPOSIT_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + VENDOR_WALK_COUNT + index + 1, sampleBooks(), new DepositWalker(index + 1), PLAIN)))
-      .concat(Array.from({ length: REPEATING_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + VENDOR_WALK_COUNT + DEPOSIT_WALK_COUNT + index + 1, sampleBooks(), new RepeatingWalker(index + 1), PLAIN)));
+      .concat(Array.from({ length: REPEATING_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + VENDOR_WALK_COUNT + DEPOSIT_WALK_COUNT + index + 1, sampleBooks(), new RepeatingWalker(index + 1), PLAIN)))
+      .concat(Array.from({ length: SPREADING_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + VENDOR_WALK_COUNT + DEPOSIT_WALK_COUNT + REPEATING_WALK_COUNT + index + 1, sampleBooks(), new SpreadingWalker(index + 1), PLAIN)));
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
@@ -206,7 +208,7 @@ describe("what the server is held to", () => {
     ]);
     const judged = steps.flatMap((step) => ("judged" in step && step.judged ? [step.judged] : []));
     expect(new Set(judged.flatMap(({ proposals }) => proposals.map(({ tier }) => tier)))).toEqual(new Set([1, 2, 3]));
-    expect(new Set(judged.flatMap(({ proposals }) => proposals.map(({ secondPerson }) => secondPerson)))).toEqual(new Set([null, "amount", "bank", "own"]));
+    expect(new Set(judged.flatMap(({ proposals }) => proposals.map(({ secondPerson }) => secondPerson)))).toEqual(new Set([null, "amount", "bank", "own", "spread"]));
     expect(new Set(judged.flatMap(({ proposals }) => proposals.flatMap(({ doubts }) => doubts)))).toEqual(new Set(["no_account", "split"]));
     const posted = steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "posted" && step.outcome.proposal.split ? [step.outcome.entry.lines.length] : []));
     expect(posted.length).toBeGreaterThan(5);

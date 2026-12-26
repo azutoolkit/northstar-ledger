@@ -4195,6 +4195,7 @@
    "summary": "The lines do not add up to the total",
    "rationale": "The bill says 151.40, but its lines add up to 142.40. Two digits may be swapped.",
    "receivedAt": "2026-12-22T08:50:00Z",
+   "addedBy": "tom",
    "approvals": [],
    "amount": 15140,
    "postingDate": "2026-12-24",
