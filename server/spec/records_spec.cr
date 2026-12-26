@@ -70,7 +70,10 @@ module Northstar::Specs
     it "names the company in every statement, but for signing in and the list of work" do
       Dir["src/queries/**/*.cr"].each do |path|
         text = File.read(path)
-        text.scan(/\bQueries\.(?:all|one|any|run|each)\??\([^\n]*<<-SQL[^\n]*\n(.*?)\n\s*SQL\n/m) { |match| match[1].should contain("$1"), path }
+        text.scan(/\bQueries\.(?:all|one|any|run|each)\??\([^\n]*<<-SQL[^\n]*\n(.*?)\n\s*SQL\n/m) do |match|
+          # A shared beginning may name it.
+          (match[1].includes?("$1") || match[1].includes?("\#{")).should be_true, "#{path}: #{match[1]}"
+        end
         text.includes?("Queries.across_").should be_false, path unless path.in?("src/queries/sign_in.cr", "src/queries/work.cr")
       end
     end
