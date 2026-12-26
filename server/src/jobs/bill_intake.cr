@@ -28,21 +28,27 @@ module Northstar
     end
 
     # Starts the run for a row of the outbox. A run that is still going is left alone; one that ended without finishing
-    # its work, or that Redis has forgotten, is started afresh.
+    # its work, or that Redis has forgotten, is started afresh. Its name is noted before it starts, so one that never came
+    # to start is not taken for one that did, and it was never used before: Redis may know more than a restored database.
     def self.start(item : WorkItem) : Nil
       input = Input.new(item.org_id, item.input["documentId"].as_s, item.id)
-      Books.change(item.org_id) do |books|
+      id = Books.change(item.org_id) do |books|
         documents = IncomingDocuments.new(books)
-        next Outbox.close(item.id) unless documents.find!(input.document_id).status.received?
-        id = "intake-#{item.id}-#{item.attempts}"
+        unless documents.find!(input.document_id).status.received?
+          Outbox.close(item.id)
+          next
+        end
         next if item.attempts > 0 && documents.run_id(input.document_id).try { |previous| going?(previous) }
-        Azu::Runs.start(NAME, input, actor: Azu::Runs::Actor.new("system"), id: id)
-        documents.followed_by(input.document_id, id)
+        "intake-#{item.id}-#{Random::Secure.hex(8)}".tap { |fresh| documents.followed_by(input.document_id, fresh) }
       end
+      Azu::Runs.start(NAME, input, actor: Azu::Runs::Actor.new("system"), id: id) if id
     end
 
+    # Asked while the document still waits to be read. A run that is past its last step only waits for a decision about it,
+    # so it belongs to what the database was before it was restored.
     private def self.going?(id : String) : Bool
-      Azu::Runs.state(id).try { |state| !state.closed? } || false
+      state = Azu::Runs.state(id) || return false
+      !state.closed? && !state.steps["post"]?.try(&.status.completed?)
     end
   end
 end

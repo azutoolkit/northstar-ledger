@@ -49,6 +49,13 @@ module Northstar::Specs
     sql "UPDATE job_outbox SET hand_over_at = now() WHERE org_id = $1 AND done_at IS NULL", company.org_id
   end
 
+  # The rows of a bill as a backup would bring them back from before it was read. Redis is left as it is.
+  private def self.restore(company : Company, document : IncomingDocument, attempts : Int32, run : String?) : Nil
+    sql "UPDATE documents SET status = 'RECEIVED', proposal_id = NULL, bill = NULL, run_id = $3 WHERE org_id = $1 AND id = $2", company.org_id, document.id, run
+    sql "DELETE FROM proposals WHERE org_id = $1 AND id = $2", company.org_id, there(document.proposal_id)
+    sql "UPDATE job_outbox SET done_at = NULL, attempts = $3, hand_over_at = now() WHERE org_id = $1 AND input->>'documentId' = $2", company.org_id, document.id, attempts
+  end
+
   private def self.open_work(company : Company) : Int64
     DATABASE.with_connection(&.query_one("SELECT COUNT(*) FROM job_outbox WHERE org_id = $1 AND done_at IS NULL", company.org_id, as: Int64))
   end
@@ -328,6 +335,22 @@ module Northstar::Specs
         company.books["proposals"].as_a.count { |proposal| proposal["document"]["fileId"]? == id }.should eq(1)
         Books::CheckService.problems(company.org_id).should be_empty
       end
+    end
+
+    it "reads a bill again at once after the database was restored, whatever Redis remembers" do
+      company = Company.new
+      document = settled(company, add(company, FakeClaude.pdf(FakeClaude.answer))["id"].as_s)
+      runs = [run_of(company, document)]
+      # Before anybody took the work, and after that: the row then names the run, which now waits for a decision.
+      {0, 1}.each do |attempts|
+        Azu::Runs.state(runs.last).try(&.closed?).should be_false
+        restore(company, document, attempts, attempts.zero? ? nil : runs.last)
+        settled(company, document.id).status.should eq(DocumentStatus::PROPOSED)
+        runs << run_of(company, document)
+      end
+      runs.uniq.size.should eq(3)
+      company.books["proposals"].as_a.count { |proposal| proposal["document"]["fileId"]? == document.id }.should eq(1)
+      Books::CheckService.problems(company.org_id).should be_empty
     end
 
     it "stops when asked to" do
