@@ -28,6 +28,7 @@ const SYSTEM = {
   "2030": { name: "Credit Cards" },
   "2100": { name: "Sales Tax Payable", needed: true },
   "2200": { name: "Payroll Liabilities" },
+  "2300": { name: "Customer Deposits", needed: true },
   "2500": { name: "Loans", purpose: "LOAN" },
   "3010": { name: "Owner's Equity" },
   "3020": { name: "Retained Earnings" },
@@ -88,7 +89,7 @@ export const isOwnAccount = (code: AccountCode): boolean => !isSystemCode(code);
 export const isNeeded = (code: AccountCode): boolean => Boolean(detailsOf(code)?.needed);
 
 /** What only its documents may move. */
-export const isControl = (code: AccountCode): boolean => ["1010", "1015", "1020", "1030", "2010", "2020"].includes(code);
+export const isControl = (code: AccountCode): boolean => ["1010", "1015", "1020", "1030", "2010", "2020", "2300"].includes(code);
 
 const isBillable = (code: AccountCode): boolean => categoryOf(code) === "Expense" || code === "1040" || code === "1510" || (isOwnAccount(code) && categoryOf(code) === "Asset");
 

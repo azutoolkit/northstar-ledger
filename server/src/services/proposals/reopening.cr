@@ -27,7 +27,7 @@ module Northstar
 
     private def check_reversible(entry : JournalEntry) : Nil
       case entry.source.type
-      when .invoice?, .customer_payment?, .credit_note?, .write_off?
+      when .invoice?, .customer_payment?, .credit_note?, .write_off?, .deposit?
         Northstar.refuse("not_reversible", "Correct this from its invoice.")
       when .settlement?, .bank?
         Northstar.refuse("not_reversible", "Undo this match under Bank.")

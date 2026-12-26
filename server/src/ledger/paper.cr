@@ -9,7 +9,7 @@ module Northstar
   # An invoice as its customer sees it, and nothing else of the books. `src/ledger/paper.ts` in the interface makes the same.
   value Paper, company : String, color : String, address : String?, instructions : String?, customer : String,
     customer_address : String?, number : String, issue_date : Day, due_date : Day, items : Array(PaperItem), tax_bps : Int32,
-    subtotal : Cents, tax : Cents, total : Cents, paid : Cents, credited : Cents, due : Cents, state : InvoiceState do
+    subtotal : Cents, tax : Cents, total : Cents, paid : Cents, credited : Cents, due : Cents, state : InvoiceState, deposited : Cents? = nil do
     def self.of(books : Books, invoice : Invoice) : self
       letterhead, customer = books.letterhead, books.customer(invoice.customer_id)
       new(
@@ -17,7 +17,7 @@ module Northstar
         customer: customer.try(&.name) || "", customer_address: customer.try(&.address), number: invoice.called,
         issue_date: invoice.issue_date, due_date: invoice.due_date, items: invoice.items.map { |item| PaperItem.new(description: item.description, quantity: item.quantity, unit_price: item.unit_price) }, tax_bps: invoice.tax_bps,
         subtotal: invoice.subtotal, tax: invoice.tax, total: invoice.total, paid: invoice.paid, credited: invoice.credited,
-        due: invoice.due, state: invoice.state,
+        due: invoice.due, state: invoice.state, deposited: invoice.deposited,
       )
     end
 

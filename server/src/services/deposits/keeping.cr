@@ -1,0 +1,56 @@
+module Northstar
+  # How a deposit gets into the books and out again, whichever way the money moved: a line of the bank, or a movement at a
+  # service.
+  module Deposits::Keeping
+    private def check_customer(id : String?) : String
+      id = nil unless id && @books.customer(id)
+      id || Northstar.refuse("invalid_input", "Choose whose deposit this is.")
+    end
+
+    private def keep(customer_id : String, amount : Cents, entry : JournalEntry, from : BankLine | Movement) : Deposit
+      deposit = Deposit.new(
+        id: "deposit-#{from.id}-r#{from.revision}", customer_id: customer_id, on: entry.posting_date, amount: amount,
+        line_id: from.is_a?(BankLine) ? from.id : nil, movement_id: from.is_a?(Movement) ? from.id : nil,
+        entry_id: entry.id, voided: false, revision: 1,
+      )
+      @books.add_deposit(deposit)
+      deposit
+    end
+
+    # What was used or paid back of it would have come from nowhere.
+    private def check_removable(deposit : Deposit) : Nil
+      Northstar.refuse("not_reversible", "This deposit is used on an invoice. Take that back first.") unless deposit.uses.empty?
+      Northstar.refuse("not_reversible", "Some of this deposit was paid back. Take that back first.") unless deposit.refunds.empty?
+    end
+
+    private def remove(deposit : Deposit) : Nil
+      @books.save_deposit(deposit.copy_with(voided: true, revision: deposit.revision + 1))
+    end
+
+    private def refundable(id : String, amount : Cents, on : Day) : Deposit
+      deposit = @books.deposit(id)
+      Northstar.refuse("not_found", "One of these deposits does not exist.") if deposit.nil? || deposit.voided
+      Northstar.refuse("invalid_input", "This deposit came after this money left.") if on < deposit.on
+      Northstar.refuse("invalid_input", "The amount must be above zero.") if amount <= 0
+      return deposit if amount <= deposit.left
+      Northstar.refuse("overpaid", "Only #{Money.format(deposit.left)} is left of this deposit.#{" Take back what was used of it first." unless deposit.uses.empty?}")
+    end
+
+    private def pay_back(deposit : Deposit, amount : Cents, entry : JournalEntry, from : BankLine | Movement) : Nil
+      refund = DepositRefund.new(
+        id: "#{deposit.id}-#{from.id}-r#{from.revision}", on: entry.posting_date, amount: amount,
+        line_id: from.is_a?(BankLine) ? from.id : nil, movement_id: from.is_a?(Movement) ? from.id : nil, entry_id: entry.id,
+      )
+      @books.add_deposit_refund(deposit.id, refund)
+      @books.save_deposit(deposit.copy_with(refunds: deposit.refunds + [refund], revision: deposit.revision + 1))
+    end
+
+    # As if nothing had been paid back with this entry.
+    private def owe_deposits_again(entry : JournalEntry, reversal : JournalEntry) : Nil
+      @books.deposits_paid_back_by(entry).each do |deposit|
+        @books.save_deposit(deposit.copy_with(refunds: deposit.refunds.reject(&.entry_id.==(entry.id)), revision: deposit.revision + 1))
+      end
+      @books.take_back_deposit_refunds(entry, reversal)
+    end
+  end
+end

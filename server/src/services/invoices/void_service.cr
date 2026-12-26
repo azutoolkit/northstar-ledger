@@ -25,6 +25,8 @@ module Northstar
         Northstar.refuse("wrong_state", "This invoice is already closed.")
       elsif !invoice.payments.empty?
         Northstar.refuse("wrong_state", "An invoice with a payment cannot be voided. Credit what is left.")
+      elsif invoice.deposited
+        Northstar.refuse("wrong_state", "A deposit is used on this invoice. Take that back first.")
       elsif invoice.credited > 0
         Northstar.refuse("wrong_state", "An invoice with a credit note cannot be voided. Credit what is left.")
       end

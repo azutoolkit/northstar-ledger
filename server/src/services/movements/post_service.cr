@@ -1,10 +1,12 @@
 require "./changing"
+require "../deposits/keeping"
 
 module Northstar
   # Says what money that moved at a service was. The same as `src/ledger/deciding.ts` in the interface.
   class Movements::PostService
     include CommandService
     include Movements::Changing
+    include Deposits::Keeping
 
     KINDS = {
       MovementKind::REFUND => "refund", MovementKind::DISPUTE => "dispute", MovementKind::FEE => "fee",
@@ -16,19 +18,20 @@ module Northstar
       Northstar.refuse("already_decided", "Nothing is left to say about this.") unless movement.undecided?
       to, lines = explain(movement, how)
       entry = journal.post EntryDraft.new(
-        # Its own day, or today when that month is locked, as with a bank line.
-        posting_date: @books.period_open?(movement.on) ? movement.on : Dates.of(@now),
+        posting_date: booked_on(movement),
         source: Source.new(type: SourceType::MOVEMENT, id: movement.id), description: label(movement), lines: lines,
         idempotency_key: "#{movement.id}-r#{movement.revision}",
       )
       # Its payout may have waited for nothing else.
       BankMatching.ask(@books) if movement.payout_id
+      movement = with_deposit(movement, how, entry) if how.is_a?(DepositReason)
       finish("post_movement", movement, MovementPosted.new(to: to, entry_id: entry.id), entry)
     end
 
     private def explain(movement : Movement, how : MovementReason) : {String, Array(JournalLine)}
       case how
       in ReturnReason   then {how.kind, as_return(movement)}
+      in DepositReason  then {how.kind, as_deposit(movement, how.customer_id)}
       in AccountReason  then {how.account, to_account(movement, how.account)}
       in MovementReason then raise "Unknown reason #{how.class}"
       end
@@ -49,6 +52,32 @@ module Northstar
 
     private def returned_on(invoice : Invoice) : Cents
       @books.movements_on(invoice.id).select { |movement| movement.posted.try(&.to) == "return" }.sum(0_i64) { |movement| -movement.amount }
+    end
+
+    # What came is owed to the customer until it is used, and what went back is owed no longer.
+    private def as_deposit(movement : Movement, customer_id : String?) : Array(JournalLine)
+      if movement.amount > 0
+        check_customer(customer_id)
+        return [JournalLine.debit("1030", movement.amount), JournalLine.credit("2300", movement.amount)]
+      end
+      id = movement.deposit_id || Northstar.refuse("invalid_input", "This gives no deposit back. Choose an account.")
+      deposit = refundable(id, -movement.amount, booked_on(movement))
+      OwnersLimit.check(@books, @actor_id, deposit.refunded - movement.amount)
+      [JournalLine.debit("2300", -movement.amount), JournalLine.credit("1030", -movement.amount)]
+    end
+
+    # The deposit it became, or without what it gave back.
+    private def with_deposit(movement : Movement, how : DepositReason, entry : JournalEntry) : Movement
+      if movement.amount > 0
+        return movement.copy_with(deposit_id: keep(check_customer(how.customer_id), movement.amount, entry, from: movement).id)
+      end
+      movement.deposit_id.try { |id| @books.deposit(id) }.try { |deposit| pay_back(deposit, -movement.amount, entry, from: movement) }
+      movement
+    end
+
+    # Its own day, or today when that month is locked, as with a bank line.
+    private def booked_on(movement : Movement) : Day
+      @books.period_open?(movement.on) ? movement.on : Dates.of(@now)
     end
 
     private def to_account(movement : Movement, account : String) : Array(JournalLine)

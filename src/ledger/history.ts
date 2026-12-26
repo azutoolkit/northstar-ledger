@@ -14,6 +14,7 @@ export type History =
   | { readonly list: "bills"; readonly show: "all" | "paid"; readonly vendorId?: string }
   | { readonly list: "invoices"; readonly customerId?: string }
   | { readonly list: "vendorCredits"; readonly vendorId?: string }
+  | { readonly list: "deposits"; readonly customerId?: string }
   /** The lines that are matched. */
   | { readonly list: "bankLines" };
 
@@ -23,6 +24,7 @@ interface Lists {
   readonly invoices: Books["invoices"][number];
   readonly bankLines: Books["bankLines"][number];
   readonly vendorCredits: Books["vendorCredits"][number];
+  readonly deposits: Books["deposits"][number];
 }
 
 type Listing = { readonly [List in keyof Lists]: (books: Slice, history: Extract<History, { list: List }>) => readonly Lists[List][] };
@@ -36,6 +38,7 @@ const ROWS: Listing = {
   invoices: (books, { customerId }) => books.invoices.filter((invoice) => !isDiscarded(invoice) && isOf(customerId, invoice.customerId)),
   bankLines: (books) => books.bankLines.filter((line) => line.match),
   vendorCredits: (books, { vendorId }) => books.vendorCredits.filter((credit) => isOf(vendorId, credit.vendorId)),
+  deposits: (books, { customerId }) => books.deposits.filter((deposit) => isOf(customerId, deposit.customerId)),
 };
 
 const PLACES: { readonly [List in keyof Lists]: (item: Lists[List]) => Place } = {
@@ -44,6 +47,7 @@ const PLACES: { readonly [List in keyof Lists]: (item: Lists[List]) => Place } =
   invoices: placeOfInvoice,
   bankLines: placeOfLine,
   vendorCredits: placeOfCredit,
+  deposits: placeOfCredit,
 };
 
 /** A place, written so it can go into an address. */
@@ -69,7 +73,7 @@ export interface HistoryPage {
   readonly next?: string;
 }
 
-const ROOTS: { readonly [List in keyof Lists]: keyof Roots } = { entries: "journal", bills: "bills", invoices: "invoices", bankLines: "bankLines", vendorCredits: "vendorCredits" };
+const ROOTS: { readonly [List in keyof Lists]: keyof Roots } = { entries: "journal", bills: "bills", invoices: "invoices", bankLines: "bankLines", vendorCredits: "vendorCredits", deposits: "deposits" };
 
 /** One page, from books that hold everything. */
 export function pageOf(books: Books, history: History, after?: string): Result<HistoryPage> {

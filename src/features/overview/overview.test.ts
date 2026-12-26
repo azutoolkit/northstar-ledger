@@ -80,7 +80,7 @@ describe("what needs attention", () => {
     const found = concerns(serviceBooks()).filter(({ title }) => title.endsWith("an explanation"));
     expect(found.map(({ title, href }) => [title, href])).toEqual([
       ["1 disputed payment needs an explanation", "/bank?movement=mv-dispute"],
-      ["3 refunds need an explanation", "/bank"],
+      ["4 refunds need an explanation", "/bank"],
       ["1 payment came without an open invoice and needs an explanation", "/bank?movement=mv-twice"],
       ["2 other amounts at a payment service need an explanation", "/bank"],
     ]);

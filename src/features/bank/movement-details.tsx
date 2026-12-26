@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { useLedger } from "@/data/use-ledger";
+import { DepositLink } from "@/features/deposits/deposit-link";
 import { AccountOptions } from "@/features/shared/account-options";
+import { CustomerField } from "@/features/shared/customer-field";
 import { type AccountCode, accountName, directAccounts, findAccount } from "@/ledger/accounts";
 import { type Books, customerName, findById } from "@/ledger/books";
 import type { MovementCommand } from "@/ledger/deciding";
 import { invoiceNumber } from "@/ledger/invoices";
-import { cents, formatMoney } from "@/ledger/money";
+import { type Cents, cents, formatMoney } from "@/ledger/money";
 import { type Movement, SERVICE_NAMES, isUndecided, movementLabel } from "@/ledger/payouts";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { Facts } from "@/features/shared/facts";
@@ -22,10 +24,13 @@ import { DrawerLayout } from "@/ui/sheet";
 import { useToasts } from "@/ui/toast";
 import { movementStory } from "./describe";
 
+type Kind = "return" | "deposit" | "account";
+
 const KINDS = [
   { value: "return", label: "A return" },
+  { value: "deposit", label: "A deposit" },
   { value: "account", label: "Something else" },
-] as const;
+] as const satisfies readonly { value: Kind; label: string }[];
 
 /** Says what was done, with a way back. Answers whether it went through. */
 function useMovementCommands() {
@@ -55,6 +60,12 @@ function useMovementCommands() {
   );
 }
 
+function postedAs(books: Books, amount: Cents, to: NonNullable<Movement["posted"]>["to"]): string {
+  if (to === "return") return "A return, with its sales tax";
+  if (to === "deposit") return amount < 0 ? "A deposit that went back" : "A deposit";
+  return accountName(books.accounts, to);
+}
+
 interface MovementDetailsProps {
   readonly books: Books;
   readonly movement: Movement;
@@ -68,10 +79,17 @@ export function MovementDetails({ books, movement, onDone }: MovementDetailsProp
   const { id, revision, service, posted, payoutId, bankLineId } = movement;
   const invoice = movement.invoiceId === undefined ? undefined : findById(books.invoices, movement.invoiceId);
   const mayBeReturn = invoice !== undefined && movement.amount < 0;
-  const [kind, setKind] = useState<"return" | "account">(mayBeReturn ? "return" : "account");
+  const deposit = movement.depositId === undefined ? undefined : findById(books.deposits, movement.depositId);
+  const mayBe: Record<Kind, boolean> = { return: mayBeReturn, deposit: movement.amount > 0 || movement.depositId !== undefined, account: true };
+  const [kind, setKind] = useState<Kind>(movement.amount < 0 && movement.depositId !== undefined ? "deposit" : mayBeReturn ? "return" : "account");
+  const [customerId, setCustomerId] = useState("");
   const [account, setAccount] = useState<AccountCode | "">("");
 
-  const how = kind === "return" ? ({ kind } as const) : account === "" ? null : ({ kind, account } as const);
+  const how = {
+    return: { kind: "return" } as const,
+    deposit: movement.amount < 0 ? ({ kind: "deposit" } as const) : customerId === "" ? null : ({ kind: "deposit", customerId } as const),
+    account: account === "" ? null : ({ kind: "account", account } as const),
+  }[kind];
   const command: MovementCommand | null = how && isUndecided(movement) ? { type: "post_movement", movementId: id, revision, how } : null;
   const result = command && preview(command);
   const lines = result?.ok && result.value.kind === "movement" ? result.value.entry.lines : null;
@@ -105,13 +123,19 @@ export function MovementDetails({ books, movement, onDone }: MovementDetailsProp
             ...(invoice ? ([["Invoice", <Link key="invoice" href={`/invoices?invoice=${invoice.id}`} className={linkStyle}>{customerName(books, invoice.customerId)}, {invoiceNumber(invoice)}</Link>]] as const) : []),
             ...(movement.fee !== 0 ? ([[movement.fee > 0 ? "Fee" : "Fee given back", <Money key="fee" amount={cents(Math.abs(movement.fee))} />]] as const) : []),
             ["Payout", payoutId ? <Link key="payout" href={`/bank?payout=${payoutId}`} className={linkStyle}>{SERVICE_NAMES[service]} payout</Link> : "Not sent yet"],
-            ...(posted ? ([["Posted as", posted.to === "return" ? "A return, with its sales tax" : accountName(books.accounts, posted.to)]] as const) : []),
+            ...(deposit ? ([[movement.amount < 0 ? "Gives back" : "Deposit", <DepositLink key="deposit" deposit={deposit}>Deposit of {customerName(books, deposit.customerId)}</DepositLink>]] as const) : []),
+            ...(posted ? ([["Posted as", postedAs(books, movement.amount, posted.to)]] as const) : []),
           ]}
         />
       </div>
       {isUndecided(movement) && (
         <>
-          {mayBeReturn && <Segmented label="What this was" value={kind} options={KINDS} onChange={setKind} />}
+          {(mayBe.return || mayBe.deposit) && <Segmented label="What this was" value={kind} options={KINDS.filter(({ value }) => mayBe[value])} onChange={setKind} />}
+          {kind === "deposit" && movement.amount > 0 && (
+            <div className="mt-3">
+              <CustomerField label="Whose deposit" none="Choose a customer" customers={books.customers} value={customerId} onChange={setCustomerId} />
+            </div>
+          )}
           {kind === "account" && (
             <div className="mt-3">
               <Field label="Account">

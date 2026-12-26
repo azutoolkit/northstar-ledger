@@ -59,6 +59,10 @@
    "name": "Payroll Liabilities"
   },
   {
+   "code": "2300",
+   "name": "Customer Deposits"
+  },
+  {
    "code": "2500",
    "name": "Loans",
    "purpose": "LOAN"
@@ -5752,5 +5756,6 @@
    "refunds": [],
    "revision": 1
   }
- ]
+ ],
+ "deposits": []
 }

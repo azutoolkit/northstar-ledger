@@ -16,6 +16,7 @@ import { checkOwnersLimit } from "@/ledger/limits";
 import { type Cents, ZERO, add, formatMoney, sumBy } from "@/ledger/money";
 import { SERVICE_NAMES } from "@/ledger/payouts";
 import { type Action, useActions } from "@/features/command/actions";
+import { DepositsOnInvoice } from "@/features/deposits/use-deposit";
 import { EntryHistory } from "@/features/shared/entry-history";
 import { Facts, Section } from "@/features/shared/facts";
 import { longDate } from "@/features/shared/format";
@@ -114,12 +115,14 @@ export function IssuedInvoice({ books, invoice }: IssuedInvoiceProps) {
           ["Due date", longDate(invoice.dueDate)],
           ["Prepared by", personName(books, invoice.preparedBy)],
           ...(amountPaid(invoice) > 0 ? ([["Paid", <Money key="paid" amount={amountPaid(invoice)} />]] as const) : []),
+          ...(invoice.deposited ? ([["From deposits", <Money key="deposited" amount={invoice.deposited} />]] as const) : []),
           ...onlinePayments(invoice),
           ...(amountCredited(invoice) > 0 ? ([["Credited", <Money key="credited" amount={amountCredited(invoice)} />]] as const) : []),
           ...(invoice.credits.length > 0 ? ([["Credited for", invoice.credits.map((note) => note.reason).join("; ")]] as const) : []),
         ]}
       />
       <Items invoice={invoice} />
+      <DepositsOnInvoice books={books} invoice={invoice} />
       <InvoiceDelivery books={books} invoice={invoice} />
       <EntryHistory
         books={books}

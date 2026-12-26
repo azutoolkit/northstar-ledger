@@ -1,6 +1,7 @@
 require "./changing"
 require "./returning"
 require "./refunding"
+require "../deposits/keeping"
 
 module Northstar
   # Says what a line of the bank statement was.
@@ -9,6 +10,7 @@ module Northstar
     include BankLines::Changing
     include BankLines::Returning
     include BankLines::Refunding
+    include Deposits::Keeping
 
     # The most a deposit may fall short and still be called a fee. Beyond it, something else is wrong.
     MAX_FEE_PERCENT = 10
@@ -34,11 +36,12 @@ module Northstar
     private def explain(line : BankLine, how : BankMatch) : Explained
       case how
       in ClearingMatch then Explained.new([settle(line, how.item_ids, how.accept_fee?)])
-      in InvoicesMatch then pay_invoices(line, how.allocations)
+      in InvoicesMatch then pay_invoices(line, how.allocations, how.deposit)
       in BillsMatch    then pay_bills(line, how.allocations)
       in PayoutMatch   then Explained.new([settle_payout(line, how.payout_id)])
       in ReturnedMatch then Explained.new([bring_back(line, how.payment_id)])
       in RefundedMatch then Explained.new([take_refund(line, how.allocations)])
+      in PaidBackMatch then Explained.new([pay_deposits_back(line, how.allocations)])
       in AccountMatch  then Explained.new([post_direct(line, how.account)])
       in CancelMatch   then cancel(line, how.line_id)
       in BankMatch     then raise "Unknown match #{how.class}"
@@ -128,11 +131,12 @@ module Northstar
     end
 
     # Records a payment on each document, then settles them all with the one bank line.
-    private def pay_invoices(line : BankLine, allocations : Array(Allocation)) : Explained
+    private def pay_invoices(line : BankLine, allocations : Array(Allocation), deposit : KeptDeposit?) : Explained
       Northstar.refuse("invalid_input", "Money going out does not pay an invoice.") unless line.inward?
       check_choices(allocations.map(&.invoice_id), "The same invoice is chosen twice.")
-      check_amounts(line, allocations.map(&.amount))
-      pay(line, allocations) do |allocation|
+      deposit.try { |kept| check_customer(kept.customer_id) }
+      check_amounts(line, [deposit.try(&.amount), *allocations.map(&.amount)].compact)
+      pay(line, allocations, deposit) do |allocation|
         invoice = @books.invoice(allocation.invoice_id) || Northstar.refuse("not_found", "One of these invoices does not exist.")
         paid = Invoices::RecordPaymentService.new(@books, @actor_id, @now).call(invoice.id, invoice.revision, allocation.amount, booked_on(line))
         {paid.entry, CreatedPayment.new(invoice_id: invoice.id, payment_id: paid.invoice.payments.last.id)}
@@ -150,15 +154,40 @@ module Northstar
       end
     end
 
-    private def pay(line : BankLine, allocations : Array(T), & : T -> {JournalEntry?, CreatedPayment}) : Explained forall T
+    private def pay(line : BankLine, allocations : Array(T), deposit : KeptDeposit? = nil, & : T -> {JournalEntry?, CreatedPayment}) : Explained forall T
       entries = [] of JournalEntry
       created = allocations.map do |allocation|
         entry, payment = yield allocation
         entry.try { |posted| entries << posted }
         payment
       end
-      entries << settle(line, created.map(&.payment_id), accept_fee: false)
+      paid = created.map(&.payment_id)
+      entries << (deposit ? settle_and_keep(line, paid, deposit) : settle(line, paid, accept_fee: false))
       Explained.new(entries, created)
+    end
+
+    # What paid no invoice stays with the company, and is owed to the customer.
+    private def settle_and_keep(line : BankLine, payment_ids : Array(String), deposit : KeptDeposit) : JournalEntry
+      paid = line.size - deposit.amount
+      lines = [JournalLine.debit("1010", line.size)]
+      lines << JournalLine.credit("1030", paid) if paid > 0
+      entry = post(line, SourceType::SETTLEMENT, lines << JournalLine.credit("2300", deposit.amount))
+      @books.settle(@books.clearing_items(payment_ids), line) unless payment_ids.empty?
+      keep(deposit.customer_id, deposit.amount, entry, from: line)
+      entry
+    end
+
+    # Customers got back what they had paid ahead.
+    private def pay_deposits_back(line : BankLine, allocations : Array(DepositAllocation)) : JournalEntry
+      Northstar.refuse("invalid_input", "Money coming in does not pay a deposit back.") if line.inward?
+      check_choices(allocations.map(&.deposit_id), "The same deposit is chosen twice.")
+      deposits = allocations.map { |allocation| {refundable(allocation.deposit_id, allocation.amount, booked_on(line)), allocation.amount} }
+      check_amounts(line, allocations.map(&.amount))
+      # Several small ones count as the one they add up to.
+      OwnersLimit.check(@books, @actor_id, deposits.sum(0_i64) { |deposit, amount| deposit.refunded + amount })
+      entry = post(line, SourceType::SETTLEMENT, [JournalLine.debit("2300", line.size), JournalLine.credit("1010", line.size)])
+      deposits.each { |deposit, amount| pay_back(deposit, amount, entry, from: line) }
+      entry
     end
 
     private def check_amounts(line : BankLine, amounts : Array(Cents)) : Nil

@@ -41,6 +41,7 @@ exports[`statements with own accounts > say what they said before when there are
       "Credit Cards",
       "Sales Tax Payable",
       "Payroll Liabilities",
+      "Customer Deposits",
       "Loans",
     ],
     [
@@ -67,6 +68,7 @@ exports[`statements with own accounts > say what they said before when there are
       "Change in Credit Cards",
       "Change in Sales Tax Payable",
       "Change in Payroll Liabilities",
+      "Change in Customer Deposits",
     ],
     [
       "Change in Equipment",

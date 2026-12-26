@@ -70,7 +70,7 @@ interface DetailsProps {
 function Details({ books, vendor, item }: DetailsProps) {
   return (
     <div className="space-y-12">
-      <Standing owing={owingOf(owedToVendors(books, today()), vendor.id)}>You owe them</Standing>
+      <Standing owing={owingOf(owedToVendors(books, today()), vendor.id)} other={(credit) => <>They owe you {credit} in credits</>}>You owe them</Standing>
       <VendorDetails vendor={vendor} />
       <VendorBank books={books} vendor={vendor} frame={BankGroup} />
       <VendorTax vendor={vendor} />

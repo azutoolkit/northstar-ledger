@@ -6,12 +6,12 @@ import { type AccountCode, findAccount } from "@/ledger/accounts";
 import { type BankLine, type BankMatch, type ClearingItem, counterpartOf, oppositeOf, shortfallOf, sideOf, sizeOf, waitingItems } from "@/ledger/bank";
 import type { Books } from "@/ledger/books";
 import { combinedLines } from "@/ledger/journal";
-import { allocate, isPlausibleFee, openCreditsFor, openDocuments, paying, refunding, returnable, suggestMatch } from "@/ledger/matching";
-import { type Cents, subtract, sumBy } from "@/ledger/money";
+import { allocate, isPlausibleFee, openCreditsFor, openDepositsFor, openDocuments, paying, payingBack, refunding, returnable, suggestMatch } from "@/ledger/matching";
+import { type Cents, ZERO, subtract, sumBy } from "@/ledger/money";
 import { waitingPayouts } from "@/ledger/payouts";
 import type { BankCommand } from "@/ledger/reconciling";
 
-export type Kind = "clearing" | "payout" | "documents" | "returned" | "refunded" | "account" | "cancel";
+export type Kind = "clearing" | "payout" | "documents" | "returned" | "refunded" | "paid_back" | "account" | "cancel";
 
 const kindOf = ({ kind }: BankMatch): Kind => (kind === "invoices" || kind === "bills" ? "documents" : kind);
 
@@ -51,33 +51,44 @@ export function useMatchDraft(books: Books, line: BankLine) {
   const [documentIds, setDocumentIds] = useState(documentsIn(suggested));
   const credits = useMemo(() => openCreditsFor(books, line), [books, line]);
   const [creditIds, setCreditIds] = useState<readonly string[]>(suggested?.kind === "refunded" ? suggested.allocations.map(({ creditId }) => creditId) : []);
+  const deposits = useMemo(() => openDepositsFor(books, line), [books, line]);
+  const [depositIds, setDepositIds] = useState<readonly string[]>([]);
+  const [depositor, setDepositor] = useState("");
   const [account, setAccount] = useState<AccountCode | "">(suggested?.kind === "account" ? suggested.account : "");
   const [acceptFee, setAcceptFee] = useState(suggested?.kind === "clearing" && suggested.acceptFee);
 
   const chosenItems = items.filter((item) => itemIds.includes(item.id));
   const allocations = allocate(documents.filter((document) => documentIds.includes(document.id)), sizeOf(line));
 
+  /** What comes in for no invoice, and may be kept for a customer. */
+  const rest = sideOf(line) === "in" ? subtract(sizeOf(line), sumBy(allocations, ({ amount }) => amount)) : ZERO;
+  const kept = rest > 0 && depositor !== "" ? { customerId: depositor, amount: rest } : undefined;
+  const paidBack = allocate(deposits.filter(({ id }) => depositIds.includes(id)), sizeOf(line));
+
   const refunds = allocate(credits.filter(({ id }) => creditIds.includes(id)), sizeOf(line));
 
   const match: BankMatch | null = {
     clearing: { kind: "clearing", itemIds: chosenItems.map((item) => item.id), acceptFee } as const,
     payout: payoutId === "" ? null : ({ kind: "payout", payoutId } as const),
-    documents: paying(line, allocations),
+    documents: paying(line, allocations, kept),
     returned: returnedId === "" ? null : ({ kind: "returned", paymentId: returnedId } as const),
     refunded: refunding(refunds),
+    paid_back: payingBack(paidBack),
     account: account === "" ? null : ({ kind: "account", account } as const),
     cancel: counterpart ? ({ kind: "cancel", lineId: counterpart.id } as const) : null,
   }[kind];
-  const isEmpty = !match || (match.kind === "clearing" && chosenItems.length === 0) || (kind === "documents" && allocations.length === 0) || (kind === "refunded" && refunds.length === 0);
+  const chosen = { clearing: chosenItems.length, documents: allocations.length + (kept ? 1 : 0), refunded: refunds.length, paid_back: paidBack.length, payout: 1, returned: 1, account: 1, cancel: 1 }[kind];
+  const isEmpty = !match || chosen === 0;
   const command: BankCommand | null = isEmpty ? null : { type: "match_bank_line", lineId: line.id, revision: line.revision, match };
   const result = command && preview(command);
   const entries = result?.ok && result.value.kind === "bank" ? result.value.entries : [];
 
   return {
-    kind, setKind, counterpart, items, payouts, payoutId, setPayoutId, returns, returnedId, setReturnedId, documents, allocations, credits, refunds, creditIds, itemIds, documentIds, account, acceptFee, setAcceptFee,
+    kind, setKind, counterpart, items, payouts, payoutId, setPayoutId, returns, returnedId, setReturnedId, documents, allocations, credits, refunds, creditIds, deposits, paidBack, depositIds, rest, depositor, setDepositor, itemIds, documentIds, account, acceptFee, setAcceptFee,
     toggleItem: (id: string) => setItemIds(toggled(itemIds, id)),
     toggleDocument: (id: string) => setDocumentIds(toggled(documentIds, id)),
     toggleCredit: (id: string) => setCreditIds(toggled(creditIds, id)),
+    toggleDeposit: (id: string) => setDepositIds(toggled(depositIds, id)),
     chooseAccount: (code: string) => setAccount(findAccount(books.accounts, code)?.code ?? ""),
     fee: kind === "clearing" ? possibleFee(chosenItems, line) : null,
     reason: suggestion?.reason,

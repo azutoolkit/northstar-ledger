@@ -126,12 +126,12 @@ module Northstar
       DATABASE.insert.into(:movements).values(
         org_id: org_id, id: movement.id, service: movement.service, outside_id: outside_id, kind: movement.kind.to_s,
         on_date: movement.on, amount_cents: movement.amount, fee_cents: movement.fee, invoice_id: movement.invoice_id,
-        payout_id: movement.payout_id, bank_line_id: movement.bank_line_id, posted: json(movement.posted), revision: movement.revision,
+        deposit_id: movement.deposit_id, payout_id: movement.payout_id, bank_line_id: movement.bank_line_id, posted: json(movement.posted), revision: movement.revision,
       ).commit
     end
 
     def save_movement(movement : Movement) : Nil
-      update(:movements, movement.id).set(posted: json(movement.posted), revision: movement.revision).commit
+      update(:movements, movement.id).set(posted: json(movement.posted), deposit_id: movement.deposit_id, revision: movement.revision).commit
     end
 
     # Points a payout and all it contains at the bank line that settled it, or frees them again.

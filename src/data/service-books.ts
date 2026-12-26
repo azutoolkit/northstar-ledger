@@ -65,6 +65,9 @@ export function serviceBooks(): Books {
 
   moved("mv-dispute", -135_00, 15_00, { kind: "DISPUTE", invoiceId: "s-2", on: "2026-11-30" });
   moved("mv-twice", 86_40, 2_81, { kind: "PAYMENT", invoiceId: "s-4" });
+  moved("mv-ahead", 90_00, 2_91, { kind: "PAYMENT" });
+  run({ type: "post_movement", movementId: "mv-ahead", revision: 1, how: { kind: "deposit", customerId: "parallel" } });
+  moved("mv-ahead-back", -40_00, 0, { kind: "REFUND", depositId: "deposit-mv-ahead-r1" });
   moved("mv-above", -60_00, 0, { kind: "REFUND", invoiceId: "s-3" });
   moved("mv-large", 12_500_00, 0, { kind: "OTHER" });
   return books;

@@ -48,10 +48,12 @@ export interface Movement {
   /** What the service kept for it. Below zero, it gave a fee back. */
   readonly fee: Cents;
   readonly invoiceId?: string;
+  /** The deposit it became, or that it gives back. */
+  readonly depositId?: string;
   readonly payoutId?: string;
   readonly bankLineId?: string;
   /** What a person said it was. Until then it is in no account. */
-  readonly posted?: { readonly to: "return" | AccountCode; readonly entryId: string };
+  readonly posted?: { readonly to: "return" | "deposit" | AccountCode; readonly entryId: string };
   readonly revision: number;
 }
 

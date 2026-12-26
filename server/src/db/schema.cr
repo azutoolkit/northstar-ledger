@@ -448,6 +448,7 @@ module Northstar
       bigint :total_cents
       bigint :paid_cents
       bigint :credited_cents
+      bigint :deposited_cents, null: true
       integer :revision
       bigint :position, null: true
       primary_key [:org_id, :id]
@@ -497,10 +498,54 @@ module Northstar
       bigint :amount_cents
       bigint :fee_cents
       text :invoice_id, null: true
+      text :deposit_id, null: true
       text :payout_id, null: true
       text :bank_line_id, null: true
       json :posted, null: true
       integer :revision
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :deposits do
+      bigint :org_id
+      text :id
+      text :customer_id
+      date :on_date
+      bigint :amount_cents
+      bigint :settled_cents
+      text :line_id, null: true
+      text :movement_id, null: true
+      text :entry_id
+      boolean :voided
+      integer :revision
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :deposit_uses do
+      bigint :org_id
+      text :id
+      text :deposit_id
+      text :invoice_id
+      date :on_date
+      bigint :amount_cents
+      text :entry_id
+      text :reversal_id, null: true
+      bigint :position, null: true
+      primary_key [:org_id, :id]
+    end
+
+    table :deposit_refunds do
+      bigint :org_id
+      text :id
+      text :deposit_id
+      date :on_date
+      bigint :amount_cents
+      text :line_id, null: true
+      text :movement_id, null: true
+      text :entry_id
+      text :reversal_id, null: true
       bigint :position, null: true
       primary_key [:org_id, :id]
     end

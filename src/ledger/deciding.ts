@@ -2,6 +2,7 @@ import { type AccountCode, directAccounts, findAccount, whyNot } from "./account
 import { type Books, findById } from "./books";
 import { dateOf, isPeriodOpen } from "./calendar";
 import type { Applied, Context } from "./commands";
+import { keep, payBack, refundable, refundedWith, removableDeposit, withoutDeposit, withoutPayBack } from "./deposits";
 import { amountCredited, invoiceTotal, returnLines } from "./invoices";
 import { type JournalEntry, type JournalLine, credit, debit, post, reversedLines } from "./journal";
 import { checkOwnersLimit } from "./limits";
@@ -9,8 +10,11 @@ import { type Cents, add, cents, sumBy } from "./money";
 import { type Movement, isUndecided, movementLabel } from "./payouts";
 import { type Result, fail, ok } from "./result";
 
-/** Money given back to a customer, or anything else that has an account of its own. */
-export type MovementReason = { readonly kind: "return" } | { readonly kind: "account"; readonly account: AccountCode };
+/**
+ * Money given back to a customer on an invoice, a deposit that came or went back, or anything else that has an account of its
+ * own. Whose deposit it is has to be said for one that came.
+ */
+export type MovementReason = { readonly kind: "return" } | { readonly kind: "deposit"; readonly customerId?: string } | { readonly kind: "account"; readonly account: AccountCode };
 
 interface OnMovement {
   readonly movementId: string;
@@ -57,6 +61,39 @@ function asReturn(books: Books, movement: Movement, context: Context): Result<re
   return allowed.ok ? ok(returnLines(invoice, before, amount, "1030")) : allowed;
 }
 
+/** What came is owed to the customer until it is used, and what went back is owed no longer. */
+function asDeposit(books: Books, { amount, depositId, on }: Movement, customerId: string | undefined, context: Context): Result<readonly JournalLine[]> {
+  const size = cents(Math.abs(amount));
+  if (amount > 0) {
+    if (customerId === undefined || !findById(books.customers, customerId)) return fail("invalid_input", "Choose whose deposit this is.");
+    return ok([debit("1030", size), credit("2300", size)]);
+  }
+  if (depositId === undefined) return fail("invalid_input", "This gives no deposit back. Choose an account.");
+  const deposit = refundable(books, depositId, size, isPeriodOpen(books.periods, on) ? on : dateOf(context.now));
+  if (!deposit.ok) return deposit;
+  const allowed = checkOwnersLimit(books, context.actorId, refundedWith(deposit.value, size));
+  return allowed.ok ? ok([debit("2300", size), credit("1030", size)]) : allowed;
+}
+
+/** The deposit it became, or without what it gave back. */
+function withDeposit(books: Books, movement: Movement, customerId: string | undefined, entry: JournalEntry): { readonly books: Books; readonly depositId?: string } {
+  const { id, amount, depositId, revision } = movement;
+  if (amount < 0) return depositId === undefined ? { books } : { books: payBack(books, depositId, cents(-amount), { movementId: id }, revision, entry), depositId };
+  const kept = keep(books, customerId ?? "", amount, { movementId: id }, revision, entry);
+  return { books: kept.books, depositId: kept.deposit.id };
+}
+
+const linesFor = (books: Books, movement: Movement, how: MovementReason, context: Context): Result<readonly JournalLine[]> => {
+  switch (how.kind) {
+    case "return":
+      return asReturn(books, movement, context);
+    case "deposit":
+      return asDeposit(books, movement, how.customerId, context);
+    case "account":
+      return toAccount(books, movement, how.account, context);
+  }
+};
+
 function toAccount(books: Books, { amount }: Movement, account: AccountCode, context: Context): Result<readonly JournalLine[]> {
   if (!findAccount(directAccounts(books.accounts), account)) return fail("invalid_input", whyNot(books.accounts, account, (name) => `${name} only changes through its own documents.`));
   const size = cents(Math.abs(amount));
@@ -71,7 +108,7 @@ function postMovement(books: Books, command: Extract<MovementCommand, { type: "p
   const movement = found.value;
   if (!isUndecided(movement)) return fail("already_decided", "Nothing is left to say about this.");
   const { how } = command;
-  const lines = how.kind === "return" ? asReturn(books, movement, context) : toAccount(books, movement, how.account, context);
+  const lines = linesFor(books, movement, how, context);
   if (!lines.ok) return lines;
   const posted = post(
     books,
@@ -85,8 +122,9 @@ function postMovement(books: Books, command: Extract<MovementCommand, { type: "p
   );
   if (!posted.ok) return posted;
   const { ledger, entry } = posted.value;
-  const to = how.kind === "return" ? "return" : how.account;
-  return finish({ ...books, ...ledger }, command.type, { ...movement, posted: { to, entryId: entry.id }, revision: movement.revision + 1 }, entry);
+  const to = how.kind === "account" ? how.account : how.kind;
+  const { books: after, ...about } = how.kind === "deposit" ? withDeposit({ ...books, ...ledger }, movement, how.customerId, entry) : { books: { ...books, ...ledger } };
+  return finish(after, command.type, { ...movement, ...about, posted: { to, entryId: entry.id }, revision: movement.revision + 1 }, entry);
 }
 
 /** Takes back what was said, so somebody can say something else. */
@@ -94,8 +132,11 @@ function reopenMovement(books: Books, command: Extract<MovementCommand, { type: 
   const found = findMovement(books, command);
   if (!found.ok) return found;
   const { posted: made, ...movement } = found.value;
+  const kept = made?.to === "deposit" && movement.amount > 0 ? findById(books.deposits, movement.depositId ?? "") : undefined;
   if (!made) return fail("wrong_state", "Nobody has said what this is.");
   if (movement.bankLineId) return fail("not_reversible", "This is matched to the bank. Undo the match first.");
+  const removed = kept && removableDeposit(kept);
+  if (removed && !removed.ok) return removed;
   const entry = findById(books.journal, made.entryId);
   if (!entry) return fail("not_found", "The entry behind this is missing.");
   const posted = post(
@@ -107,7 +148,10 @@ function reopenMovement(books: Books, command: Extract<MovementCommand, { type: 
     context.now,
   );
   if (!posted.ok) return posted;
-  return finish({ ...books, ...posted.value.ledger }, command.type, { ...movement, revision: movement.revision + 1 }, posted.value.entry);
+  const after = withoutPayBack({ ...books, ...posted.value.ledger }, entry.id);
+  // What it became is no more, but what it gives back it still gives back.
+  const { depositId: _became, ...rest } = movement;
+  return finish(kept ? withoutDeposit(after, kept) : after, command.type, { ...(kept ? rest : movement), revision: movement.revision + 1 }, posted.value.entry);
 }
 
 export const applyMovementCommand = (books: Books, command: MovementCommand, context: Context): Result<Applied> =>

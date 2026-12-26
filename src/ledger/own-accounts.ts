@@ -16,8 +16,6 @@ export interface AccountOutcome {
 }
 
 export const LONGEST_ACCOUNT_NAME = 60;
-/** Northstar will need these itself. */
-const KEPT_FREE: readonly string[] = ["2300"];
 
 type Applied = Result<{ books: Books; outcome: AccountOutcome }>;
 
@@ -37,7 +35,6 @@ export function applyAccountCommand(books: Books, command: AccountCommand, { act
 
 function add(books: Books, { code, name: typed, purpose }: Extract<AccountCommand, { type: "add_account" }>): Applied {
   if (!isAccountCode(code)) return fail("invalid_input", "An account number has 4 to 6 digits and does not start with 0.");
-  if (KEPT_FREE.includes(code)) return fail("invalid_input", `${code} is kept free for an account Northstar will need. Choose another number.`);
   const taken = findAccount(books.accounts, code);
   if (taken) return fail("invalid_input", `${code} is ${taken.name} already.`);
   if ((purpose === "LASTING" && categoryOf(code) !== "Asset") || (purpose === "LOAN" && categoryOf(code) !== "Liability")) {

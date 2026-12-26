@@ -213,6 +213,7 @@ export function voidable(invoice: Invoice): Result<Invoice> {
   if (invoice.reference !== undefined) return fail("wrong_state", "This invoice came with the opening balances. Credit it instead.");
   if (invoice.state === "VOID" || invoice.state === "WRITTEN_OFF") return fail("wrong_state", "This invoice is already closed.");
   if (invoice.payments.length > 0) return fail("wrong_state", "An invoice with a payment cannot be voided. Credit what is left.");
+  if (invoice.deposited) return fail("wrong_state", "A deposit is used on this invoice. Take that back first.");
   if (amountCredited(invoice) > 0) return fail("wrong_state", "An invoice with a credit note cannot be voided. Credit what is left.");
   return ok(invoice);
 }

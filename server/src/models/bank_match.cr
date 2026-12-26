@@ -5,12 +5,16 @@ module Northstar
 
   value Allocation, invoice_id : String, amount : Cents
 
+  value DepositAllocation, deposit_id : String, amount : Cents
+
+  value KeptDeposit, customer_id : String, amount : Cents
+
   # What a bank line turned out to be.
   abstract struct BankMatch
     include JSON::Serializable
     extend JsonText
 
-    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, bills: BillsMatch, payout: PayoutMatch, returned: ReturnedMatch, refunded: RefundedMatch, account: AccountMatch, cancel: CancelMatch}
+    use_json_discriminator "kind", {clearing: ClearingMatch, invoices: InvoicesMatch, bills: BillsMatch, payout: PayoutMatch, returned: ReturnedMatch, refunded: RefundedMatch, paid_back: PaidBackMatch, account: AccountMatch, cancel: CancelMatch}
   end
 
   # Money already in the books that was on its way.
@@ -25,12 +29,13 @@ module Northstar
     end
   end
 
-  # Customers paid, and nobody has recorded it yet.
+  # Customers paid, and nobody has recorded it yet. What is for no invoice is kept as a deposit.
   struct InvoicesMatch < BankMatch
     getter kind : String = "invoices"
     getter allocations : Array(Allocation)
+    getter deposit : KeptDeposit?
 
-    def initialize(@allocations)
+    def initialize(@allocations, @deposit = nil)
     end
   end
 
@@ -67,6 +72,15 @@ module Northstar
   struct RefundedMatch < BankMatch
     getter kind : String = "refunded"
     getter allocations : Array(CreditAllocation)
+
+    def initialize(@allocations)
+    end
+  end
+
+  # Customers got deposits back.
+  struct PaidBackMatch < BankMatch
+    getter kind : String = "paid_back"
+    getter allocations : Array(DepositAllocation)
 
     def initialize(@allocations)
     end

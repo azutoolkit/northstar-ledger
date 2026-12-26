@@ -441,6 +441,7 @@ export function sampleBooks(): Books {
     payouts: [],
     movements: [],
     vendorCredits: [],
+    deposits: [],
   };
   const opening = entryStep("2026-09-25", "OPENING", "opening", "Opening balances", [
     debit("1010", cents(4825000)),

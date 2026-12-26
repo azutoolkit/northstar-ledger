@@ -28,7 +28,7 @@ import { BankWalker } from "./bank-walker";
 import { paymentBooks } from "./payment-books";
 import { PaymentWalker } from "./payment-walker";
 import { takenBackBooks } from "./taken-back-books";
-import { AccountWalker, VendorWalker, Walker } from "./walker";
+import { AccountWalker, DepositWalker, VendorWalker, Walker } from "./walker";
 
 /**
  * The server has the same rules, written in Crystal. These files hold it to them: the sample company it hands out, and
@@ -70,7 +70,8 @@ const bankFile = (count: number, balanced: boolean): BankFile => ({
 const WALK_COUNT = 24;
 const ACCOUNT_WALK_COUNT = 8;
 const VENDOR_WALK_COUNT = 8;
-const SERVICE_WALK_COUNT = 12;
+const DEPOSIT_WALK_COUNT = 16;
+const SERVICE_WALK_COUNT = 16;
 const BANK_WALK_COUNT = 6;
 const PAYMENT_WALK_COUNT = 15;
 const STEPS = 60;
@@ -92,7 +93,7 @@ function changes(from: Books, to: Books, rows: readonly Row[]) {
 }
 type Row = keyof Slice;
 /** Without the lists that only a company with a payment service has, which would say the same in every step. */
-const PLAIN = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "vendorCredits"] as const satisfies readonly Row[];
+const PLAIN = ["journal", "bills", "proposals", "invoices", "bankLines", "cardBatches", "billPayments", "vendorCredits", "deposits"] as const satisfies readonly Row[];
 const PAYING = [...PLAIN, "sweeps"] as const satisfies readonly Row[];
 const ONLINE = [...PLAIN, "payouts", "movements"] as const satisfies readonly Row[];
 
@@ -116,8 +117,8 @@ function judge(books: Books) {
 const idsIn = (slice: Slice, rows: readonly Row[]) => Object.fromEntries(rows.map((list) => [list, slice[list].map(({ id }) => id)]));
 
 const HISTORIES: readonly History[] = [
-  { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" }, { list: "vendorCredits" },
-  { list: "bills", show: "all", vendorId: "brightline" }, { list: "bills", show: "paid", vendorId: "brightline" }, { list: "vendorCredits", vendorId: "tidewater" }, { list: "invoices", customerId: "parallel" },
+  { list: "entries" }, { list: "entries", account: "1010" }, { list: "bills", show: "all" }, { list: "bills", show: "paid" }, { list: "invoices" }, { list: "bankLines" }, { list: "vendorCredits" }, { list: "deposits" },
+  { list: "bills", show: "all", vendorId: "brightline" }, { list: "bills", show: "paid", vendorId: "brightline" }, { list: "vendorCredits", vendorId: "tidewater" }, { list: "invoices", customerId: "parallel" }, { list: "deposits", customerId: "parallel" },
 ];
 const SPANS = ["2026-09", "2026-12", "2026-Q4", "2026", "2027", "2026-10-10_2026-11-17"].flatMap((key) => readSpan(key) ?? []);
 const AGED_DAYS: readonly IsoDate[] = ["2026-10-31", "2026-11-30", "2026-12-15", "2026-12-22", TODAY];
@@ -125,7 +126,7 @@ const SEARCHES = ["a", "INV", "10", " northline ", "card", "18.00", "draft invoi
 
 /** What can be read of the books besides the part that matters now. */
 function reading(books: Books, rows: readonly Row[]) {
-  const lists = ["journal", "bills", "invoices", "bankLines", "proposals", "vendorCredits"] as const;
+  const lists = ["journal", "bills", "invoices", "bankLines", "proposals", "vendorCredits", "deposits"] as const;
   return {
     pages: HISTORIES.map((history) => {
       const pages: object[] = [];
@@ -185,12 +186,13 @@ describe("what the server is held to", () => {
   it("walks that reach every command, done and refused", async () => {
     const walks = Array.from({ length: WALK_COUNT }, (_, index) => walk(index + 1, sampleBooks(), new Walker(index + 1), PLAIN))
       .concat(Array.from({ length: ACCOUNT_WALK_COUNT }, (_, index) => walk(WALK_COUNT + index + 1, sampleBooks(), new AccountWalker(index + 1), PLAIN)))
-      .concat(Array.from({ length: VENDOR_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + index + 1, sampleBooks(), new VendorWalker(index + 1), PLAIN)));
+      .concat(Array.from({ length: VENDOR_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + index + 1, sampleBooks(), new VendorWalker(index + 1), PLAIN)))
+      .concat(Array.from({ length: DEPOSIT_WALK_COUNT }, (_, index) => walk(WALK_COUNT + ACCOUNT_WALK_COUNT + VENDOR_WALK_COUNT + index + 1, sampleBooks(), new DepositWalker(index + 1), PLAIN)));
     const steps = walks.flatMap((each) => each.steps);
     const reached = (did: boolean) => new Set(steps.filter((step) => "outcome" in step === did).map((step) => step.type));
     expect([...reached(true)].sort()).toEqual([
       "add_account", "add_customer", "add_vendor", "approve", "change_account", "change_customer", "change_letterhead", "change_policy", "change_vendor", "change_vendor_tax", "credit_invoice", "finalize_invoice", "mark_card_payment", "match_bank_line", "record_bill_payment", "record_payment", "record_vendor_credit", "reject", "remove_account", "reverse", "reverse_bill_payment", "reverse_payment",
-      "save_invoice", "take_back_credit_use", "undo", "unmatch_bank_line", "use_vendor_credit", "void_invoice", "write_off_invoice",
+      "save_invoice", "take_back_credit_use", "take_back_deposit_use", "undo", "unmatch_bank_line", "use_deposit", "use_vendor_credit", "void_invoice", "write_off_invoice",
     ]);
     const codes = new Set(steps.flatMap((step) => ("error" in step ? [step.error.code] : [])));
     expect([...codes].sort()).toEqual([
@@ -212,10 +214,14 @@ describe("what the server is held to", () => {
       "This vendor does not exist.", "Say what the credit is for, in up to 0 characters.", "Only 0 is left of this credit.", "Only 0 is still owed.", "This credit is from another vendor.",
       "A credit is used on this bill. Take that back first.", "This credit is used on a bill. Take that back first.", "The vendor paid this credit out. Undo that match under Bank first.",
       "This credit was taken back.", "A credit cannot be dated in the future.", "Money going out does not pay a credit out.",
-      "0 is Software already.", "0 is called Software already.", "0 is kept free for an account Northstar will need. Choose another number.", "An account number has 0 to 0 digits and does not start with 0.",
+      "0 is Software already.", "0 is called Software already.", "An account number has 0 to 0 digits and does not start with 0.",
       "Only an asset can be kept for years, and only a liability can be a loan.", "Accounts that came with Northstar can be retired, but not removed.",
       "An invoice cannot be for Sales Returns.",
       "Bills are due after 0 to 0 days.", "This is not a phone number.", "This is not an email address.", "This vendor cannot be added again.", "This vendor is not in these books.",
+      "This deposit does not exist.", "This deposit changed while you were looking. Review it again.", "This deposit was taken back.", "This deposit is from another customer.", "This deposit is not used there.",
+      "This invoice is closed, so the deposit stays on it.", "Only 0 is left of this deposit.", "Only 0 is left of this deposit. Take back what was used of it first.", "One of these deposits does not exist.",
+      "The same deposit is chosen twice.", "Money coming in does not pay a deposit back.", "This deposit came after this money left.", "Choose whose deposit this is.",
+      "This deposit is used on an invoice. Take that back first.", "Some of this deposit was paid back. Take that back first.", "A deposit is used on this invoice. Take that back first.",
       "This payment is not on the bill.", "Give the vendor a name, without a link.", "A legal name has up to 0 characters.",
     ];
     expect(wanted.filter((told) => ![...refusals].some((refusal) => refusal === told))).toEqual([]);
@@ -235,6 +241,7 @@ describe("what the server is held to", () => {
       "Match the payout before this one first.", "Say first what the unexplained money in this payout is.", "Undo the match of the payout after this one first.",
       "Square could not send this payout.", "This payout is already matched.", "This payment is part of a payout, so it stays.", "This is matched to the bank. Undo the match first.",
       "This is more than the invoice was for. Choose an account.", "Only money given back on an invoice is a return. Choose an account.", "Nothing is left to say about this.",
+      "Choose whose deposit this is.", "This gives no deposit back. Choose an account.", "This deposit is used on an invoice. Take that back first.", "Some of this deposit was paid back. Take that back first.",
       "Above 10,000.00, only an owner may do this.", "One of these lies at a service. Match its payout instead.",
     ]) expect([...refusals]).toContain(told);
     const matched = new Set(steps.flatMap((step) => ("outcome" in step && step.outcome.kind === "bank" && step.outcome.line.match?.how.kind === "payout" ? [step.outcome.line.match.how.payoutId] : [])));

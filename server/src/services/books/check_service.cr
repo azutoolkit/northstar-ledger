@@ -10,7 +10,7 @@ module Northstar
 
     # What an account's balance must equal: the documents still open.
     CONTROLS = {
-      "1020" => "SELECT SUM(total_cents - paid_cents - credited_cents) FROM invoices WHERE org_id = $1 AND state = 'ISSUED'",
+      "1020" => "SELECT SUM(total_cents - paid_cents - credited_cents - COALESCE(deposited_cents, 0)) FROM invoices WHERE org_id = $1 AND state = 'ISSUED'",
       "2010" => <<-SQL,
         SELECT SUM(amount) FROM (
           SELECT paid_cents + COALESCE(credited_cents, 0) - amount_cents AS amount FROM bills WHERE org_id = $1 AND NOT voided
@@ -39,6 +39,7 @@ module Northstar
           UNION ALL SELECT -amount_cents FROM bill_payments WHERE org_id = $1 AND via = 'PLAID' AND returned_on IS NULL AND reversal_id IS NULL
         ) AS at_plaid
         SQL
+      "2300" => "SELECT -SUM(amount_cents - settled_cents) FROM deposits WHERE org_id = $1 AND NOT voided",
     }
 
     UNBALANCED = <<-SQL
@@ -107,6 +108,26 @@ module Northstar
       ) ORDER BY credit.id
       SQL
 
+    # What deposits cover of each invoice, as the invoice and their uses say it, always by one customer.
+    MISCOVERED = <<-SQL
+      SELECT invoice.id FROM invoices invoice WHERE invoice.org_id = $1 AND (
+        COALESCE(invoice.deposited_cents, 0) <> (
+          SELECT COALESCE(SUM(amount_cents), 0) FROM deposit_uses WHERE org_id = invoice.org_id AND invoice_id = invoice.id AND reversal_id IS NULL
+        ) OR EXISTS (
+          SELECT 1 FROM deposit_uses used JOIN deposits deposit ON deposit.org_id = used.org_id AND deposit.id = used.deposit_id
+          WHERE used.org_id = invoice.org_id AND used.invoice_id = invoice.id AND used.reversal_id IS NULL AND deposit.customer_id <> invoice.customer_id
+        )
+      ) ORDER BY invoice.id
+      SQL
+
+    MISDEPOSITED = <<-SQL
+      SELECT deposit.id FROM deposits deposit WHERE deposit.org_id = $1 AND deposit.settled_cents <> (
+        SELECT COALESCE(SUM(amount_cents), 0) FROM deposit_uses WHERE org_id = deposit.org_id AND deposit_id = deposit.id AND reversal_id IS NULL
+      ) + (
+        SELECT COALESCE(SUM(amount_cents), 0) FROM deposit_refunds WHERE org_id = deposit.org_id AND deposit_id = deposit.id AND reversal_id IS NULL
+      ) ORDER BY deposit.id
+      SQL
+
     MISSPLIT = <<-SQL
       SELECT called FROM (
         SELECT 'bill ' || id AS called, amount_cents, account, split FROM bills WHERE org_id = $1
@@ -155,6 +176,8 @@ module Northstar
       found.concat ids(MISSPLIT, org_id).map { |called| "The parts of #{called} do not come to its amount" }
       found.concat ids(MISCREDITED, org_id).map { |id| "Bill #{id} does not agree with the credits used on it" }
       found.concat ids(MISUSED, org_id).map { |id| "Credit #{id} does not agree with its uses and refunds" }
+      found.concat ids(MISCOVERED, org_id).map { |id| "Invoice #{id} does not agree with the deposits used on it" }
+      found.concat ids(MISDEPOSITED, org_id).map { |id| "Deposit #{id} does not agree with its uses and refunds" }
       found.concat ids(MISPAID, org_id).map { |id| "Bill #{id} does not agree with its payments" }
       found.concat ids(MISSENT, org_id).map { |id| "Payment #{id} does not agree with what is in it" }
       found.concat ids(MISPAID_OUT, org_id).map { |id| "Payout #{id} does not agree with what is in it" }

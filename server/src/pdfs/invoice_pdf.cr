@@ -117,6 +117,7 @@ module Northstar
       total("Sales tax, #{@paper.tax_rate}", @paper.tax) if @paper.tax > 0
       total("Total in US dollars", @paper.total, Font::SEMIBOLD)
       total("Paid", -@paper.paid) if @paper.paid > 0
+      @paper.deposited.try { |covered| total("Deposit", -covered) }
       total("Credited", -@paper.credited) if @paper.credited > 0
       return if @paper.due == 0 || @paper.due == @paper.total
       total("Amount due", @paper.due, Font::SEMIBOLD)

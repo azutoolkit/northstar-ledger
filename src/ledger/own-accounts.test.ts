@@ -63,7 +63,7 @@ describe("accounts a company adds", () => {
     expect(why(books, add("123", "Short"))).toBe("An account number has 4 to 6 digits and does not start with 0.");
     expect(why(books, add("0123", "Zero"))).toBe("An account number has 4 to 6 digits and does not start with 0.");
     expect(why(books, add("5010", "Tools"))).toBe("5010 is Software already.");
-    expect(why(books, add("2300", "Deposits"))).toBe("2300 is kept free for an account Northstar will need. Choose another number.");
+    expect(why(books, add("2300", "Deposits"))).toBe("2300 is Customer Deposits already.");
     expect(why(books, add("5120", "SOFTWARE"))).toBe("5010 is called Software already.");
     expect(why(books, add("5120", "pay.evil.example"))).toContain("Give the account a name");
     expect(why(books, add("5120", "Vans", "LASTING"))).toBe("Only an asset can be kept for years, and only a liability can be a loan.");

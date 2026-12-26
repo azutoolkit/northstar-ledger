@@ -1,7 +1,7 @@
 import type { Books } from "./books";
 import { findById } from "./books";
 import type { IsoDate } from "./calendar";
-import { type Invoice, type InvoiceItem, amountCredited, amountPaid, invoiceDue, invoiceNumber, invoiceTotal, salesTax, subtotal } from "./invoices";
+import { type Invoice, type InvoiceItem, amountCredited, amountDeposited, amountPaid, invoiceDue, invoiceNumber, invoiceTotal, salesTax, subtotal } from "./invoices";
 import type { Color } from "./letterhead";
 import type { Cents } from "./money";
 
@@ -25,6 +25,8 @@ export interface Paper {
   readonly tax: Cents;
   readonly total: Cents;
   readonly paid: Cents;
+  /** What deposits cover. Missing for none. */
+  readonly deposited?: Cents;
   readonly credited: Cents;
   readonly due: Cents;
   readonly state: Invoice["state"];
@@ -48,6 +50,7 @@ export function paperOf({ letterhead, customers }: Pick<Books, "letterhead" | "c
     tax: salesTax(invoice),
     total: invoiceTotal(invoice),
     paid: amountPaid(invoice),
+    ...(invoice.deposited ? { deposited: amountDeposited(invoice) } : {}),
     credited: amountCredited(invoice),
     due: invoiceDue(invoice),
     state: invoice.state,

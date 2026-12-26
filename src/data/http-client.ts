@@ -76,6 +76,10 @@ export function callFor(command: Command): Call {
     }
     case "mark_card_payment":
       return { method: "PUT", path: `/v1/bills/${segment(command.billId)}/payments/${segment(command.paymentId)}/card`, body: { byCard: command.byCard } };
+    case "use_deposit":
+      return { method: "POST", path: `/v1/deposits/${segment(command.depositId)}/uses`, body: { revision: command.revision, invoiceId: command.invoiceId, amount: command.amount } };
+    case "take_back_deposit_use":
+      return { method: "POST", path: `/v1/deposits/${segment(command.depositId)}/uses/${segment(command.useId)}/take-back`, body: { revision: command.revision } };
     case "record_vendor_credit": {
       const { creditId: id, vendorId, number, on, amount, account, reason } = command;
       return { method: "POST", path: "/v1/vendor-credits", body: { id, vendorId, number, on, amount, account, reason } };
@@ -106,7 +110,7 @@ const termsOf = ({ amount, account, split, postingDate, dueDate }: NonNullable<E
   dueDate,
 });
 
-type InvoiceCommand = Extract<Command, { readonly invoiceId: string }>;
+type InvoiceCommand = Exclude<Extract<Command, { readonly invoiceId: string }>, { readonly depositId: string }>;
 
 function invoiceCall(command: InvoiceCommand): Call {
   const path = `/v1/invoices/${segment(command.invoiceId)}`;
@@ -129,7 +133,7 @@ function invoiceCall(command: InvoiceCommand): Call {
   }
 }
 
-const PATHS = { journal: "entries", bills: "bills", invoices: "invoices", bankLines: "bank-lines", proposals: "proposals", vendorCredits: "vendor-credits" } as const satisfies Record<Ref["list"], string>;
+const PATHS = { journal: "entries", bills: "bills", invoices: "invoices", bankLines: "bank-lines", proposals: "proposals", vendorCredits: "vendor-credits", deposits: "deposits" } as const satisfies Record<Ref["list"], string>;
 
 export const pathTo = ({ list, id }: Ref): string => `/v1/${PATHS[list]}/${segment(id)}`;
 
@@ -138,7 +142,7 @@ export function pathOf(history: History, after?: string): string {
     ...(history.list === "entries" && history.account ? { account: history.account } : {}),
     ...(history.list === "bills" ? { show: history.show } : {}),
     ...("vendorId" in history && history.vendorId !== undefined ? { vendor: history.vendorId } : {}),
-    ...(history.list === "invoices" && history.customerId !== undefined ? { customer: history.customerId } : {}),
+    ...("customerId" in history && history.customerId !== undefined ? { customer: history.customerId } : {}),
     ...(after === undefined ? {} : { after }),
   });
   const path = `/v1/${history.list === "entries" ? "entries" : PATHS[history.list]}`;

@@ -12,13 +12,16 @@ export class ServiceWalker extends Walker {
     const movement = this.pick(atBank.length > 0 && this.chance(0.2) ? atBank : books.movements);
     const on = { movementId: this.chance(0.03) ? "gone" : movement.id, revision: this.revision(movement) };
     if (movement.posted ? this.chance(0.7) : this.chance(0.05)) return { type: "reopen_movement", ...on };
+    if (this.chance(movement.depositId ? 0.8 : 0.15)) {
+      return { type: "post_movement", ...on, how: { kind: "deposit", ...(this.chance(0.9) ? { customerId: this.chance(0.05) ? "nobody" : this.pick(books.customers).id } : {}) } };
+    }
     const account = this.pick(["4010", "4020", "5030", "2100", "3010", "1030"] as const);
     return { type: "post_movement", ...on, how: this.chance(movement.invoiceId ? 0.7 : 0.1) ? { kind: "return" } : { kind: "account", account } };
   }
 
   private onPayout(books: Books): Command {
     const passed = books.payouts.filter(({ passedOn }) => passedOn);
-    const payout = this.pick(passed.length > 0 && this.chance(0.3) ? passed : books.payouts);
+    const payout = this.pick(passed.length > 0 && this.chance(0.6) ? passed : books.payouts);
     const own = books.bankLines.find((line) => line.id === `bank-${payout.id}`);
     const line = own && this.chance(0.85) ? own : this.pick(books.bankLines);
     const on = { lineId: line.id, revision: this.revision(line) };
@@ -42,6 +45,7 @@ export class ServiceWalker extends Walker {
   override next(books: Books): Command {
     if (this.chance(0.25)) return this.onMovement(books);
     if (this.chance(0.4)) return this.onPayout(books);
+    if (this.chance(0.15)) return this.onDeposit(books);
     if (this.chance(0.05)) return this.onPayment(books);
     return super.next(books);
   }

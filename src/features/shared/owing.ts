@@ -1,5 +1,6 @@
 import { type Books, amountDue } from "@/ledger/books";
 import type { IsoDate } from "@/ledger/calendar";
+import { depositLeft, openDeposits } from "@/ledger/deposits";
 import { invoiceDue } from "@/ledger/invoices";
 import { type Cents, ZERO, add } from "@/ledger/money";
 import { creditLeft } from "@/ledger/vendor-credits";
@@ -8,7 +9,7 @@ export interface Owing {
   readonly owed: Cents;
   /** The part whose day has passed. */
   readonly late: Cents;
-  /** What a vendor owes us. */
+  /** What goes the other way: credits of a vendor, or deposits of a customer. */
   readonly credit: Cents;
 }
 
@@ -39,8 +40,9 @@ export function owedToVendors(books: Pick<Books, "bills" | "vendorCredits">, tod
   return sums.by;
 }
 
-export function owedByCustomers(books: Pick<Books, "invoices">, today: IsoDate): OwingBy {
+export function owedByCustomers(books: Pick<Books, "invoices" | "deposits">, today: IsoDate): OwingBy {
   const sums = new Sums();
   for (const invoice of books.invoices) sums.addDue(invoice.customerId, invoiceDue(invoice), invoice.dueDate, today);
+  for (const deposit of openDeposits(books)) sums.add(deposit.customerId, { credit: depositLeft(deposit) });
   return sums.by;
 }

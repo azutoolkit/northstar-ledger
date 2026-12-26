@@ -54,7 +54,7 @@ module Northstar::Specs
     end
   end
 
-  LISTS  = %w[journal bills proposals invoices bankLines cardBatches billPayments vendorCredits]
+  LISTS  = %w[journal bills proposals invoices bankLines cardBatches billPayments vendorCredits deposits]
   ONLINE = LISTS + %w[payouts movements]
   PAYING = LISTS + %w[sweeps]
 

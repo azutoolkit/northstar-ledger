@@ -11,7 +11,7 @@ module Northstar
 
     # Every invoice with something left to pay, the first due first.
     def open_invoices : Array(Invoice)
-      open = ordered(:invoices).where(state: InvoiceState::ISSUED.to_s).where("paid_cents + credited_cents < total_cents").all(as: Invoice)
+      open = ordered(:invoices).where(state: InvoiceState::ISSUED.to_s).where("paid_cents + credited_cents + COALESCE(deposited_cents, 0) < total_cents").all(as: Invoice)
       open.compact_map { |row| invoice(row.id) }.sort_by!(&.due_date)
     end
 
@@ -27,7 +27,7 @@ module Northstar
         customer_id: invoice.customer_id, issue_date: invoice.issue_date, due_date: invoice.due_date,
         items: json(invoice.items), tax_bps: invoice.tax_bps, prepared_by: invoice.prepared_by, note: invoice.note,
         entry_id: invoice.entry_id, total_cents: invoice.total, paid_cents: invoice.paid,
-        credited_cents: invoice.credited, revision: invoice.revision,
+        credited_cents: invoice.credited, deposited_cents: invoice.deposited, revision: invoice.revision,
       ).commit
     end
 
@@ -36,7 +36,7 @@ module Northstar
         number: invoice.number, state: invoice.state.to_s, customer_id: invoice.customer_id,
         issue_date: invoice.issue_date, due_date: invoice.due_date, items: json(invoice.items),
         tax_bps: invoice.tax_bps, entry_id: invoice.entry_id, total_cents: invoice.total, paid_cents: invoice.paid,
-        credited_cents: invoice.credited, revision: invoice.revision,
+        credited_cents: invoice.credited, deposited_cents: invoice.deposited, revision: invoice.revision,
       ).commit
     end
 

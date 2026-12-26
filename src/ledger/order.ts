@@ -1,3 +1,4 @@
+import type { Deposit } from "./deposits";
 import type { Bill, Proposal } from "./books";
 import type { BankLine } from "./bank";
 import type { IsoDate } from "./calendar";
@@ -17,7 +18,7 @@ export const placeOfProposal = ({ billDate, id }: Proposal): Place => [billDate,
 export const placeOfInvoice = ({ issueDate, number, id }: Invoice): Place => [issueDate, number ?? NO_NUMBER, id];
 export const placeOfLine = ({ on, id }: BankLine): Place => [on, 0, id];
 
-export const placeOfCredit = ({ on, id }: VendorCredit): Place => [on, 0, id];
+export const placeOfCredit = ({ on, id }: VendorCredit | Deposit): Place => [on, 0, id];
 
 /** Below zero when `a` comes first. Ids are compared by their characters, as PostgreSQL does with `COLLATE "C"`. */
 export function comparePlaces(a: Place, b: Place): number {

@@ -11,8 +11,11 @@ import type { Way } from "./payment-runs";
 export type BankMatch =
   /** Money already in the books that was on its way: customer payments, card sales or bill payments. */
   | { readonly kind: "clearing"; readonly itemIds: readonly string[]; readonly acceptFee: boolean }
-  /** Customers paid, and nobody has recorded it yet. */
-  | { readonly kind: "invoices"; readonly allocations: readonly { readonly invoiceId: string; readonly amount: Cents }[] }
+  /** Customers paid, and nobody has recorded it yet. What is for no invoice is kept as a deposit. */
+  | {
+      readonly kind: "invoices"; readonly allocations: readonly { readonly invoiceId: string; readonly amount: Cents }[];
+      readonly deposit?: { readonly customerId: string; readonly amount: Cents };
+    }
   /** Vendors were paid, and nobody has recorded it yet. */
   | { readonly kind: "bills"; readonly allocations: readonly { readonly billId: string; readonly amount: Cents }[] }
   /** Everything in a payout of a service. */
@@ -21,6 +24,8 @@ export type BankMatch =
   | { readonly kind: "returned"; readonly paymentId: string }
   /** A vendor paid credits out instead of having them used. */
   | { readonly kind: "refunded"; readonly allocations: readonly { readonly creditId: string; readonly amount: Cents }[] }
+  /** Customers got deposits back. */
+  | { readonly kind: "paid_back"; readonly allocations: readonly { readonly depositId: string; readonly amount: Cents }[] }
   /** Something with no document, such as a bank fee. */
   | { readonly kind: "account"; readonly account: AccountCode }
   /** The bank took a line back, and the two undo each other. Both carry this, and nothing is posted. */

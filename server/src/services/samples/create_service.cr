@@ -79,6 +79,12 @@ module Northstar
       credit.refunds.each { |refund| books.add_credit_refund(credit.id, refund) }
     end
 
+    private def add_deposit(books : Books, deposit : Deposit) : Nil
+      books.add_deposit(deposit)
+      deposit.uses.each { |use| books.add_deposit_use(deposit.id, use) }
+      deposit.refunds.each { |refund| books.add_deposit_refund(deposit.id, refund) }
+    end
+
     private def add_period(org_id : Int64, period : Period) : Nil
       DATABASE.insert.into(:accounting_periods)
         .values(org_id: org_id, start_date: period.start, end_date: period.end, status: PeriodStatus::OPEN.to_s).commit
@@ -107,7 +113,10 @@ module Northstar
         invoice.payments.each { |payment| books.add_payment(invoice.id, payment, outside_id: payment.service && payment.id) }
         invoice.credits.each { |note| books.add_credit_note(invoice.id, note) }
       end
-      snapshot.movements.each { |movement| books.add_movement(movement, outside_id: movement.id) }
+      # A deposit and its movement name each other.
+      snapshot.movements.each { |movement| books.add_movement(movement.copy_with(deposit_id: nil), outside_id: movement.id) }
+      snapshot.deposits.each { |deposit| add_deposit(books, deposit) }
+      snapshot.movements.select(&.deposit_id).each { |movement| books.save_movement(movement) }
     end
   end
 end

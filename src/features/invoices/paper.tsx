@@ -111,6 +111,7 @@ function Totals({ paper }: { readonly paper: Paper }) {
       : []),
     { name: "Total in US dollars", amount: paper.total, isStrong: true },
     ...(paper.paid > 0 ? [{ name: "Paid", amount: cents(-paper.paid) }] : []),
+    ...(paper.deposited ? [{ name: "Deposit", amount: cents(-paper.deposited) }] : []),
     ...(paper.credited > 0 ? [{ name: "Credited", amount: cents(-paper.credited) }] : []),
     ...(paper.due > 0 && paper.due < paper.total ? [{ name: "Amount due", amount: paper.due, isStrong: true }] : []),
   ];
