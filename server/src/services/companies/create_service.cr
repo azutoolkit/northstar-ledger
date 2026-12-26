@@ -21,9 +21,7 @@ module Northstar
           sales_tax_bps: 0, bank_opening_cents: 0_i64, bank_balance_cents: 0_i64, invoices_before: 0, auto_post: false, auto_match: false, send_reminders: false, color: Letterheads::UpdateService::COLORS.first,
         )
         Companies.add_chart(org_id)
-        AGENTS.each do |agent|
-          Records::Person.add(org_id, id: agent[:id], name: agent[:name], role: agent[:role], kind: "agent")
-        end
+        Records::Person.add_all(org_id, AGENTS.map(&.merge(kind: "agent")))
         person_id = Companies.add_person(org_id, owner, email, AccessLevel::OWNER)
         Books.view(org_id, &.open_months_ahead)
         {org_id, person_id}

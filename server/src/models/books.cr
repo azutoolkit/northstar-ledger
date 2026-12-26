@@ -10,7 +10,7 @@ module Northstar
       # The answer may be nil or false, which the transaction's own answer could not be told from a rollback.
       answers = [] of T
       DATABASE.transaction do
-        organization = DATABASE.query.from(:organizations).where(id: org_id).lock.first!(as: OrganizationRow)
+        organization = Records::Organization.of(org_id).query.lock.first!(as: OrganizationRow)
         answers << yield new(organization)
       end
       raise "The change was rolled back" if answers.empty?
@@ -19,7 +19,7 @@ module Northstar
 
     # Opens the books to look at, without holding anybody up.
     def self.view(org_id : Int64, & : Books -> T) : T forall T
-      yield new(DATABASE.query.from(:organizations).where(id: org_id).first!(as: OrganizationRow))
+      yield new(Records::Organization.of(org_id).first!(as: OrganizationRow))
     end
 
     def initialize(@organization : OrganizationRow)

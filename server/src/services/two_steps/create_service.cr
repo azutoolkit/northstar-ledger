@@ -18,9 +18,7 @@ module Northstar
       Accounts.while_unchanged(login) do
         Records::Login.change(login.org_id).set(totp_secret: Sealed.seal(secret, Accounts.purpose(login)), totp_step: step)
           .where(person_id: login.person_id).commit
-        codes.each do |recovery|
-          Records::RecoveryCode.add(login.org_id, person_id: login.person_id, digest: Digest::SHA256.hexdigest(recovery))
-        end
+        Records::RecoveryCode.add_all(login.org_id, codes.map { |recovery| {person_id: login.person_id, digest: Digest::SHA256.hexdigest(recovery)} })
         Access.end_all(login.org_id, login.person_id, except: member.session)
       end
       codes.map(&.gsub(/.{4}(?=.)/, "\\0-"))

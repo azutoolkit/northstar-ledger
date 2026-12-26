@@ -13,36 +13,22 @@ module Northstar::Specs
     src/jobs/plaid_transfers.cr
     src/main.cr
     src/models/books.cr
-    src/models/books/accounts.cr
     src/models/books/bank_files.cr
     src/models/books/bank_lines.cr
     src/models/books/bank_links.cr
     src/models/books/bills.cr
     src/models/books/certificates.cr
-    src/models/books/checkouts.cr
-    src/models/books/clearing.cr
     src/models/books/connections.cr
-    src/models/books/customers.cr
-    src/models/books/deposit_requests.cr
-    src/models/books/deposits.cr
     src/models/books/exports.cr
-    src/models/books/invoices.cr
-    src/models/books/journal.cr
-    src/models/books/openings.cr
     src/models/books/payment_runs.cr
     src/models/books/payouts.cr
-    src/models/books/periods.cr
     src/models/books/plaid_money.cr
     src/models/books/proposals.cr
-    src/models/books/receipts.cr
-    src/models/books/repeating_invoices.cr
-    src/models/books/sent_documents.cr
     src/models/books/vendor_accounts.cr
     src/models/books/vendor_credits.cr
     src/models/books/vendor_tax.cr
     src/models/books/vendors.cr
     src/models/incoming_documents.cr
-    src/models/sales_documents/files.cr
     src/services/books/activity.cr
     src/services/books/aging.cr
     src/services/books/check_service.cr
@@ -50,7 +36,6 @@ module Northstar::Specs
     src/services/books/history.cr
     src/services/books/search.cr
     src/services/books/selection.cr
-    src/services/books/snapshot_reader.cr
     src/services/books/totals.cr
     src/services/books/vendor_paid.cr
     src/services/connections.cr
