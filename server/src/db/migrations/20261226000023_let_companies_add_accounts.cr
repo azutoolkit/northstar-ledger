@@ -3,17 +3,15 @@ require "cql"
 # A company adds accounts of its own, renames any and retires what it does not use.
 class LetCompaniesAddAccounts < CQL::Migration(20261226000023)
   def up
-    schema.exec <<-SQL
-      ALTER TABLE accounts ADD COLUMN purpose TEXT CHECK (purpose IS NULL OR (purpose = 'LASTING' AND category = 'Asset') OR (purpose = 'LOAN' AND category = 'Liability')),
-        ADD COLUMN retired BOOLEAN NOT NULL DEFAULT false
-      SQL
+    change_table :accounts do
+      add_column :purpose, String, sql_type: :text
+      add_check "purpose IS NULL OR (purpose = 'LASTING' AND category = 'Asset') OR (purpose = 'LOAN' AND category = 'Liability')", name: "accounts_check"
+      add_column :retired, Bool, null: false, default: false
+    end
     schema.exec "UPDATE accounts SET purpose = CASE code WHEN '1510' THEN 'LASTING' ELSE 'LOAN' END WHERE code IN ('1510', '2500')"
     # Statements read what an account is from its first digit.
-    schema.exec <<-SQL
-      ALTER TABLE accounts ADD CONSTRAINT number_says_the_kind CHECK (code ~ '^[1-9][0-9]{3,5}$' AND category = CASE left(code, 1)
-        WHEN '1' THEN 'Asset' WHEN '2' THEN 'Liability' WHEN '3' THEN 'Equity' WHEN '4' THEN 'Revenue' ELSE 'Expense' END)
-      SQL
-    schema.exec "CREATE UNIQUE INDEX account_name_once ON accounts (org_id, name)"
+    add_check :accounts, "code ~ '^[1-9][0-9]{3,5}$' AND category = CASE left(code, 1) WHEN '1' THEN 'Asset' WHEN '2' THEN 'Liability' WHEN '3' THEN 'Equity' WHEN '4' THEN 'Revenue' ELSE 'Expense' END", name: "number_says_the_kind"
+    add_index :accounts, [:org_id, :name], name: "account_name_once", unique: true
     # Another number, kind or purpose would change the statements of months that are closed.
     schema.exec <<-SQL
       CREATE FUNCTION keep_account() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -39,7 +37,11 @@ class LetCompaniesAddAccounts < CQL::Migration(20261226000023)
       SQL
     schema.exec "DROP TRIGGER account_is_fixed ON accounts"
     schema.exec "DROP FUNCTION keep_account"
-    schema.exec "DROP INDEX account_name_once"
-    schema.exec "ALTER TABLE accounts DROP CONSTRAINT number_says_the_kind, DROP COLUMN retired, DROP COLUMN purpose"
+    remove_index :accounts, name: "account_name_once"
+    change_table :accounts do
+      remove_check name: "number_says_the_kind"
+      remove_column :retired
+      remove_column :purpose
+    end
   end
 end

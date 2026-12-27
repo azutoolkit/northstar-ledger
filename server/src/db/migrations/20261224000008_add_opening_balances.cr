@@ -16,31 +16,39 @@ class AddOpeningBalances < CQL::Migration(20261224000008)
       schema.exec "INSERT INTO accounts (org_id, code, name, category, normal_side) SELECT id, '#{code}', '#{name}', '#{category}', '#{side}' FROM organizations"
     end
     # The last invoice number of the old books. Numbers go on from there.
-    schema.exec "ALTER TABLE organizations ADD COLUMN invoices_before INTEGER NOT NULL DEFAULT 0 CHECK (invoices_before >= 0)"
-    schema.exec "ALTER TABLE bills ADD COLUMN opening BOOLEAN CHECK (opening)"
-    schema.exec "CREATE INDEX bills_entry ON bills (org_id, entry_id)"
-    schema.exec "CREATE INDEX invoices_entry ON invoices (org_id, entry_id)"
+    change_table :organizations do
+      add_column :invoices_before, Int32, null: false, default: 0
+      add_check "invoices_before >= 0", name: "organizations_invoices_before_check"
+    end
+    change_table :bills do
+      add_column :opening, Bool
+      add_check "opening", name: "bills_opening_check"
+    end
+    add_index :bills, [:org_id, :entry_id], name: "bills_entry"
+    add_index :invoices, [:org_id, :entry_id], name: "invoices_entry"
     # What an old invoice was called. Only these were issued without a number of ours.
-    schema.exec <<-SQL
-      ALTER TABLE invoices ADD COLUMN reference TEXT CHECK (reference <> ''),
-        ADD CONSTRAINT invoice_named_once CHECK (reference IS NULL OR number IS NULL),
-        DROP CONSTRAINT issued_invoice_is_posted,
-        ADD CONSTRAINT issued_invoice_is_posted CHECK (
-          state NOT IN ('ISSUED', 'WRITTEN_OFF') OR (COALESCE(number::text, reference) IS NOT NULL AND entry_id IS NOT NULL))
-      SQL
+    change_table :invoices do
+      add_column :reference, String, sql_type: :text
+      add_check "reference <> ''", name: "invoices_reference_check"
+      add_check "reference IS NULL OR number IS NULL", name: "invoice_named_once"
+      remove_check name: "issued_invoice_is_posted"
+      add_check "state NOT IN ('ISSUED', 'WRITTEN_OFF') OR (COALESCE(number::text, reference) IS NOT NULL AND entry_id IS NOT NULL)", name: "issued_invoice_is_posted"
+    end
     schema.exec check_invoice("number, NEW.reference", "number, OLD.reference", "COALESCE(OLD.reference, OLD.number::text)")
   end
 
   def down
     schema.exec check_invoice("number", "number", "OLD.number")
-    schema.exec <<-SQL
-      ALTER TABLE invoices DROP COLUMN reference, DROP CONSTRAINT issued_invoice_is_posted,
-        ADD CONSTRAINT issued_invoice_is_posted CHECK (state NOT IN ('ISSUED', 'WRITTEN_OFF') OR (number IS NOT NULL AND entry_id IS NOT NULL))
-      SQL
-    schema.exec "DROP INDEX invoices_entry"
-    schema.exec "DROP INDEX bills_entry"
-    schema.exec "ALTER TABLE bills DROP COLUMN opening"
-    schema.exec "ALTER TABLE organizations DROP COLUMN invoices_before"
+    change_table :invoices do
+      # First, because it would go with the column.
+      remove_check name: "issued_invoice_is_posted"
+      remove_column :reference
+      add_check "state NOT IN ('ISSUED', 'WRITTEN_OFF') OR (number IS NOT NULL AND entry_id IS NOT NULL)", name: "issued_invoice_is_posted"
+    end
+    remove_index :invoices, name: "invoices_entry"
+    remove_index :bills, name: "bills_entry"
+    remove_column :bills, :opening
+    remove_column :organizations, :invoices_before
     schema.exec "DELETE FROM accounts WHERE code IN (#{ACCOUNTS.map { |account| "'#{account[0]}'" }.join(", ")})"
   end
 

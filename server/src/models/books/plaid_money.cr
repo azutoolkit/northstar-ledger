@@ -15,21 +15,21 @@ module Northstar
     end
 
     def plaid_money_row : PlaidMoneyRow?
-      rows(:plaid_money).select(:last_event, :available_cents, :arriving_cents, :checked_at, :difference_cents, :differs_since).first(as: PlaidMoneyRow)
+      Records::PlaidMoney.of(org_id).query.select(:last_event, :available_cents, :arriving_cents, :checked_at, :difference_cents, :differs_since).first(as: PlaidMoneyRow)
     end
 
     # What happened before is not in the books. What lay there then is a difference at once, until somebody says where it came from.
     def begin_plaid_money(last_event : Int64, available : Cents) : Nil
       time = Azu::Clock.now
       since = time - DIFFERENCE_COUNTS * 2 unless available.zero?
-      DATABASE.with_connection(&.exec(<<-SQL, org_id, last_event, available, time, since))
-        INSERT INTO plaid_money (org_id, last_event, available_cents, arriving_cents, checked_at, difference_cents, differs_since)
-        VALUES ($1, $2, $3, 0, $4, $3, $5) ON CONFLICT DO NOTHING
-        SQL
+      Records::PlaidMoney.add_new(
+        org_id, by: Tuple.new, last_event: last_event, available_cents: available, arriving_cents: 0_i64, checked_at: time,
+        difference_cents: available, differs_since: since,
+      )
     end
 
     def read_plaid_until(event : Int64) : Nil
-      DATABASE.with_connection(&.exec("UPDATE plaid_money SET last_event = $2 WHERE org_id = $1 AND last_event < $2", org_id, event))
+      Records::PlaidMoney.change(org_id).set(last_event: event).where("last_event < ?", event).commit
     end
 
     def save_plaid_balance(available : Cents) : Nil
@@ -38,24 +38,23 @@ module Northstar
       here = balance("1015")
       difference = here == available ? 0_i64 : available - (here - arriving_sweeps)
       since = difference == row.difference ? row.differs_since : time unless difference.zero?
-      DATABASE.update.table(:plaid_money).where(org_id: org_id).set(
+      Records::PlaidMoney.change(org_id).set(
         available_cents: available, arriving_cents: arriving_at_plaid, checked_at: time, difference_cents: difference, differs_since: since,
       ).commit
     end
 
     def explain_plaid_money(amount : Cents) : Nil
-      DATABASE.with_connection(&.exec("UPDATE plaid_money SET explained_cents = explained_cents + $2, difference_cents = 0, differs_since = NULL WHERE org_id = $1", org_id, amount))
+      Records::PlaidMoney.change(org_id).increment(explained_cents: amount).set(difference_cents: 0_i64, differs_since: nil).commit
     end
 
     def hold_plaid(worker : String, lasting : Time::Span) : Bool
       time = Azu::Clock.now
-      DATABASE.with_connection(&.exec(<<-SQL, org_id, worker, time, time + lasting)).rows_affected == 1
-        UPDATE plaid_money SET held_by = $2, held_until = $4 WHERE org_id = $1 AND (held_by IS NULL OR held_by = $2 OR held_until < $3)
-        SQL
+      free = Records::PlaidMoney.change(org_id).where("(held_by IS NULL OR held_by = ? OR held_until < ?)", worker, time)
+      free.set(held_by: worker, held_until: time + lasting).commit.rows_affected == 1
     end
 
     def leave_plaid(worker : String) : Nil
-      DATABASE.with_connection(&.exec("UPDATE plaid_money SET held_by = NULL, held_until = NULL WHERE org_id = $1 AND held_by = $2", org_id, worker))
+      Records::PlaidMoney.change(org_id).set(held_by: nil, held_until: nil).where(held_by: worker).commit
     end
 
     # Money that left the bank and cannot be paid out yet, with what was asked for and got no answer.
@@ -64,82 +63,78 @@ module Northstar
     end
 
     private def arriving_sweeps : Cents
-      amount_of("SELECT SUM(amount_cents) FROM sweeps WHERE org_id = $1 AND amount_cents > 0 AND NOT arrived AND failed_on IS NULL")
+      Records::Sweep.of(org_id).query.select(:amount_cents).where(arrived: false, failed_on: nil).where("amount_cents > 0").all(as: Int64).sum(0_i64)
     end
 
     # What the entries of an account come to.
     def balance(account : String) : Cents
-      DATABASE.with_connection(&.query_one?("SELECT balance_cents FROM account_balances WHERE org_id = $1 AND account = $2", org_id, account, as: Int64)) || 0_i64
+      Records::AccountBalance.of(org_id).query.select(:balance_cents).where(account: account).first(as: Int64) || 0_i64
     end
 
     def sweep(id : String) : Sweep?
-      rows(:sweeps).where(id: id).first(as: Sweep)
+      Records::Sweep.of(org_id).where(id: id).first(as: Sweep)
     end
 
     def save_sweep(sweep : Sweep, arrived : Bool) : Nil
-      update(:sweeps, sweep.id).set(failed_on: sweep.failed_on, arrived: arrived).commit
+      Records::Sweep.change(org_id).where(id: sweep.id).set(failed_on: sweep.failed_on, arrived: arrived).commit
     end
 
-    # Payments that Plaid may send, the first released first.
+    # Payments that Plaid may send, the first prepared first.
     def plaid_runs : Array(PaymentRun)
-      with_items ordered(:payment_runs).where(way: PaymentWay::PLAID.to_s, status: PaymentRunStatus::RELEASED.to_s).order(released_at: :asc, position: :asc).all(as: PaymentRun)
+      with_items Records::PaymentRun.of(org_id).order(position: :asc).where(way: PaymentWay::PLAID.to_s, status: PaymentRunStatus::RELEASED.to_s).all(as: PaymentRun)
     end
 
     def plaid_transfer(run_id : String, bill_id : String) : PlaidTransferRow?
-      rows(:plaid_transfers).where(run_id: run_id, bill_id: bill_id).first(as: PlaidTransferRow)
+      Records::PlaidTransfer.of(org_id).where(run_id: run_id, bill_id: bill_id).first(as: PlaidTransferRow)
     end
 
     def plaid_transfer(transfer_id : String) : PlaidTransferRow?
-      rows(:plaid_transfers).where(transfer_id: transfer_id).first(as: PlaidTransferRow)
+      Records::PlaidTransfer.of(org_id).where(transfer_id: transfer_id).first(as: PlaidTransferRow)
     end
 
     # Payments nobody knows of whether they were made.
     def unanswered_transfers : Array(PlaidTransferRow)
-      rows(:plaid_transfers).where("asked_at IS NOT NULL").order(asked_at: :asc).all(as: PlaidTransferRow)
+      Records::PlaidTransfer.of(org_id).where("asked_at IS NOT NULL").order(asked_at: :asc).all(as: PlaidTransferRow)
     end
 
     def asking_plaid?(run : PaymentRun) : Bool
-      any?("SELECT 1 FROM plaid_transfers WHERE org_id = $1 AND run_id = $2 AND asked_at IS NOT NULL LIMIT 1", run.id)
+      Records::PlaidTransfer.of(org_id).where(run_id: run.id).where("asked_at IS NOT NULL").exists?
     end
 
     def save_plaid_transfer(row : PlaidTransferRow) : Nil
-      DATABASE.with_connection(&.exec(<<-SQL, org_id, row.run_id, row.bill_id, row.key, row.asked_at, row.authorization_id, row.authorized_at, row.transfer_id))
-        INSERT INTO plaid_transfers (org_id, run_id, bill_id, key, asked_at, authorization_id, authorized_at, transfer_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        ON CONFLICT (org_id, run_id, bill_id) DO UPDATE SET key = $4, asked_at = $5, authorization_id = $6, authorized_at = $7, transfer_id = $8
-        SQL
+      values = {
+        run_id: row.run_id, bill_id: row.bill_id, key: row.key, asked_at: row.asked_at, authorization_id: row.authorization_id,
+        authorized_at: row.authorized_at, transfer_id: row.transfer_id,
+      }
+      Records::PlaidTransfer.put(org_id, [values], by: [:run_id, :bill_id], update: [:key, :asked_at, :authorization_id, :authorized_at, :transfer_id])
     end
 
     def plaid_deposit(run_id : String) : PlaidDepositRow?
-      rows(:plaid_deposits).where(run_id: run_id).first(as: PlaidDepositRow)
+      Records::PlaidDeposit.of(org_id).where(run_id: run_id).first(as: PlaidDepositRow)
     end
 
     def unanswered_deposits : Array(PlaidDepositRow)
-      rows(:plaid_deposits).where("sweep_id IS NULL AND NOT refused").order(first_asked_at: :asc).all(as: PlaidDepositRow)
+      Records::PlaidDeposit.of(org_id).where("sweep_id IS NULL AND NOT refused").order(first_asked_at: :asc).all(as: PlaidDepositRow)
     end
 
     def add_plaid_deposit(deposit : PlaidDepositRow) : Nil
-      DATABASE.insert.into(:plaid_deposits).values(
-        org_id: org_id, run_id: deposit.run_id, amount_cents: deposit.amount, first_asked_at: deposit.first_asked_at, sweep_id: nil, refused: false,
-      ).commit
+      Records::PlaidDeposit.add(
+        org_id, run_id: deposit.run_id, amount_cents: deposit.amount, first_asked_at: deposit.first_asked_at, sweep_id: nil, refused: false)
     end
 
     def save_plaid_deposit(deposit : PlaidDepositRow) : Nil
-      DATABASE.update.table(:plaid_deposits).where(org_id: org_id, run_id: deposit.run_id).set(sweep_id: deposit.sweep_id, refused: deposit.refused).commit
+      Records::PlaidDeposit.change(org_id).where(run_id: deposit.run_id).set(sweep_id: deposit.sweep_id, refused: deposit.refused).commit
     end
 
     # What a vendor's account is called at Plaid, or nil if it was never told of it.
     def plaid_payee(account : VendorAccount) : Connections::PlaidTransfer::Payee?
-      sealed = rows(:vendor_accounts).select(:sealed_plaid).where(id: account.id).first(as: {sealed_plaid: String?}).try(&.[:sealed_plaid]) || return
+      sealed = Records::VendorAccount.of(org_id).query.select(:sealed_plaid).where(id: account.id).first(as: {sealed_plaid: String?}).try(&.[:sealed_plaid]) || return
       Connections::PlaidTransfer::Payee.from_json(Sealed.open(sealed, "#{account.purpose(org_id)}/plaid"))
     end
 
     def save_plaid_payee(account : VendorAccount, payee : Connections::PlaidTransfer::Payee?) : Nil
-      update(:vendor_accounts, account.id).where(status: VendorAccountStatus::CONFIRMED.to_s)
+      Records::VendorAccount.change(org_id).where(id: account.id).where(status: VendorAccountStatus::CONFIRMED.to_s)
         .set(sealed_plaid: payee.try { |known| Sealed.seal(known.to_json, "#{account.purpose(org_id)}/plaid") }).commit
-    end
-
-    private def amount_of(sql : String) : Cents
-      DATABASE.with_connection(&.query_one("SELECT COALESCE((#{sql}), 0)::BIGINT", org_id, as: Int64))
     end
   end
 end

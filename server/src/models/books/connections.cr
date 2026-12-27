@@ -2,11 +2,11 @@ module Northstar
   # The accounts at services outside.
   class Books
     def connections : Array(Connection)
-      rows(:connections).order(service: :asc).all(as: Connection)
+      Records::Connection.of(org_id).order(service: :asc).all(as: Connection)
     end
 
     def connection(service : String) : Connection?
-      rows(:connections).where(service: service).first(as: Connection)
+      Records::Connection.of(org_id).where(service: service).first(as: Connection)
     end
 
     # The bank whose lines come in by themselves.
@@ -23,9 +23,9 @@ module Northstar
         revision: connection.revision,
       }
       if connection(connection.service)
-        DATABASE.update.table(:connections).set(**fields).where(org_id: org_id, service: connection.service).commit
+        Records::Connection.change(org_id).set(**fields).where(service: connection.service).commit
       else
-        DATABASE.insert.into(:connections).values(**fields, org_id: org_id, service: connection.service).commit
+        Records::Connection.add(org_id, **fields, service: connection.service)
       end
     end
   end

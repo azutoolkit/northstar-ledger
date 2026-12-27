@@ -40,9 +40,7 @@ module Northstar
 
     # Of two who bring the same answer at once, one gets it.
     private def take(state : String) : {String, String?}?
-      DATABASE.with_connection(&.query_one?(<<-SQL, BeginService.digest(state), @member.org_id, @member.id, Azu::Clock.now, as: {String, String?}))
-        DELETE FROM connection_attempts WHERE digest = $1 AND org_id = $2 AND person_id = $3 AND expires_at > $4 RETURNING service, visit
-        SQL
+      Queries::SignIn.take_visit(@member.org_id, BeginService.digest(state), @member.id, Azu::Clock.now)
     end
   end
 end

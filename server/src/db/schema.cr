@@ -99,6 +99,12 @@ module Northstar
       timestamptz :expires_at
     end
 
+    table :attempts do
+      primary :key, String, auto_increment: false
+      integer :count
+      timestamptz :resets_at
+    end
+
     table :accounts do
       bigint :org_id
       text :code
@@ -165,7 +171,7 @@ module Northstar
     end
 
     table :vendor_tax_changes do
-      bigint :id, null: true
+      primary :id, Int64
       bigint :org_id
       text :vendor_id
       boolean :removed
@@ -174,7 +180,7 @@ module Northstar
     end
 
     table :vendor_tax_files do
-      bigint :id, null: true
+      primary :id, Int64
       bigint :org_id
       integer :year
       integer :vendors
@@ -301,6 +307,17 @@ module Northstar
       integer :revision
       bigint :position, null: true
       primary_key [:org_id, :id]
+    end
+
+    table :bank_links do
+      bigint :org_id
+      text :service
+      text :account_id
+      text :outside_id
+      text :line_id
+      date :on_date
+      boolean :live
+      primary_key [:org_id, :service, :account_id, :outside_id]
     end
 
     table :card_batches do
@@ -531,6 +548,7 @@ module Northstar
       text :payout_id, null: true
       text :bank_line_id, null: true
       json :posted, null: true
+      text :entry_id, null: true
       integer :revision
       bigint :position, null: true
       primary_key [:org_id, :id]
@@ -827,5 +845,14 @@ module Northstar
 
   def self.migrator : CQL::Migrator
     DATABASE.migrator(CQL::MigratorConfig.new(auto_sync: false))
+  end
+
+  # Brings the database up to date. A migration declares its tables as they were in its day, and queries need them as they
+  # are above, so those come back afterwards. Meanwhile nothing else in the process may query: only commands that end call this.
+  def self.migrate : Nil
+    as_declared = DATABASE.declarations_snapshot
+    migrator.up
+  ensure
+    as_declared.try(&.call)
   end
 end

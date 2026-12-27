@@ -45,7 +45,7 @@ module Northstar::Main
   end
 
   private def self.list_companies : Int32
-    DATABASE.with_connection(&.query_all("SELECT id, name FROM organizations ORDER BY id", as: {Int64, String})).each { |id, name| puts "#{id}  #{name}" }
+    Records::Organization.every.all.each { |company| puts "#{company.id}  #{company.name}" }
     0
   end
 
@@ -78,7 +78,7 @@ module Northstar::Main
   end
 
   private def self.migrate : Int32
-    Northstar.migrator.up
+    Northstar.migrate
     return 0 unless Azu::Env.fetch?("MIGRATION_DATABASE_URL")
     role = URI.parse(Azu::Env.fetch("DATABASE_URL")).user.to_s
     Grants.give(role)

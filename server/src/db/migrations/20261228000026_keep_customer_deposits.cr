@@ -1,7 +1,10 @@
 require "cql"
+require "../columns"
 
 # Money that customers pay before there is an invoice for it, what asks them to, and invoices that come back.
 class KeepCustomerDeposits < CQL::Migration(20261228000026)
+  include Northstar::Columns
+
   # What nobody has to do anything about any more is left out.
   OPEN_INVOICES = "state = 'DRAFT' OR (state = 'ISSUED' AND paid_cents + credited_cents + COALESCE(deposited_cents, 0) < total_cents)"
 
@@ -16,15 +19,20 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
       SQL
     add_deposits
     keep_deposits
-    schema.exec <<-SQL
-      ALTER TABLE invoices ADD COLUMN deposited_cents BIGINT CHECK (deposited_cents > 0), DROP CONSTRAINT invoice_not_overpaid,
-        ADD CONSTRAINT invoice_not_overpaid CHECK (paid_cents + credited_cents + COALESCE(deposited_cents, 0) <= total_cents),
-        ADD CONSTRAINT void_invoice_has_no_deposit CHECK (state NOT IN ('DRAFT', 'VOID') OR deposited_cents IS NULL)
-      SQL
-    schema.exec "DROP INDEX open_invoices"
-    schema.exec "CREATE INDEX open_invoices ON invoices (org_id) WHERE #{OPEN_INVOICES}"
-    schema.exec "ALTER TABLE movements ADD COLUMN deposit_id TEXT, ADD FOREIGN KEY (org_id, deposit_id) REFERENCES deposits"
-    schema.exec "CREATE INDEX movements_deposit ON movements (org_id, deposit_id) WHERE deposit_id IS NOT NULL"
+    change_table :invoices do
+      add_column :deposited_cents, Int64
+      add_check "deposited_cents > 0", name: "invoices_deposited_cents_check"
+      remove_check name: "invoice_not_overpaid"
+      add_check "paid_cents + credited_cents + COALESCE(deposited_cents, 0) <= total_cents", name: "invoice_not_overpaid"
+      add_check "state NOT IN ('DRAFT', 'VOID') OR deposited_cents IS NULL", name: "void_invoice_has_no_deposit"
+    end
+    remove_index :invoices, name: "open_invoices"
+    add_index :invoices, [:org_id], name: "open_invoices", where: OPEN_INVOICES
+    change_table :movements do
+      add_column :deposit_id, String, sql_type: :text
+      add_foreign_key [:org_id, :deposit_id], references: :deposits, name: "movements_org_id_deposit_id_fkey"
+    end
+    add_index :movements, [:org_id, :deposit_id], name: "movements_deposit", where: "deposit_id IS NOT NULL"
     add_requests
     keep_requests
     share_with_requests
@@ -33,17 +41,25 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
   end
 
   def down
-    schema.exec "ALTER TABLE invoices DROP COLUMN repeating_id, DROP COLUMN repeated_on"
-    schema.exec "DROP TABLE repeating_invoices"
+    change_table :invoices do
+      remove_column :repeating_id
+      remove_column :repeated_on
+    end
+    drop_table :repeating_invoices
     give_back_to_invoices
-    schema.exec "ALTER TABLE movements DROP COLUMN deposit_id"
-    schema.exec "DROP INDEX open_invoices"
-    schema.exec <<-SQL
-      ALTER TABLE invoices DROP CONSTRAINT void_invoice_has_no_deposit, DROP CONSTRAINT invoice_not_overpaid, DROP COLUMN deposited_cents,
-        ADD CONSTRAINT invoice_not_overpaid CHECK (paid_cents + credited_cents <= total_cents)
-      SQL
-    schema.exec "CREATE INDEX open_invoices ON invoices (org_id) WHERE state = 'DRAFT' OR (state = 'ISSUED' AND paid_cents + credited_cents < total_cents)"
-    schema.exec "DROP TABLE deposit_requests, deposit_refunds, deposit_uses, deposits"
+    remove_column :movements, :deposit_id
+    remove_index :invoices, name: "open_invoices"
+    change_table :invoices do
+      remove_check name: "void_invoice_has_no_deposit"
+      remove_check name: "invoice_not_overpaid"
+      remove_column :deposited_cents
+      add_check "paid_cents + credited_cents <= total_cents", name: "invoice_not_overpaid"
+    end
+    add_index :invoices, [:org_id], name: "open_invoices", where: "state = 'DRAFT' OR (state = 'ISSUED' AND paid_cents + credited_cents < total_cents)"
+    drop_table :deposit_requests
+    drop_table :deposit_refunds
+    drop_table :deposit_uses
+    drop_table :deposits
     schema.exec "DROP FUNCTION keep_deposit"
     schema.exec "DROP FUNCTION keep_deposit_request"
     # Refused by the journal once anything was posted there.
@@ -53,81 +69,83 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
   # `settled_cents` is what was used and paid back together, kept so that no more ever is than there was. What was taken
   # back stays, with the entry that did it: a statement of an earlier day needs it.
   private def add_deposits : Nil
-    schema.exec <<-SQL
-      CREATE TABLE deposits (
-        org_id BIGINT NOT NULL,
-        id TEXT NOT NULL,
-        customer_id TEXT NOT NULL,
-        on_date DATE NOT NULL,
-        came_on DATE NOT NULL CHECK (came_on <= on_date),
-        owed_on DATE NOT NULL CHECK (owed_on >= on_date),
-        amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
-        settled_cents BIGINT NOT NULL,
-        line_id TEXT,
-        movement_id TEXT,
-        entry_id TEXT NOT NULL,
-        voided BOOLEAN NOT NULL,
-        revision INTEGER NOT NULL CHECK (revision > 0),
-        position BIGINT GENERATED ALWAYS AS IDENTITY,
-        PRIMARY KEY (org_id, id),
-        CONSTRAINT deposit_came_one_way CHECK (num_nonnulls(line_id, movement_id) = 1),
-        CONSTRAINT deposit_not_overused CHECK (settled_cents BETWEEN 0 AND amount_cents),
-        CONSTRAINT used_deposit_not_voided CHECK (NOT voided OR settled_cents = 0),
-        FOREIGN KEY (org_id, customer_id) REFERENCES customers,
-        FOREIGN KEY (org_id, line_id) REFERENCES bank_lines,
-        FOREIGN KEY (org_id, movement_id) REFERENCES movements,
-        FOREIGN KEY (org_id, entry_id) REFERENCES journal_entries
-      )
-      SQL
-    schema.exec "CREATE UNIQUE INDEX deposit_of_line ON deposits (org_id, line_id) WHERE NOT voided"
-    schema.exec "CREATE UNIQUE INDEX deposit_of_movement ON deposits (org_id, movement_id) WHERE NOT voided"
-    schema.exec "CREATE INDEX open_deposits ON deposits (org_id) WHERE NOT voided AND settled_cents < amount_cents"
-    schema.exec "CREATE INDEX deposits_newest ON deposits (org_id, on_date DESC, id COLLATE \"C\" DESC)"
-    schema.exec "CREATE INDEX deposits_of_customer ON deposits (org_id, customer_id, on_date DESC, id COLLATE \"C\" DESC)"
-    schema.exec <<-SQL
-      CREATE TABLE deposit_uses (
-        org_id BIGINT NOT NULL,
-        id TEXT NOT NULL,
-        deposit_id TEXT NOT NULL,
-        invoice_id TEXT NOT NULL,
-        on_date DATE NOT NULL,
-        amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
-        entry_id TEXT NOT NULL,
-        reversal_id TEXT,
-        position BIGINT GENERATED ALWAYS AS IDENTITY,
-        PRIMARY KEY (org_id, id),
-        FOREIGN KEY (org_id, deposit_id) REFERENCES deposits,
-        FOREIGN KEY (org_id, invoice_id) REFERENCES invoices,
-        FOREIGN KEY (org_id, entry_id) REFERENCES journal_entries,
-        FOREIGN KEY (org_id, reversal_id) REFERENCES journal_entries
-      )
-      SQL
-    schema.exec <<-SQL
-      CREATE TABLE deposit_refunds (
-        org_id BIGINT NOT NULL,
-        id TEXT NOT NULL,
-        deposit_id TEXT NOT NULL,
-        on_date DATE NOT NULL,
-        amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
-        line_id TEXT,
-        movement_id TEXT,
-        entry_id TEXT NOT NULL,
-        reversal_id TEXT,
-        position BIGINT GENERATED ALWAYS AS IDENTITY,
-        PRIMARY KEY (org_id, id),
-        CONSTRAINT refund_went_one_way CHECK (num_nonnulls(line_id, movement_id) = 1),
-        FOREIGN KEY (org_id, deposit_id) REFERENCES deposits,
-        FOREIGN KEY (org_id, line_id) REFERENCES bank_lines,
-        FOREIGN KEY (org_id, movement_id) REFERENCES movements,
-        FOREIGN KEY (org_id, entry_id) REFERENCES journal_entries,
-        FOREIGN KEY (org_id, reversal_id) REFERENCES journal_entries
-      )
-      SQL
-    schema.exec "CREATE INDEX deposit_uses_deposit ON deposit_uses (org_id, deposit_id)"
-    schema.exec "CREATE INDEX deposit_uses_invoice ON deposit_uses (org_id, invoice_id)"
-    schema.exec "CREATE INDEX deposit_refunds_deposit ON deposit_refunds (org_id, deposit_id)"
-    schema.exec "CREATE INDEX deposit_refunds_entry ON deposit_refunds (org_id, entry_id)"
-    schema.exec "CREATE INDEX deposit_refunds_line ON deposit_refunds (org_id, line_id) WHERE line_id IS NOT NULL"
+    create_table :deposits do
+      bigint :org_id
+      text :id, sql_type: :text
+      text :customer_id, sql_type: :text
+      date :on_date
+      date :came_on
+      date :owed_on
+      bigint :amount_cents
+      bigint :settled_cents
+      text :line_id, null: true, sql_type: :text
+      text :movement_id, null: true, sql_type: :text
+      text :entry_id, sql_type: :text
+      boolean :voided
+      integer :revision
+      primary_key [:org_id, :id]
+      check "came_on <= on_date", name: "deposits_check"
+      check "owed_on >= on_date", name: "deposits_check1"
+      check "amount_cents > 0", name: "deposits_amount_cents_check"
+      check "revision > 0", name: "deposits_revision_check"
+      check "num_nonnulls(line_id, movement_id) = 1", name: "deposit_came_one_way"
+      check "settled_cents BETWEEN 0 AND amount_cents", name: "deposit_not_overused"
+      check "NOT voided OR settled_cents = 0", name: "used_deposit_not_voided"
+      foreign_key [:org_id, :customer_id], references: :customers, name: "deposits_org_id_customer_id_fkey"
+      foreign_key [:org_id, :line_id], references: :bank_lines, name: "deposits_org_id_line_id_fkey"
+      foreign_key [:org_id, :movement_id], references: :movements, name: "deposits_org_id_movement_id_fkey"
+      foreign_key [:org_id, :entry_id], references: :journal_entries, name: "deposits_org_id_entry_id_fkey"
+    end
+    add_position :deposits
+    add_index :deposits, [:org_id, :line_id], name: "deposit_of_line", unique: true, where: "NOT voided"
+    add_index :deposits, [:org_id, :movement_id], name: "deposit_of_movement", unique: true, where: "NOT voided"
+    add_index :deposits, [:org_id], name: "open_deposits", where: "NOT voided AND settled_cents < amount_cents"
+    add_index :deposits, [:org_id, "on_date DESC", %(id COLLATE "C" DESC)], name: "deposits_newest"
+    add_index :deposits, [:org_id, :customer_id, "on_date DESC", %(id COLLATE "C" DESC)], name: "deposits_of_customer"
+
+    create_table :deposit_uses do
+      bigint :org_id
+      text :id, sql_type: :text
+      text :deposit_id, sql_type: :text
+      text :invoice_id, sql_type: :text
+      date :on_date
+      bigint :amount_cents
+      text :entry_id, sql_type: :text
+      text :reversal_id, null: true, sql_type: :text
+      primary_key [:org_id, :id]
+      check "amount_cents > 0", name: "deposit_uses_amount_cents_check"
+      foreign_key [:org_id, :deposit_id], references: :deposits, name: "deposit_uses_org_id_deposit_id_fkey"
+      foreign_key [:org_id, :invoice_id], references: :invoices, name: "deposit_uses_org_id_invoice_id_fkey"
+      foreign_key [:org_id, :entry_id], references: :journal_entries, name: "deposit_uses_org_id_entry_id_fkey"
+      foreign_key [:org_id, :reversal_id], references: :journal_entries, name: "deposit_uses_org_id_reversal_id_fkey"
+    end
+    add_position :deposit_uses
+
+    create_table :deposit_refunds do
+      bigint :org_id
+      text :id, sql_type: :text
+      text :deposit_id, sql_type: :text
+      date :on_date
+      bigint :amount_cents
+      text :line_id, null: true, sql_type: :text
+      text :movement_id, null: true, sql_type: :text
+      text :entry_id, sql_type: :text
+      text :reversal_id, null: true, sql_type: :text
+      primary_key [:org_id, :id]
+      check "amount_cents > 0", name: "deposit_refunds_amount_cents_check"
+      check "num_nonnulls(line_id, movement_id) = 1", name: "refund_went_one_way"
+      foreign_key [:org_id, :deposit_id], references: :deposits, name: "deposit_refunds_org_id_deposit_id_fkey"
+      foreign_key [:org_id, :line_id], references: :bank_lines, name: "deposit_refunds_org_id_line_id_fkey"
+      foreign_key [:org_id, :movement_id], references: :movements, name: "deposit_refunds_org_id_movement_id_fkey"
+      foreign_key [:org_id, :entry_id], references: :journal_entries, name: "deposit_refunds_org_id_entry_id_fkey"
+      foreign_key [:org_id, :reversal_id], references: :journal_entries, name: "deposit_refunds_org_id_reversal_id_fkey"
+    end
+    add_position :deposit_refunds
+    add_index :deposit_uses, [:org_id, :deposit_id], name: "deposit_uses_deposit"
+    add_index :deposit_uses, [:org_id, :invoice_id], name: "deposit_uses_invoice"
+    add_index :deposit_refunds, [:org_id, :deposit_id], name: "deposit_refunds_deposit"
+    add_index :deposit_refunds, [:org_id, :entry_id], name: "deposit_refunds_entry"
+    add_index :deposit_refunds, [:org_id, :line_id], name: "deposit_refunds_line", where: "line_id IS NOT NULL"
   end
 
   private def keep_deposits : Nil
@@ -149,34 +167,36 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
 
   # Nothing is posted for one before it is paid. `deposit_id` is the deposit that paid it.
   private def add_requests : Nil
-    schema.exec <<-SQL
-      CREATE TABLE deposit_requests (
-        org_id BIGINT NOT NULL,
-        id TEXT NOT NULL,
-        number INTEGER NOT NULL CHECK (number > 0),
-        customer_id TEXT NOT NULL,
-        on_date DATE NOT NULL,
-        due_date DATE NOT NULL,
-        amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
-        description TEXT NOT NULL CHECK (length(description) BETWEEN 1 AND 200),
-        prepared_by TEXT NOT NULL,
-        withdrawn BOOLEAN NOT NULL,
-        deposit_id TEXT,
-        revision INTEGER NOT NULL CHECK (revision > 0),
-        position BIGINT GENERATED ALWAYS AS IDENTITY,
-        PRIMARY KEY (org_id, id),
-        UNIQUE (org_id, number),
-        CONSTRAINT deposit_pays_one_request UNIQUE (org_id, deposit_id),
-        CONSTRAINT withdrawn_request_not_paid CHECK (NOT withdrawn OR deposit_id IS NULL),
-        CONSTRAINT request_due_after_it_was_made CHECK (due_date >= on_date),
-        FOREIGN KEY (org_id, customer_id) REFERENCES customers,
-        FOREIGN KEY (org_id, prepared_by) REFERENCES people,
-        FOREIGN KEY (org_id, deposit_id) REFERENCES deposits
-      )
-      SQL
-    schema.exec "CREATE INDEX open_requests ON deposit_requests (org_id) WHERE NOT withdrawn AND deposit_id IS NULL"
-    schema.exec "CREATE INDEX requests_newest ON deposit_requests (org_id, on_date DESC, number DESC, id COLLATE \"C\" DESC)"
-    schema.exec "CREATE INDEX requests_of_customer ON deposit_requests (org_id, customer_id, on_date DESC, number DESC, id COLLATE \"C\" DESC)"
+    create_table :deposit_requests do
+      bigint :org_id
+      text :id, sql_type: :text
+      integer :number
+      text :customer_id, sql_type: :text
+      date :on_date
+      date :due_date
+      bigint :amount_cents
+      text :description, sql_type: :text
+      text :prepared_by, sql_type: :text
+      boolean :withdrawn
+      text :deposit_id, null: true, sql_type: :text
+      integer :revision
+      primary_key [:org_id, :id]
+      unique [:org_id, :number], name: "deposit_requests_org_id_number_key"
+      unique [:org_id, :deposit_id], name: "deposit_pays_one_request"
+      check "number > 0", name: "deposit_requests_number_check"
+      check "amount_cents > 0", name: "deposit_requests_amount_cents_check"
+      check "length(description) BETWEEN 1 AND 200", name: "deposit_requests_description_check"
+      check "revision > 0", name: "deposit_requests_revision_check"
+      check "NOT withdrawn OR deposit_id IS NULL", name: "withdrawn_request_not_paid"
+      check "due_date >= on_date", name: "request_due_after_it_was_made"
+      foreign_key [:org_id, :customer_id], references: :customers, name: "deposit_requests_org_id_customer_id_fkey"
+      foreign_key [:org_id, :prepared_by], references: :people, name: "deposit_requests_org_id_prepared_by_fkey"
+      foreign_key [:org_id, :deposit_id], references: :deposits, name: "deposit_requests_org_id_deposit_id_fkey"
+    end
+    add_position :deposit_requests
+    add_index :deposit_requests, [:org_id], name: "open_requests", where: "NOT withdrawn AND deposit_id IS NULL"
+    add_index :deposit_requests, [:org_id, "on_date DESC", "number DESC", %(id COLLATE "C" DESC)], name: "requests_newest"
+    add_index :deposit_requests, [:org_id, :customer_id, "on_date DESC", "number DESC", %(id COLLATE "C" DESC)], name: "requests_of_customer"
   end
 
   # The customer has seen what it says. A deposit pays it only in whole, and only one of the same customer.
@@ -206,86 +226,109 @@ class KeepCustomerDeposits < CQL::Migration(20261228000026)
     schema.exec "CREATE TRIGGER deposit_request_is_permanent BEFORE INSERT OR UPDATE ON deposit_requests FOR EACH ROW EXECUTE FUNCTION keep_deposit_request()"
   end
 
-  # A link, a mail and a page to pay on belong to an invoice or to a request, never to both.
+  # A link, a mail and a page to pay on belong to an invoice or to a request, never to both. The tables of links and mails
+  # are renamed in SQL: `db/schema.cr` knows them by their new names alone.
   private def share_with_requests : Nil
     schema.exec "ALTER TABLE invoice_links RENAME TO customer_links"
     schema.exec "ALTER TABLE invoice_mails RENAME TO customer_mails"
     schema.exec "ALTER TABLE customer_links DROP CONSTRAINT invoice_links_pkey, DROP CONSTRAINT invoice_links_digest_key, ADD PRIMARY KEY (digest)"
-    {"customer_links", "customer_mails", "checkouts"}.each do |table|
-      schema.exec <<-SQL
-        ALTER TABLE #{table} ALTER COLUMN invoice_id DROP NOT NULL, ADD COLUMN request_id TEXT,
-          ADD CONSTRAINT #{table}_one_document CHECK (num_nonnulls(invoice_id, request_id) = 1),
-          ADD FOREIGN KEY (org_id, request_id) REFERENCES deposit_requests
-        SQL
+    {:customer_links, :customer_mails, :checkouts}.each do |table|
+      change_table table do
+        change_null :invoice_id, true
+        add_column :request_id, String, sql_type: :text
+        add_check "num_nonnulls(invoice_id, request_id) = 1", name: "#{table}_one_document"
+        add_foreign_key [:org_id, :request_id], references: :deposit_requests, name: "#{table}_org_id_request_id_fkey"
+      end
     end
-    schema.exec "ALTER TABLE customer_links ADD UNIQUE (org_id, invoice_id), ADD UNIQUE (org_id, request_id)"
-    schema.exec "CREATE INDEX customer_mails_request ON customer_mails (org_id, request_id) WHERE request_id IS NOT NULL"
-    schema.exec "CREATE UNIQUE INDEX one_request_checkout_at_a_time ON checkouts (org_id, request_id, service) WHERE status IN ('STARTING', 'OPEN', 'PENDING')"
+    change_table :customer_links do
+      add_unique [:org_id, :invoice_id], name: "customer_links_org_id_invoice_id_key"
+      add_unique [:org_id, :request_id], name: "customer_links_org_id_request_id_key"
+    end
+    add_index :customer_mails, [:org_id, :request_id], name: "customer_mails_request", where: "request_id IS NOT NULL"
+    add_index :checkouts, [:org_id, :request_id, :service], name: "one_request_checkout_at_a_time", unique: true, where: "status IN ('STARTING', 'OPEN', 'PENDING')"
     # The payment a movement gives back, when that was a movement too.
-    schema.exec <<-SQL
-      ALTER TABLE movements ADD COLUMN request_id TEXT, ADD COLUMN payment_id TEXT,
-        ADD FOREIGN KEY (org_id, request_id) REFERENCES deposit_requests, ADD FOREIGN KEY (org_id, payment_id) REFERENCES movements
-      SQL
-    schema.exec "CREATE INDEX movements_request ON movements (org_id, request_id) WHERE request_id IS NOT NULL"
-    schema.exec "CREATE INDEX movements_payment ON movements (org_id, payment_id) WHERE payment_id IS NOT NULL"
+    change_table :movements do
+      add_column :request_id, String, sql_type: :text
+      add_column :payment_id, String, sql_type: :text
+      add_foreign_key [:org_id, :request_id], references: :deposit_requests, name: "movements_org_id_request_id_fkey"
+      add_foreign_key [:org_id, :payment_id], references: :movements, name: "movements_org_id_payment_id_fkey"
+    end
+    add_index :movements, [:org_id, :request_id], name: "movements_request", where: "request_id IS NOT NULL"
+    add_index :movements, [:org_id, :payment_id], name: "movements_payment", where: "payment_id IS NOT NULL"
   end
 
   # A mail with a customer's account names the customer and the days instead of a document.
   private def mail_statements : Nil
-    schema.exec <<-SQL
-      ALTER TABLE customer_mails ADD COLUMN customer_id TEXT, ADD COLUMN from_date DATE, ADD COLUMN to_date DATE,
-        DROP CONSTRAINT customer_mails_one_document,
-        ADD CONSTRAINT customer_mails_one_document CHECK (num_nonnulls(invoice_id, request_id, customer_id) = 1),
-        ADD CONSTRAINT statement_has_days CHECK (num_nonnulls(customer_id, from_date, to_date) IN (0, 3) AND from_date <= to_date),
-        ADD FOREIGN KEY (org_id, customer_id) REFERENCES customers
-      SQL
-    schema.exec "CREATE INDEX customer_mails_statement ON customer_mails (org_id, customer_id) WHERE customer_id IS NOT NULL"
+    add_column :customer_mails, :customer_id, String, sql_type: :text
+    add_date :customer_mails, :from_date
+    add_date :customer_mails, :to_date
+    change_table :customer_mails do
+      remove_check name: "customer_mails_one_document"
+      add_check "num_nonnulls(invoice_id, request_id, customer_id) = 1", name: "customer_mails_one_document"
+      add_check "num_nonnulls(customer_id, from_date, to_date) IN (0, 3) AND from_date <= to_date", name: "statement_has_days"
+      add_foreign_key [:org_id, :customer_id], references: :customers, name: "customer_mails_org_id_customer_id_fkey"
+    end
+    add_index :customer_mails, [:org_id, :customer_id], name: "customer_mails_statement", where: "customer_id IS NOT NULL"
   end
 
   # `next_on` is the next day to bill. No day of one is ever billed twice.
   private def add_repeating_invoices : Nil
-    schema.exec <<-SQL
-      CREATE TABLE repeating_invoices (
-        org_id BIGINT NOT NULL,
-        id TEXT NOT NULL,
-        customer_id TEXT NOT NULL,
-        items JSONB NOT NULL,
-        tax_bps INTEGER NOT NULL CHECK (tax_bps >= 0),
-        every TEXT NOT NULL CHECK (every IN ('WEEK', 'MONTH', 'QUARTER', 'YEAR')),
-        first_day DATE NOT NULL,
-        last_day DATE CHECK (last_day >= first_day),
-        sends BOOLEAN NOT NULL,
-        sends_to TEXT,
-        next_on DATE CHECK (next_on >= first_day AND next_on > billed_on AND next_on <= last_day),
-        billed_on DATE,
-        paused BOOLEAN NOT NULL,
-        stopped BOOLEAN NOT NULL,
-        prepared_by TEXT NOT NULL,
-        revision INTEGER NOT NULL CHECK (revision > 0),
-        position BIGINT GENERATED ALWAYS AS IDENTITY,
-        PRIMARY KEY (org_id, id),
-        CONSTRAINT sent_invoice_has_an_address CHECK (sends = (sends_to IS NOT NULL)),
-        CONSTRAINT resting_invoice_has_no_day CHECK (next_on IS NULL OR NOT (paused OR stopped)),
-        FOREIGN KEY (org_id, customer_id) REFERENCES customers,
-        FOREIGN KEY (org_id, prepared_by) REFERENCES people
-      )
-      SQL
-    schema.exec <<-SQL
-      ALTER TABLE invoices ADD COLUMN repeating_id TEXT, ADD COLUMN repeated_on DATE,
-        ADD CONSTRAINT repeated_invoice_has_a_day CHECK (num_nonnulls(repeating_id, repeated_on) IN (0, 2)),
-        ADD CONSTRAINT day_is_billed_once UNIQUE (org_id, repeating_id, repeated_on),
-        ADD FOREIGN KEY (org_id, repeating_id) REFERENCES repeating_invoices
-      SQL
+    create_table :repeating_invoices do
+      bigint :org_id
+      text :id, sql_type: :text
+      text :customer_id, sql_type: :text
+      json :items
+      integer :tax_bps
+      text :every, sql_type: :text
+      date :first_day
+      date :last_day, null: true
+      boolean :sends
+      text :sends_to, null: true, sql_type: :text
+      date :next_on, null: true
+      date :billed_on, null: true
+      boolean :paused
+      boolean :stopped
+      text :prepared_by, sql_type: :text
+      integer :revision
+      primary_key [:org_id, :id]
+      check "tax_bps >= 0", name: "repeating_invoices_tax_bps_check"
+      check "every IN ('WEEK', 'MONTH', 'QUARTER', 'YEAR')", name: "repeating_invoices_every_check"
+      check "last_day >= first_day", name: "repeating_invoices_check"
+      check "next_on >= first_day AND next_on > billed_on AND next_on <= last_day", name: "repeating_invoices_check1"
+      check "revision > 0", name: "repeating_invoices_revision_check"
+      check "sends = (sends_to IS NOT NULL)", name: "sent_invoice_has_an_address"
+      check "next_on IS NULL OR NOT (paused OR stopped)", name: "resting_invoice_has_no_day"
+      foreign_key [:org_id, :customer_id], references: :customers, name: "repeating_invoices_org_id_customer_id_fkey"
+      foreign_key [:org_id, :prepared_by], references: :people, name: "repeating_invoices_org_id_prepared_by_fkey"
+    end
+    add_position :repeating_invoices
+    add_column :invoices, :repeating_id, String, sql_type: :text
+    add_date :invoices, :repeated_on
+    change_table :invoices do
+      add_check "num_nonnulls(repeating_id, repeated_on) IN (0, 2)", name: "repeated_invoice_has_a_day"
+      add_unique [:org_id, :repeating_id, :repeated_on], name: "day_is_billed_once"
+      add_foreign_key [:org_id, :repeating_id], references: :repeating_invoices, name: "invoices_org_id_repeating_id_fkey"
+    end
   end
 
   private def give_back_to_invoices : Nil
-    schema.exec "ALTER TABLE movements DROP COLUMN request_id, DROP COLUMN payment_id"
+    change_table :movements do
+      remove_column :request_id
+      remove_column :payment_id
+    end
     schema.exec "DELETE FROM customer_mails WHERE customer_id IS NOT NULL"
-    schema.exec "ALTER TABLE customer_mails DROP COLUMN customer_id, DROP COLUMN from_date, DROP COLUMN to_date"
-    {"customer_links", "customer_mails", "checkouts"}.each do |table|
+    change_table :customer_mails do
+      remove_column :customer_id
+      remove_column :from_date
+      remove_column :to_date
+    end
+    {:customer_links, :customer_mails, :checkouts}.each do |table|
       schema.exec "DELETE FROM #{table} WHERE request_id IS NOT NULL"
       # Its indexes and checks go with it.
-      schema.exec "ALTER TABLE #{table} DROP COLUMN request_id, ALTER COLUMN invoice_id SET NOT NULL"
+      change_table table do
+        remove_column :request_id
+        change_null :invoice_id, false
+      end
     end
     schema.exec <<-SQL
       ALTER TABLE customer_links DROP CONSTRAINT customer_links_pkey, DROP CONSTRAINT customer_links_org_id_invoice_id_key,

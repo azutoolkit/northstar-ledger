@@ -10,7 +10,7 @@ module Northstar
       # The answer may be nil or false, which the transaction's own answer could not be told from a rollback.
       answers = [] of T
       DATABASE.transaction do
-        organization = DATABASE.query.from(:organizations).where(id: org_id).lock.first!(as: OrganizationRow)
+        organization = Records::Organization.of(org_id).query.lock.first!(as: OrganizationRow)
         answers << yield new(organization)
       end
       raise "The change was rolled back" if answers.empty?
@@ -19,7 +19,7 @@ module Northstar
 
     # Opens the books to look at, without holding anybody up.
     def self.view(org_id : Int64, & : Books -> T) : T forall T
-      yield new(DATABASE.query.from(:organizations).where(id: org_id).first!(as: OrganizationRow))
+      yield new(Records::Organization.of(org_id).first!(as: OrganizationRow))
     end
 
     def initialize(@organization : OrganizationRow)
@@ -32,26 +32,6 @@ module Northstar
     # In whole seconds: the interface shows no less, and PostgreSQL would round what is finer.
     def now : Time
       organization.fixed_now || Azu::Clock.now.to_utc.at_beginning_of_second
-    end
-
-    private def any?(sql : String, *args) : Bool
-      !DATABASE.with_connection(&.query_one?(sql, org_id, *args, as: Int32)).nil?
-    end
-
-    private def ids_from(sql : String, *args) : Array(String)
-      DATABASE.with_connection(&.query_all(sql, org_id, *args, as: String))
-    end
-
-    private def rows(table : Symbol) : CQL::Query
-      DATABASE.query.from(table).where(org_id: org_id)
-    end
-
-    private def ordered(table : Symbol) : CQL::Query
-      rows(table).order(position: :asc)
-    end
-
-    private def update(table : Symbol, id : String) : CQL::Update
-      DATABASE.update.table(table).where(org_id: org_id, id: id)
     end
 
     private def json(value) : JSON::Any?

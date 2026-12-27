@@ -16,11 +16,9 @@ module Northstar
       end
       codes = Array.new(RECOVERY_CODES) { OneTimeCodes.new_secret[0, 16].downcase }
       Accounts.while_unchanged(login) do
-        DATABASE.update.table(:logins).set(totp_secret: Sealed.seal(secret, Accounts.purpose(login)), totp_step: step)
-          .where(org_id: login.org_id, person_id: login.person_id).commit
-        codes.each do |recovery|
-          DATABASE.insert.into(:recovery_codes).values(org_id: login.org_id, person_id: login.person_id, digest: Digest::SHA256.hexdigest(recovery)).commit
-        end
+        Records::Login.change(login.org_id).set(totp_secret: Sealed.seal(secret, Accounts.purpose(login)), totp_step: step)
+          .where(person_id: login.person_id).commit
+        Records::RecoveryCode.add_all(login.org_id, codes.map { |recovery| {person_id: login.person_id, digest: Digest::SHA256.hexdigest(recovery)} })
         Access.end_all(login.org_id, login.person_id, except: member.session)
       end
       codes.map(&.gsub(/.{4}(?=.)/, "\\0-"))

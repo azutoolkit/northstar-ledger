@@ -10,7 +10,7 @@ module Northstar
     # Belongs in the transaction that ends the connection. Answers its name.
     def later(org_id : Int64, service : String, sealed_keys : String) : String
       id = Random::Secure.hex(8)
-      DATABASE.insert.into(:accesses_ending).values(org_id: org_id, id: id, service: service, sealed_keys: sealed_keys).commit
+      Records::AccessEnding.add(org_id, id: id, service: service, sealed_keys: sealed_keys)
       Outbox.add(org_id, KIND, "#{KIND}-#{id}", {id: id})
       id
     end
@@ -21,10 +21,10 @@ module Northstar
 
     # Whether it is over.
     def now(org_id : Int64, id : String) : Bool
-      ending = DATABASE.with_connection(&.query_one?("SELECT service, sealed_keys FROM accesses_ending WHERE org_id = $1 AND id = $2", org_id, id, as: {String, String}))
+      ending = Records::AccessEnding.find({org_id, id})
       return true unless ending
-      return false unless Connections.provider(org_id, ending[0], ending[1]).revoke
-      DATABASE.with_connection(&.exec("DELETE FROM accesses_ending WHERE org_id = $1 AND id = $2", org_id, id))
+      return false unless Connections.provider(org_id, ending.service, ending.sealed_keys).revoke
+      Records::AccessEnding.remove(org_id).where(id: id).commit
       true
     rescue ex : Connections::Provider::Silent | Connections::Provider::Locked
       Outbox::Log.warn { "An access is not given back yet: #{ex.message}" }

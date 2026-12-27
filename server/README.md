@@ -234,7 +234,7 @@ four digits leave the server, except in `POST /v1/vendor-tax-files`: an owner's 
 they use one, get the list of a year with full numbers. `vendor_tax_files` holds who took one and when, `vendor_tax_changes` who entered
 or removed a number, and nobody can change either. The numbers open only with the `NORTHSTAR_SECRET` they were sealed with: keep a copy of it
 apart from the backups of the database, or every number has to be entered again. The limit of
-each year is in `services/books/vendor_paid.cr` and `src/ledger/vendor-tax.ts`: add the next one once the IRS has published it.
+each year is in `queries/books/vendor_paid.cr` and `src/ledger/vendor-tax.ts`: add the next one once the IRS has published it.
 
 **Paying vendors.** `POST /v1/payment-runs` prepares a payment, and `/release`, `/cancel` and `/confirm` follow. They are commands, and
 the code of an authenticator app comes in the header `X-Northstar-Code`, because a command keeps what it was sent. Inviting somebody,
@@ -353,12 +353,34 @@ The folders and names follow Azu's own projects: `Northstar::Invoices::SendEndpo
 | `src/requests`, `src/responses` | What a route takes and what it answers |
 | `src/services` | What happens to the books, one command per file |
 | `src/models` | The values, and `Books`, which reads and writes them under the company's lock |
+| `src/models/records` | A CQL model for every table |
+| `src/queries` | The SQL that stays SQL |
 | `src/ledger` | Rules that need no database: money, accounts, posting, matching, assessing |
 | `src/jobs`, `src/worker.cr` | The outbox, and what the worker does |
 | `src/mailers`, `src/pdfs` | Mails and invoices on paper |
 | `src/middleware`, `src/initializers` | Cookies, and how the database, sign-in and the queue are set up |
 | `src/db` | Tables, migrations, and what the server's role may do |
 | `src/safety.cr` | What has to be true before anything starts |
+
+### What stays SQL
+
+`spec/records_spec.cr` refuses SQL anywhere else but in `src/db` and in the health check.
+
+| In `src/queries` | Why |
+|---|---|
+| `books/aging`, `customer_account`, `vendor_paid`, `totals`, `activity` | Reports of several unions and conditional sums, held line by line to their twins in `src/ledger` of the interface |
+| `books/check_service` | It checks the books, so it shares nothing with what writes them |
+| `books/selection` | Many small conditions with lists of ids. As one array each stays one statement, however long the list |
+| `books/history`, `books/search` | Pages cut by a row comparison in `COLLATE "C"`, and `strpos`, written for their indexes |
+| `look_alikes`, `alongside` | Compare with `plain_number()`, a function of the database, and add up with conditions |
+| `vendor_history` | The newest bill by `COLLATE "C"`, as the interface sorts, and a sum over credits and their entries |
+| `bank_links` | `unnest` and `LATERAL` over many lines at once, and `plain_words()` for what a line usually is |
+| `payment_runs`, `openings` | Conditions over several tables, and moving totals inside one statement |
+| `accounts` | Accounts named inside JSON |
+| `exports` | Which entries go: one shared part behind seven questions |
+| `journal_lines` | Gives a year of lines one by one. A record's `all` would keep them all |
+| `work` | `now() +` a wait is PostgreSQL's clock, and one statement adds work for every company |
+| `sign_in`, `sales_files` | `RETURNING` from a DELETE or UPDATE, and counting in an upsert: two at once must not both get through |
 
 ## Checks
 

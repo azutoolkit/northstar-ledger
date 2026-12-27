@@ -10,8 +10,8 @@ module Northstar
       check_owner
       person = person(id)
       check_somebody_stays(person)
-      DATABASE.update.table(:people).set(left_at: @books.now).where(org_id: @books.org_id, id: id).commit
-      DATABASE.delete.from(:links).where(org_id: @books.org_id, person_id: id).commit
+      Records::Person.change(@books.org_id).set(left_at: @books.now).where(id: id).commit
+      Records::Link.remove(@books.org_id).where(person_id: id).commit
       take_back_approvals(id)
       Access.end_all(@books.org_id, id)
     end

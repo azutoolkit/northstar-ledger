@@ -62,7 +62,7 @@ module Northstar
       add List::Sweeps, "#{WAITING} AND #{MOVED}"
       add_paid_bills "#{WAITING} AND #{STANDS} AND via IS DISTINCT FROM 'PLAID'"
       add_paid_bills <<-SQL, lines
-        id IN (SELECT payment.id FROM bank_lines line JOIN bill_payments payment ON #{Books::RETURNABLE} WHERE line.org_id = $1 AND line.id = ANY($2))
+        id IN (SELECT payment.id FROM bank_lines line JOIN bill_payments payment ON #{Queries::PaymentRuns::RETURNABLE} WHERE line.org_id = $1 AND line.id = ANY($2))
         SQL
       add_payouts found(List::Payouts, "(#{WAITING} AND status = 'SENT') OR (bank_line_id IS NOT NULL AND left_cents <> 0 AND passed_on IS NULL)")
       add_movements found(List::Movements, WAITING)
@@ -225,17 +225,17 @@ module Northstar
       chosen[List::Bills].concat ids_from(<<-SQL, ids)
         SELECT other.id FROM proposals one
         JOIN bills other ON other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND NOT other.voided
-          AND other.proposal_id IS DISTINCT FROM one.id AND #{Books.similar("one", "other", "number")}
+          AND other.proposal_id IS DISTINCT FROM one.id AND #{Queries::LookAlikes.similar("one", "other", "number")}
         WHERE one.org_id = $1 AND one.id = ANY($2) AND one.kind IS NULL
         SQL
       chosen[List::Proposals].concat ids_from(<<-SQL, ids)
         SELECT other.id FROM proposals one
         JOIN proposals other ON other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND other.id <> one.id
-          AND other.kind IS NOT DISTINCT FROM one.kind AND other.status IN ('PENDING', 'REJECTED') AND #{Books.similar("one", "other", "bill_number")}
+          AND other.kind IS NOT DISTINCT FROM one.kind AND other.status IN ('PENDING', 'REJECTED') AND #{Queries::LookAlikes.similar("one", "other", "bill_number")}
         WHERE one.org_id = $1 AND one.id = ANY($2)
         SQL
       chosen[List::Proposals].concat ids_from(<<-SQL, ids)
-        SELECT DISTINCT found FROM (#{Books::COUNTED}) counted
+        SELECT DISTINCT found FROM (#{Queries::Alongside::COUNTED}) counted
         CROSS JOIN LATERAL unnest(ARRAY[one_known, CASE WHEN same OR (one_known IS NULL AND known IS NULL) THEN id WHEN one_known IS NULL THEN known END])
           AS found
         WHERE found IS NOT NULL AND (#{APPROVERS}) > 1
@@ -247,7 +247,7 @@ module Northstar
       chosen[List::VendorCredits].concat ids_from(<<-SQL, ids)
         SELECT other.id FROM proposals one
         JOIN vendor_credits other ON other.org_id = one.org_id AND other.vendor_id = one.vendor_id AND NOT other.voided AND other.proposal_id IS DISTINCT FROM one.id
-          AND (lower(other.number) = lower(one.bill_number) OR #{Books.similar("one", "other", "number", "on_date")})
+          AND (lower(other.number) = lower(one.bill_number) OR #{Queries::LookAlikes.similar("one", "other", "number", "on_date")})
         WHERE one.org_id = $1 AND one.id = ANY($2) AND one.kind = 'CREDIT'
         SQL
     end
@@ -269,7 +269,7 @@ module Northstar
         SELECT habit.id FROM (
           SELECT DISTINCT plain_words(description) AS words, amount_cents > 0 AS inward FROM bank_lines WHERE org_id = $1 AND id = ANY($2)
         ) AS line
-        CROSS JOIN LATERAL (#{Books.habit("line.words", "line.inward")}) AS habit
+        CROSS JOIN LATERAL (#{Queries::BankLinks.habit("line.words", "line.inward")}) AS habit
         SQL
     end
 
@@ -288,7 +288,7 @@ module Northstar
 
     # Statements are written here in full, and values only ever go in as arguments.
     private def ids_from(sql : String, *args) : Array(String)
-      DATABASE.with_connection(&.query_all(sql, @org_id, *args, as: String))
+      Queries.all(@org_id, sql, *args, as: String)
     end
   end
 end

@@ -11,7 +11,7 @@ module Northstar
     end
 
     private def company(org_id : Int64) : String
-      DATABASE.query.from(:organizations).select(:name).where(id: org_id).first!(as: String)
+      Records::Organization.of(org_id).query.select(:name).first!(as: String)
     end
   end
 end

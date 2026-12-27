@@ -5,17 +5,15 @@ class GuardPayables < CQL::Migration(20261224000009)
   # The same characters as `Names::NOT_IN_A_NUMBER`.
   NOT_IN_A_NUMBER = "[\\u0001-\\u002f\\u003a-\\u0040\\u005b-\\u0060\\u007b-\\u00bf\\u2000-\\u206f\\u3000]+"
 
-  INDEXES = {
-    "bills_numbered"     => "bills (org_id, vendor_id, plain_number(number)) WHERE NOT voided",
-    "bills_of_a_day"     => "bills (org_id, vendor_id, bill_date, amount_cents) WHERE NOT voided",
-    "proposals_numbered" => "proposals (org_id, vendor_id, plain_number(bill_number))",
-    "proposals_of_a_day" => "proposals (org_id, vendor_id, bill_date, amount_cents)",
-    "proposals_added_by" => "proposals (org_id, vendor_id, added_by, received_at) WHERE added_by IS NOT NULL",
-  }
-
   def up
-    schema.exec "ALTER TABLE vendors ADD COLUMN bank_changes JSONB NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(bank_changes) = 'array')"
-    schema.exec "ALTER TABLE proposals ADD COLUMN added_by TEXT, ADD FOREIGN KEY (org_id, added_by) REFERENCES people (org_id, id)"
+    change_table :vendors do
+      add_column :bank_changes, JSON::Any, null: false, default: "[]"
+      add_check "jsonb_typeof(bank_changes) = 'array'", name: "vendors_bank_changes_check"
+    end
+    change_table :proposals do
+      add_column :added_by, String, sql_type: :text
+      add_foreign_key [:org_id, :added_by], references: :people, name: "proposals_org_id_added_by_fkey"
+    end
     schema.exec <<-SQL
       UPDATE proposals SET added_by = documents.added_by FROM documents
       WHERE documents.org_id = proposals.org_id AND documents.proposal_id = proposals.id
@@ -30,13 +28,21 @@ class GuardPayables < CQL::Migration(20261224000009)
       CREATE FUNCTION plain_number(number TEXT) RETURNS TEXT LANGUAGE sql IMMUTABLE PARALLEL SAFE
       RETURN regexp_replace(lower(number), '#{NOT_IN_A_NUMBER}', '', 'g')
       SQL
-    INDEXES.each { |name, columns| schema.exec "CREATE INDEX #{name} ON #{columns}" }
+    add_index :bills, [:org_id, :vendor_id, "plain_number(number)"], name: "bills_numbered", where: "NOT voided"
+    add_index :bills, [:org_id, :vendor_id, :bill_date, :amount_cents], name: "bills_of_a_day", where: "NOT voided"
+    add_index :proposals, [:org_id, :vendor_id, "plain_number(bill_number)"], name: "proposals_numbered"
+    add_index :proposals, [:org_id, :vendor_id, :bill_date, :amount_cents], name: "proposals_of_a_day"
+    add_index :proposals, [:org_id, :vendor_id, :added_by, :received_at], name: "proposals_added_by", where: "added_by IS NOT NULL"
   end
 
   def down
-    INDEXES.each_key { |name| schema.exec "DROP INDEX #{name}" }
+    remove_index :bills, name: "bills_numbered"
+    remove_index :bills, name: "bills_of_a_day"
+    remove_index :proposals, name: "proposals_numbered"
+    remove_index :proposals, name: "proposals_of_a_day"
+    remove_index :proposals, name: "proposals_added_by"
     schema.exec "DROP FUNCTION plain_number"
-    schema.exec "ALTER TABLE proposals DROP COLUMN added_by"
-    schema.exec "ALTER TABLE vendors DROP COLUMN bank_changes"
+    remove_column :proposals, :added_by
+    remove_column :vendors, :bank_changes
   end
 end

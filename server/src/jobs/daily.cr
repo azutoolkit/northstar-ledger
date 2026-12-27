@@ -11,10 +11,7 @@ module Northstar
     # how often or from how many workers this is called. Sample companies stand still in time and have no days.
     def plan(now : Time = Azu::Clock.now.to_utc) : Nil
       return if now.hour < MORNING
-      DATABASE.with_connection(&.exec(<<-SQL, KIND, "#{KIND}-#{Dates::WIRE.format(now)}"))
-        INSERT INTO job_outbox (org_id, kind, key, input)
-        SELECT id, $1, $2, '{}' FROM organizations WHERE fixed_now IS NULL ON CONFLICT DO NOTHING
-        SQL
+      Queries::Work.add_for_everybody(KIND, "#{KIND}-#{Dates::WIRE.format(now)}")
     end
 
     def perform(item : WorkItem) : Nil

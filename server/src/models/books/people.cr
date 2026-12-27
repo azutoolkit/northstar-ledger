@@ -2,7 +2,7 @@ module Northstar
   # Everybody who did something here.
   class Books
     def people : Array(Person)
-      ordered(:people).all(as: Person)
+      Records::Person.of(org_id).order(position: :asc).all(as: Person)
     end
 
     def owner?(person_id : String) : Bool
@@ -11,7 +11,7 @@ module Northstar
 
     # The person work without a person is done as.
     def agent(id : String) : Person
-      rows(:people).where(id: id, kind: "agent").first(as: Person) || raise "#{organization.name} has no agent #{id}"
+      Records::Person.of(org_id).where(id: id, kind: "agent").first(as: Person) || raise "#{organization.name} has no agent #{id}"
     end
   end
 end

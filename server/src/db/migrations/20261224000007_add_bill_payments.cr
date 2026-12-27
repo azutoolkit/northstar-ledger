@@ -3,15 +3,18 @@ require "cql"
 # Payments to vendors can be recorded one by one, and taken back.
 class AddBillPayments < CQL::Migration(20261224000007)
   def up
-    schema.exec "ALTER TABLE bills ADD COLUMN revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0)"
+    change_table :bills do
+      add_column :revision, Int32, null: false, default: 1
+      add_check "revision > 0", name: "bills_revision_check"
+    end
     # A payment that was taken back stays, with the entry that reversed it.
-    schema.exec <<-SQL
-      ALTER TABLE bill_payments ADD COLUMN reversal_id TEXT,
-        ADD CONSTRAINT reversed_bill_payment_not_at_bank CHECK (reversal_id IS NULL OR bank_line_id IS NULL),
-        ADD FOREIGN KEY (org_id, reversal_id) REFERENCES journal_entries
-      SQL
-    schema.exec "DROP INDEX bill_money_on_the_way"
-    schema.exec "CREATE INDEX bill_money_on_the_way ON bill_payments (org_id) WHERE bank_line_id IS NULL AND reversal_id IS NULL"
+    change_table :bill_payments do
+      add_column :reversal_id, String, sql_type: :text
+      add_check "reversal_id IS NULL OR bank_line_id IS NULL", name: "reversed_bill_payment_not_at_bank"
+      add_foreign_key [:org_id, :reversal_id], references: :journal_entries, name: "bill_payments_org_id_reversal_id_fkey"
+    end
+    remove_index :bill_payments, name: "bill_money_on_the_way"
+    add_index :bill_payments, [:org_id], name: "bill_money_on_the_way", where: "bank_line_id IS NULL AND reversal_id IS NULL"
     schema.exec <<-SQL
       CREATE FUNCTION check_bill_unchanged() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
@@ -31,9 +34,9 @@ class AddBillPayments < CQL::Migration(20261224000007)
   def down
     schema.exec "DROP TRIGGER bill_is_permanent ON bills"
     schema.exec "DROP FUNCTION check_bill_unchanged"
-    schema.exec "DROP INDEX bill_money_on_the_way"
-    schema.exec "CREATE INDEX bill_money_on_the_way ON bill_payments (org_id) WHERE bank_line_id IS NULL"
-    schema.exec "ALTER TABLE bill_payments DROP COLUMN reversal_id"
-    schema.exec "ALTER TABLE bills DROP COLUMN revision"
+    remove_index :bill_payments, name: "bill_money_on_the_way"
+    add_index :bill_payments, [:org_id], name: "bill_money_on_the_way", where: "bank_line_id IS NULL"
+    remove_column :bill_payments, :reversal_id
+    remove_column :bills, :revision
   end
 end

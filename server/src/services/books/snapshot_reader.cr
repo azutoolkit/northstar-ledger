@@ -1,6 +1,4 @@
 module Northstar
-  value Books::LineRow, entry_id : String, account : String, debit : Cents, credit : Cents
-  value Books::CreditRow, id : String, invoice_id : String, on : Day, amount : Cents, reason : String, entry_id : String
   value Books::BalanceRow, account : String, balance : Cents
 
   # Reads one organization's books for the interface, each time as of one moment.
@@ -97,7 +95,7 @@ module Northstar
         policy: books.policy,
         letterhead: books.letterhead,
         journal: slice.journal,
-        balances: of(org_id, :account_balances).all(as: BalanceRow).to_h { |row| {row.account, row.balance} },
+        balances: Records::AccountBalance.of(org_id).all(as: BalanceRow).to_h { |row| {row.account, row.balance} },
         last_entry: books.last_entry_number,
         bills: slice.bills,
         proposals: slice.proposals,
@@ -128,97 +126,31 @@ module Northstar
 
     # Whether the worker is still looking at new bank lines. Nothing is said when it is not.
     private def matching?(org_id : Int64) : Bool?
-      true if DATABASE.query.from(:job_outbox).select(:id).where(org_id: org_id, kind: "match", done_at: nil).first(as: Int64)
+      true if Records::OutboxJob.of(org_id).where(kind: "match", done_at: nil).exists?
     end
 
     private def unfinished_documents(org_id : Int64) : Array(IncomingDocument)
       unfinished = [DocumentStatus::RECEIVED, DocumentStatus::FAILED].map(&.to_s)
-      IncomingDocuments.summaries(in_order(of(org_id, :documents))).where(status: unfinished).all(as: IncomingDocument)
+      IncomingDocuments.summaries(Records::Document.of(org_id).order(position: :asc)).where(status: unfinished).all(as: IncomingDocument)
     end
 
     private def slice(org_id : Int64, selection : Selection) : Slice
       ids = selection.chosen
       Slice.new(
-        journal: journal(org_id, ids[Selection::List::Journal]),
-        bills: in_order(among(org_id, :bills, ids[Selection::List::Bills])).all(as: Bill),
-        proposals: proposals(org_id, ids[Selection::List::Proposals]),
-        invoices: invoices(org_id, ids[Selection::List::Invoices]),
-        bank_lines: in_order(among(org_id, :bank_lines, ids[Selection::List::BankLines])).all(as: BankLine),
-        card_batches: in_order(among(org_id, :card_batches, ids[Selection::List::CardBatches])).all(as: CardBatch),
-        bill_payments: in_order(among(org_id, :bill_payments, ids[Selection::List::BillPayments])).where(reversal_id: nil).all(as: BillPayment),
-        sweeps: in_order(among(org_id, :sweeps, ids[Selection::List::Sweeps])).all(as: Sweep),
-        payouts: in_order(among(org_id, :payouts, ids[Selection::List::Payouts])).all(as: Payout),
-        movements: in_order(among(org_id, :movements, ids[Selection::List::Movements])).all(as: Movement),
-        vendor_credits: vendor_credits(org_id, ids[Selection::List::VendorCredits]),
-        deposits: deposits(org_id, ids[Selection::List::Deposits]),
-        deposit_requests: in_order(among(org_id, :deposit_requests, ids[Selection::List::DepositRequests])).all(as: DepositRequest),
+        journal: Assembler.journal(org_id, ids[Selection::List::Journal]),
+        bills: Records::Bill.among(org_id, ids[Selection::List::Bills]).order(position: :asc).all(as: Bill),
+        proposals: Assembler.proposals(org_id, ids[Selection::List::Proposals]),
+        invoices: Assembler.invoices(org_id, ids[Selection::List::Invoices]),
+        bank_lines: Records::BankLine.among(org_id, ids[Selection::List::BankLines]).order(position: :asc).all(as: BankLine),
+        card_batches: Records::CardBatch.among(org_id, ids[Selection::List::CardBatches]).order(position: :asc).all(as: CardBatch),
+        bill_payments: Records::BillPayment.among(org_id, ids[Selection::List::BillPayments]).order(position: :asc).where(reversal_id: nil).all(as: BillPayment),
+        sweeps: Records::Sweep.among(org_id, ids[Selection::List::Sweeps]).order(position: :asc).all(as: Sweep),
+        payouts: Records::Payout.among(org_id, ids[Selection::List::Payouts]).order(position: :asc).all(as: Payout),
+        movements: Records::Movement.among(org_id, ids[Selection::List::Movements]).order(position: :asc).all(as: Movement),
+        vendor_credits: Assembler.vendor_credits(org_id, ids[Selection::List::VendorCredits]),
+        deposits: Assembler.deposits(org_id, ids[Selection::List::Deposits]),
+        deposit_requests: Records::DepositRequest.among(org_id, ids[Selection::List::DepositRequests]).order(position: :asc).all(as: DepositRequest),
       )
-    end
-
-    private def journal(org_id : Int64, ids : Set(String)) : Array(JournalEntry)
-      lines = among(org_id, :journal_lines, ids, "entry_id").order(entry_id: :asc, line: :asc).all(as: LineRow).group_by(&.entry_id)
-      among(org_id, :journal_entries, ids).order(number: :asc).all(as: EntryRow).map do |entry|
-        entry.with(lines[entry.id].map { |line| JournalLine.new(account: line.account, debit: line.debit, credit: line.credit) })
-      end
-    end
-
-    private def proposals(org_id : Int64, ids : Set(String)) : Array(Proposal)
-      approvals = in_order(among(org_id, :proposal_approvals, ids, "proposal_id")).all(as: ApprovalRow).group_by(&.proposal_id)
-      in_order(among(org_id, :proposals, ids)).all(as: Proposal).map do |proposal|
-        given = approvals[proposal.id]?
-        given ? proposal.copy_with(approvals: given.map(&.decision)) : proposal
-      end
-    end
-
-    private def invoices(org_id : Int64, ids : Set(String)) : Array(Invoice)
-      payments = in_order(among(org_id, :invoice_payments, ids, "invoice_id")).where(reversal_id: nil).all(as: PaymentRow).group_by(&.invoice_id)
-      credits = in_order(among(org_id, :credit_notes, ids, "invoice_id")).all(as: CreditRow).group_by(&.invoice_id)
-      in_order(among(org_id, :invoices, ids)).all(as: Invoice).map do |invoice|
-        invoice.copy_with(
-          payments: (payments[invoice.id]? || [] of PaymentRow).map do |row|
-            InvoicePayment.new(
-              id: row.id, on: row.on, amount: row.amount, entry_id: row.entry_id, bank_line_id: row.bank_line_id,
-              service: row.service, fee: row.fee, payout_id: row.payout_id,
-            )
-          end,
-          credits: (credits[invoice.id]? || [] of CreditRow).map do |row|
-            CreditNote.new(id: row.id, on: row.on, amount: row.amount, reason: row.reason, entry_id: row.entry_id)
-          end,
-        )
-      end
-    end
-
-    private def vendor_credits(org_id : Int64, ids : Set(String)) : Array(VendorCredit)
-      uses = in_order(among(org_id, :vendor_credit_uses, ids, "credit_id")).where(taken_back_on: nil).all(as: CreditUseRow).group_by(&.credit_id)
-      refunds = in_order(among(org_id, :vendor_credit_refunds, ids, "credit_id")).where(reversal_id: nil).all(as: CreditRefundRow).group_by(&.credit_id)
-      in_order(among(org_id, :vendor_credits, ids)).all(as: VendorCredit).map do |credit|
-        credit.copy_with(
-          uses: (uses[credit.id]? || [] of CreditUseRow).map(&.use), refunds: (refunds[credit.id]? || [] of CreditRefundRow).map(&.refund),
-        )
-      end
-    end
-
-    private def deposits(org_id : Int64, ids : Set(String)) : Array(Deposit)
-      uses = in_order(among(org_id, :deposit_uses, ids, "deposit_id")).where(reversal_id: nil).all(as: DepositUseRow).group_by(&.deposit_id)
-      refunds = in_order(among(org_id, :deposit_refunds, ids, "deposit_id")).where(reversal_id: nil).all(as: DepositRefundRow).group_by(&.deposit_id)
-      in_order(among(org_id, :deposits, ids)).all(as: Deposit).map do |deposit|
-        deposit.copy_with(
-          uses: (uses[deposit.id]? || [] of DepositUseRow).map(&.use), refunds: (refunds[deposit.id]? || [] of DepositRefundRow).map(&.refund),
-        )
-      end
-    end
-
-    private def of(org_id : Int64, table : Symbol) : CQL::Query
-      DATABASE.query.from(table).where(org_id: org_id)
-    end
-
-    # As one argument, so the statement is the same however many there are.
-    private def among(org_id : Int64, table : Symbol, ids : Set(String), column : String = "id") : CQL::Query
-      of(org_id, table).where("#{column} = ANY(ARRAY(SELECT jsonb_array_elements_text(CAST(? AS jsonb))))", ids.to_json)
-    end
-
-    private def in_order(query : CQL::Query) : CQL::Query
-      query.order(position: :asc)
     end
   end
 end

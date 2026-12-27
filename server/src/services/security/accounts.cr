@@ -8,24 +8,18 @@ module Northstar
 
     # Who has this address: whoever joined with it, or else whoever was invited last.
     def person_at(email : String) : PersonRow?
-      DATABASE.with_connection(&.query_one?(<<-SQL, email, as: {Int64, String})).try { |org_id, id| PersonRow.new(org_id: org_id, id: id) }
-        SELECT org_id, id FROM people WHERE email = $1 AND kind = 'human' AND left_at IS NULL
-        ORDER BY joined_at IS NULL, position DESC NULLS LAST, org_id DESC LIMIT 1
-        SQL
+      Queries::SignIn.person_at(email)
     end
 
     def login(org_id : Int64, person_id : String) : LoginRow?
-      DATABASE.query.from(:logins).where(org_id: org_id, person_id: person_id).first(as: LoginRow)
+      Records::Login.of(org_id).where(person_id: person_id).first(as: LoginRow)
     end
 
     # Checking a password takes long enough for it to be replaced meanwhile. Whoever knew only the old one gets nothing.
     def while_unchanged(login : LoginRow, & : -> T) : T forall T
       DATABASE.transaction do
-        same = DATABASE.with_connection(&.query_one?(<<-SQL, login.org_id, login.person_id, login.password_digest, login.totp_secret, as: String))
-          SELECT person_id FROM logins
-          WHERE org_id = $1 AND person_id = $2 AND password_digest = $3 AND totp_secret IS NOT DISTINCT FROM $4
-          FOR UPDATE
-          SQL
+        same = Records::Login.of(login.org_id).query.select(:person_id)
+          .where(person_id: login.person_id, password_digest: login.password_digest, totp_secret: login.totp_secret).lock.first(as: String)
         Northstar.refuse("not_right", "Your password or your codes changed a moment ago. Try again.") unless same
         yield
       end.as(T)

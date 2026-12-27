@@ -9,8 +9,8 @@ module Northstar
       login = confirmed(member, password)
       TwoSteps::CheckService.new(login).call(code)
       Accounts.while_unchanged(login) do
-        DATABASE.update.table(:logins).set(totp_secret: nil).where(org_id: login.org_id, person_id: login.person_id).commit
-        DATABASE.delete.from(:recovery_codes).where(org_id: login.org_id, person_id: login.person_id).commit
+        Records::Login.change(login.org_id).set(totp_secret: nil).where(person_id: login.person_id).commit
+        Records::RecoveryCode.remove(login.org_id).where(person_id: login.person_id).commit
       end
     end
   end

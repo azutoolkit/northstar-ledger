@@ -14,7 +14,7 @@ module Northstar
       if @books.people.any? { |other| other.id != @actor_id && spoken(other.name) == wanted }
         Northstar.refuse("invalid_input", "Somebody here is or was called #{name}. Choose a name that tells you apart.")
       end
-      DATABASE.update.table(:people).set(name: name).where(org_id: @books.org_id, id: @actor_id).commit
+      Records::Person.change(@books.org_id).set(name: name).where(id: @actor_id).commit
     end
 
     # The name without what a reader would overlook.

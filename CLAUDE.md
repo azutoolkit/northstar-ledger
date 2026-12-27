@@ -43,7 +43,15 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
 - **Every change is one command.** An endpoint includes `CommandEndpoint` or `OwnerCommandEndpoint` and calls `perform`, which
   asks for an `Idempotency-Key`, locks the company, and keeps the answer. The service gets the locked books:
   `Invoices::VoidService.new(books, actor, now).call(id, revision)`. Commands answer 200, whatever they create.
-- **Models are values, not `ActiveRecord`.** `save!` would work without the lock, the key and the revision. Write through `Books`.
+- **Values are what the server answers, records are the tables.** `Bill` is a value, `Records::Bill` the CQL model of its table, and
+  reads end in a value: `Records::Bill.of(org_id).where(id: id).first(as: Bill)`. Commands write through `Books`.
+- **A record is reached through its company:** `of` and `among` (a list of ids) to read, `add`, `add_all`, `add_new` and `put` to insert,
+  `change` for one UPDATE, `remove` for one DELETE. Never `save!`, `create!` or a relation's `update_all`: they work without the lock and the revision, or for every
+  company. What was posted only has `of` and `add`. A look-up without a company, by a digest, is a method of its record. For one
+  column write `of(org_id).query.select(:id)`: without `query`, CQL 1.2 takes `id` for `org_id`. `spec/records_spec.cr` and
+  `spec/support/company_guard.cr` check all this.
+- **SQL that CQL cannot say clearly is in `src/queries`,** through `Queries`, with the company as `$1`. `server/README.md` lists it with
+  the reasons. Add to both or to neither.
 - **Posted entries are never changed or removed.** A correction is a new entry. Keys and foreign keys start with `org_id`.
 - **What moves 1020 or 2010 has to be found by the aging report.** `Books::AgingReport` adds up entries by their source. One whose
   source is not its invoice, bill or credit needs a part of its own there and in `src/ledger/aging.ts`, and a spec.
@@ -70,6 +78,10 @@ Names follow the Azu CLI: `Northstar::<Plural>::<Action><Layer>` in `src/<layer>
   transaction, it may run twice, and its block answers when to run again, or nil when it is done.
 - **Do not run `azu db:migrate` or `azu generate scaffold`, `model` or `migration` here.** The first rewrites `db/schema.cr`
   and skips `Grants`. Write a migration and its table in `db/schema.cr` by hand, and apply it with `northstar migrate`.
+- **Migrations are in CQL's DSL,** and `spec/schema_spec.cr` holds `db/schema.cr` against what they make. SQL stays for functions,
+  triggers, grants and moved data. Three things to know: `text` needs `sql_type: :text`, checks and keys get a `name:`, and what
+  `add_column` cannot do is in `db/columns.cr`. In specs and commands call `Northstar.migrate`, not the migrator: a migration
+  changes the declarations that queries use.
 - **Every route names the least role it takes, and refuses agents.** A `public!` route counts attempts first (`Attempts.count`).
 - **Secrets** come from `Azu::Env` and are stored with `Sealed`, or only as a digest. They are never logged.
 - Nothing requires `azu/dev`.

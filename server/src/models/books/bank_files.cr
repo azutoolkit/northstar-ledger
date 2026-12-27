@@ -20,24 +20,24 @@ module Northstar
     def save_bank_file_settings(settings : BankFileSettings, by : String) : Nil
       sealed = Sealed.seal(settings.to_json, settings_purpose)
       if bank_file_settings_row
-        DATABASE.update.table(:bank_file_settings).set(sealed: sealed, saved_by: by, saved_at: now).where(org_id: org_id).commit
+        Records::BankFileSettings.change(org_id).set(sealed: sealed, saved_by: by, saved_at: now).commit
       else
-        DATABASE.insert.into(:bank_file_settings).values(org_id: org_id, sealed: sealed, saved_by: by, saved_at: now).commit
+        Records::BankFileSettings.add(org_id, sealed: sealed, saved_by: by, saved_at: now)
       end
     end
 
     # The file of a payment that may still be brought to the bank. It is gone once it was sent or called off.
     def payment_file(run : PaymentRun) : String?
-      sealed = rows(:payment_runs).select(:sealed_file).where(id: run.id).first(as: {sealed_file: String?}).try(&.[:sealed_file])
+      sealed = Records::PaymentRun.of(org_id).query.select(:sealed_file).where(id: run.id).first(as: {sealed_file: String?}).try(&.[:sealed_file])
       sealed && Sealed.open(sealed, file_purpose(run.id))
     end
 
     def keep_payment_file(run : PaymentRun, text : String) : Nil
-      update(:payment_runs, run.id).set(sealed_file: Sealed.seal(text, file_purpose(run.id))).commit
+      Records::PaymentRun.change(org_id).where(id: run.id).set(sealed_file: Sealed.seal(text, file_purpose(run.id))).commit
     end
 
     private def bank_file_settings_row : BankFileSettingsRow?
-      rows(:bank_file_settings).select(:sealed, :saved_by, :saved_at).first(as: BankFileSettingsRow)
+      Records::BankFileSettings.of(org_id).query.select(:sealed, :saved_by, :saved_at).first(as: BankFileSettingsRow)
     end
 
     private def settings_in(row : BankFileSettingsRow) : BankFileSettings

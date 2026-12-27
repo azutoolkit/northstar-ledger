@@ -9,9 +9,9 @@ module Northstar
       login = confirmed(member, password)
       digest = Passwords.digest(new_password)
       Accounts.while_unchanged(login) do
-        DATABASE.update.table(:logins).set(password_digest: digest).where(org_id: login.org_id, person_id: login.person_id).commit
+        Records::Login.change(login.org_id).set(password_digest: digest).where(person_id: login.person_id).commit
         # A link that was asked for before would still open the door.
-        DATABASE.delete.from(:links).where(org_id: login.org_id, person_id: login.person_id).commit
+        Records::Link.remove(login.org_id).where(person_id: login.person_id).commit
         Access.end_all(login.org_id, login.person_id, except: member.session)
       end
     end

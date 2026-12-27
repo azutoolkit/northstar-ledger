@@ -158,7 +158,7 @@ module Northstar
       SQL
 
     def organizations : Array(Int64)
-      DATABASE.query.from(:organizations).select(:id).order(id: :asc).all(as: Int64)
+      Records::Organization.every.query.select(:id).all(as: Int64)
     end
 
     def problems(org_id : Int64) : Array(String)
@@ -194,12 +194,12 @@ module Northstar
     end
 
     private def ids(sql : String, org_id : Int64) : Array(String)
-      DATABASE.with_connection(&.query_all(sql, org_id, as: String))
+      Queries.all(org_id, sql, as: String)
     end
 
     # PostgreSQL adds BIGINTs up as NUMERIC.
     private def amount(sql : String, org_id : Int64) : Int64
-      DATABASE.with_connection(&.query_one("SELECT COALESCE((#{sql}), 0)::BIGINT", org_id, as: Int64))
+      Queries.one(org_id, "SELECT COALESCE((#{sql}), 0)::BIGINT", as: Int64)
     end
   end
 end
